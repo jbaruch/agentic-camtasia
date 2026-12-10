@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.72.0 — 2026-12-10
+
+### Added
+
+- `timeline.py` authors timelines: `add-source` describes AV, audio-only and
+  PNG/JPEG files through ffprobe in native shape (AV streams share the audio
+  sample rate as editRate); `copy-source` reuses a source and its transcription
+  from another project with a rebased path; `place` sets canvas/loudness and adds
+  VMFile, AMFile and IMFile clips with rational timing, crop, scale and position,
+  appending lanes as needed and refusing overlaps or out-of-range media.
+- A Mac 2027.0.2 project authored only through these commands validates,
+  renders through `export.py` and round-trips natively; the native save changes
+  only measured loudness/peak, IDs, the duration label and thumbnail. Rendered
+  probes record scale, translation and crop units in the format map.
+
 ## 0.71.0 — 2026-12-10
 
 ### Added

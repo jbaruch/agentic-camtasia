@@ -48,7 +48,8 @@ Proceed immediately to Step 3.
 ## Step 3 — Stage the candidate
 
 Use an existing candidate helper from [the helper contract](references/helper.md)
-when its verified scope covers the change. Otherwise write a task-specific
+when its verified scope covers the change. For new sources, canvas and file-clip
+placement, use the [timeline authoring](references/helper.md#timeline-authoring) route. Otherwise write a task-specific
 transformation script. For source packaging, use the contract's
 [source-bundle staging route](references/helper.md#source-bundle-staging).
 Its separate output bundle proceeds immediately to Step 5.

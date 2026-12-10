@@ -194,7 +194,12 @@ decoded-identical exports. No result at other Group speeds is inferred.
 ## Geometry and animation
 
 Locally, `translation0`/`translation1` position content in canvas pixels about
-the center, positive Y upward. Parameters can be scalars or typed objects with
+the center, positive Y upward. Rendered Mac 2027.0.2 probes of a 1920×1080
+source on a 1080×1920 canvas confirm the units: scale 1 draws native source
+pixels (clipped by the canvas), translation moves by canvas pixels, and
+`geometryCrop0`–`3` remove left, top, right and bottom source pixels without
+rescaling. A 480-pixel left crop moved the visible edge from canvas x −420 to 60;
+a 270-pixel top crop moved it from y 420 to 690. Parameters can be scalars or typed objects with
 `defaultValue`, `interp`, and `keyframes`. Preserve the existing representation.
 Keyframes may have `time`, `endTime`, `duration`, and `value`; visual animation
 metadata may also live in `animationTracks.visual`.

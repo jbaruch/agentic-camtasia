@@ -23,6 +23,7 @@ macOS. Schema auditing uses the optional pinned `jsonschema` dependency.
 
 | Area | Support |
 | --- | --- |
+| Timeline authoring | Add AV, audio and image sources; copy a source with its transcription between projects; set canvas and loudness; place video, audio and image clips with timing, crop, scale and position. |
 | Project safety | Inspect and validate structure, hash source files, stage candidates, compare changes, apply with baseline/ownership checks and backups. |
 | Animations | Author and remove visual intervals, set easing, create empty markers and edit explicit Motion Path points and orientation. |
 | Effects and mattes | Create native-template effects on ordinary, direct moving/frozen/stitched and root or Group-contained linked moving recordings; edit static controls and supported nonlinear effect curves, including root and Group-contained linked moving recordings; edit Color LUT resources, ranges and easing; author media/track mattes and intensity curves, including root and Group-contained linked moving recordings with preserved recorded audio; edit native linked-recording stitched parents and unstitched silent holds; stage media and root/Group track controls atomically. |
