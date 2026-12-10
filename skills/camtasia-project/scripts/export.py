@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Render a saved Mac format-10 project to MP4 with Camtasia's headless exporter.
+
+export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
+[--start SECONDS] [--duration SECONDS] [--timeout SECONDS]
+
+PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
+project.is_native_format10. APP (default /Applications/Camtasia.app) must be a
+verified version/build pair from project.NATIVE_FORMAT10_BUILDS; its bundled
+Contents/Resources/CLExporter renders without the editor window. The command
+passes the same resource search paths the editor gives that exporter, an H.264
+High/AAC AVF settings plist and the system sRGB profile. Width and height
+default to the project canvas; start/duration are rational seconds converted to
+the project editRate, defaulting to the whole timeline. Loudness normalization
+follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
+
+The exporter writes a sibling partial file that is renamed only after it exits
+with code 0 or 3 (3 accompanies observed successful renders), reports its
+production summary and leaves a nonempty file. Any other result, a timeout or
+an existing output refuses and removes the partial file. The project, media and
+app are never modified. Stdout schema_version 1 owner camtasia-export contains
+the project hash, app identity, settings, output path/hash/bytes, exporter exit
+code and production seconds. renderVerified is always false: decode the output
+and inspect frames and audio. Exit 0 success, 1 refusal or I/O error, 2 syntax.
+Errors are JSON on stderr; --help is human-readable.
+"""
+
+from __future__ import annotations
+
+import argparse
+from fractions import Fraction
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from typing import Any
+from xml.parsers.expat import ExpatError
+
+import project
+
+DEFAULT_APP = Path("/Applications/Camtasia.app")
+SRGB_PROFILE = Path("/System/Library/ColorSync/Profiles/sRGB Profile.icc")
+WHOLE_TIMELINE = 9223372036854775807
+SUCCESS_CODES = frozenset({0, 3})
+PRODUCTION = re.compile(r"Total production time in seconds: ([0-9.]+)")
+NOISE = ("[PLCrashReporter]", "[OTLP", "otlp_http")
+DEFAULT_TIMEOUT = 3600
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
+
+
+def app_identity(app: Path) -> dict[str, Any]:
+    app = app.expanduser().resolve(strict=True)
+    try:
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    except (plistlib.InvalidFileException, ExpatError) as exc:
+        raise ValueError(f"{app}: repair Info.plist or select a complete native app") from exc
+    version = info.get("CFBundleShortVersionString") if isinstance(info, dict) else None
+    build = info.get("CFBundleVersion") if isinstance(info, dict) else None
+    if (
+        not isinstance(info, dict)
+        or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
+        or not isinstance(version, str)
+        or (version, build) not in project.NATIVE_FORMAT10_BUILDS.items()
+    ):
+        raise ValueError("select a verified Camtasia Mac build for headless export")
+    exporter = app / "Contents/Resources/CLExporter"
+    if not exporter.is_file() or not os.access(exporter, os.X_OK):
+        raise ValueError(f"{app}: the app has no executable Contents/Resources/CLExporter")
+    return {"path": str(app), "version": version, "build": build, "exporter": exporter}
+
+
+def settings(width: int, height: int, start: int, duration: int) -> dict[str, Any]:
+    """The AVF MP4 settings plist the editor hands its exporter."""
+    return {
+        "AVFSettings": {
+            "audioBitRate": 0,
+            "audioBitRateMode": 0,
+            "bitRate": 0,
+            "bitRateMode": 0,
+            "codec": "avc1",
+            "encodeAsMono": False,
+            "encodeAudio": True,
+            "frameRate": 0,
+            "h264Profile": "H264_High_AutoLevel",
+            "keyFrameRate": 24,
+            "useClippingReduction": True,
+            "useHardwareAcceleration": False,
+        },
+        "commonSettings": {
+            "exporterID": "AVF",
+            "exporterSettingsVersion": 2,
+            "forceKeyframesAtTOCEntries": False,
+            "height": height,
+            "rangeDuration": duration,
+            "rangeStartTime": start,
+            "scaleMethod": 0,
+            "shouldRenderData": True,
+            "width": width,
+        },
+    }
+
+
+def search_arguments(app: Path) -> list[str]:
+    resources = app / "Contents/Resources"
+    support = Path.home() / "Library/Application Support/TechSmith/Camtasia"
+    pairs = [
+        ("--fontSearchFolder", resources / "fonts"),
+        ("--deviceFrameSearchPath", resources),
+        ("--colorLUTSearchPath", resources),
+        ("--colorLUTSearchPath", support / "Color LUTs"),
+        ("--colorLUTSearchPath", resources / "EffectLogoResources"),
+        ("--addOnSearchPath", resources / "ClickEffects"),
+        ("--addOnSearchPath", resources / "CursorEffects"),
+        ("--addOnSearchPath", resources / "Transitions"),
+        ("--addOnSearchPath", resources / "VisualEffects"),
+        ("--cursorSoundFXPath", resources),
+        ("--keystrokeImagesPath", resources),
+        ("--cursorImagesFolder", resources / "Cursors"),
+        ("--cursorImagePacksFolder", support / "CursorPacks"),
+    ]
+    return [item for flag, path in pairs for item in (flag, str(path))]
+
+
+def ticks(seconds: Fraction, rate: int, name: str) -> int:
+    value = seconds * rate
+    if seconds < 0 or value.denominator != 1:
+        raise ValueError(f"--{name} must be nonnegative and whole at the project editRate {rate}")
+    return int(value)
+
+
+def digest(path: Path) -> str:
+    sha = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(project.HASH_CHUNK_BYTES), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def diagnostics(text: str) -> str:
+    lines = text.splitlines()
+    kept = [line for line in lines if line.strip() and not any(mark in line for mark in NOISE)]
+    return "\n".join(kept)[-1200:]
+
+
+def export(
+    project_path: Path,
+    output: Path,
+    app: Path = DEFAULT_APP,
+    width: int | None = None,
+    height: int | None = None,
+    start: Fraction | None = None,
+    duration: Fraction | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> dict[str, Any]:
+    source = project.project_file(project_path)
+    doc, raw = project.load(source)
+    if not project.is_native_format10(doc):
+        raise ValueError("export a project saved by a verified Mac format-10 build")
+    identity = app_identity(app)
+    rate = int(doc["editRate"])
+    canvas = (int(doc["width"]), int(doc["height"]))
+    size = (width or canvas[0], height or canvas[1])
+    if min(size) <= 0:
+        raise ValueError("--width and --height must be positive")
+    first = ticks(start or Fraction(0), rate, "start")
+    span = WHOLE_TIMELINE if duration is None else ticks(duration, rate, "duration")
+    if span <= 0:
+        raise ValueError("--duration must be positive")
+    if output.suffix.lower() != ".mp4":
+        raise ValueError("--output must name an .mp4 file")
+    output = output.expanduser().absolute()
+    if output.exists() or output.is_symlink():
+        raise ValueError(f"{output} exists; choose a new output path")
+    if not output.parent.is_dir():
+        raise ValueError(f"{output.parent} is not a directory")
+    if not SRGB_PROFILE.is_file():
+        raise ValueError(f"{SRGB_PROFILE} is missing; restore the macOS sRGB profile")
+    partial = output.with_name(f".{output.stem}.partial-{os.getpid()}.mp4")
+    with tempfile.TemporaryDirectory(prefix="camtasia-export-") as work:
+        folder = Path(work)
+        plist = folder / "settings.plist"
+        plist.write_bytes(plistlib.dumps(settings(*size, first, span)))
+        profile = folder / "srgb.icc"
+        shutil.copyfile(SRGB_PROFILE, profile)
+        command = [
+            str(identity["exporter"]),
+            "--project",
+            str(source.absolute()),
+            "--outputFile",
+            str(partial),
+            "--combinedSettings",
+            str(plist),
+            "--renderColorSpacePath",
+            str(profile),
+            "--fileColorSpacePath",
+            str(profile),
+            "--isPreview",
+            "false",
+            *search_arguments(Path(identity["path"])),
+        ]
+        try:
+            result = subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            partial.unlink(missing_ok=True)
+            raise ValueError(f"the exporter did not finish within {timeout} seconds") from exc
+    produced = PRODUCTION.search(result.stdout)
+    if (
+        result.returncode not in SUCCESS_CODES
+        or produced is None
+        or not partial.is_file()
+        or partial.stat().st_size == 0
+    ):
+        partial.unlink(missing_ok=True)
+        detail = diagnostics(result.stderr + "\n" + result.stdout)
+        raise ValueError(f"the exporter failed with exit code {result.returncode}: {detail}")
+    if output.exists() or output.is_symlink():
+        partial.unlink(missing_ok=True)
+        raise ValueError(f"{output} appeared during export; choose a new output path")
+    os.replace(partial, output)
+    return {
+        "schema_version": 1,
+        "owner": "camtasia-export",
+        "ok": True,
+        "project": str(source),
+        "projectSha256": project.digest(raw),
+        "app": {key: identity[key] for key in ("path", "version", "build")},
+        "settings": {
+            "width": size[0],
+            "height": size[1],
+            "rangeStartTicks": first,
+            "rangeDurationTicks": span,
+            "editRate": rate,
+        },
+        "output": str(output),
+        "outputSha256": digest(output),
+        "bytes": output.stat().st_size,
+        "exporterExit": result.returncode,
+        "productionSeconds": float(produced[1]),
+        "renderVerified": False,
+        "limits": "Decode the output and inspect frames, captions and audio before delivery.",
+    }
+
+
+def seconds(value: str) -> Fraction:
+    return project.number(value)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--app", type=Path, default=DEFAULT_APP)
+    parser.add_argument("--width", type=int)
+    parser.add_argument("--height", type=int)
+    parser.add_argument("--start", type=seconds)
+    parser.add_argument("--duration", type=seconds)
+    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+    args = parser.parse_args(argv)
+    try:
+        result = export(
+            args.project,
+            args.output,
+            args.app,
+            args.width,
+            args.height,
+            args.start,
+            args.duration,
+            args.timeout,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        action = "fix the project, app or output path and rerun"
+        print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

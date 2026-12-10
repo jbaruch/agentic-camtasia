@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import contextlib
+from fractions import Fraction
+import io
+import json
+from pathlib import Path
+import plistlib
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import export  # noqa: E402
+from test_project import document  # noqa: E402
+
+# A stand-in for CLExporter: records its arguments, then behaves per STUB_MODE.
+STUB = """#!/usr/bin/env python3
+import json, os, pathlib, plistlib, sys, time
+args = sys.argv[1:]
+values = dict(zip(args[::2], args[1::2]))
+log = pathlib.Path(os.environ["STUB_LOG"])
+settings = plistlib.loads(pathlib.Path(values["--combinedSettings"]).read_bytes())
+log.write_text(json.dumps({"args": args, "settings": settings, "stdin": sys.stdin.read()}))
+mode = os.environ.get("STUB_MODE", "ok")
+if mode == "hang":
+    time.sleep(30)
+if mode in ("ok", "silent", "empty", "exit2"):
+    pathlib.Path(values["--outputFile"]).write_bytes(b"" if mode == "empty" else b"movie")
+if mode != "silent":
+    print("!!!progress=1!!!\\n\\nTotal production time in seconds: 0.5")
+print("[PLCrashReporter] noise", file=sys.stderr)
+print("error: unable to load project from file.", file=sys.stderr)
+sys.exit(2 if mode == "exit2" else 3)
+"""
+
+
+def native() -> dict:
+    doc = document()
+    doc.update(
+        version="10.0",
+        editRate=705600000,
+        width=1080.0,
+        height=1920.0,
+        authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
+    )
+    return doc
+
+
+def app_fixture(root: Path, version: str = "2027.0.2", build: str = "2027.147") -> Path:
+    app = root / "Camtasia.app"
+    resources = app / "Contents/Resources"
+    resources.mkdir(parents=True)
+    (app / "Contents/Info.plist").write_bytes(
+        plistlib.dumps(
+            {
+                "CFBundleIdentifier": "com.techsmith.camtasia",
+                "CFBundleShortVersionString": version,
+                "CFBundleVersion": build,
+            }
+        )
+    )
+    exporter = resources / "CLExporter"
+    exporter.write_text(STUB)
+    exporter.chmod(0o755)
+    return app
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.app = app_fixture(self.root / "app")
+        self.project = self.root / "short.tscproj"
+        self.project.write_text(json.dumps(native()))
+        self.output = self.root / "out" / "short.mp4"
+        self.output.parent.mkdir()
+        self.log = self.root / "stub.json"
+        self.env = patch.dict("os.environ", {"STUB_LOG": str(self.log), "STUB_MODE": "ok"})
+        self.env.start()
+
+    def tearDown(self) -> None:
+        self.env.stop()
+        self.directory.cleanup()
+
+    def run_export(self, **options):
+        return export.export(self.project, self.output, self.app, **options)
+
+    def stub(self) -> dict:
+        return json.loads(self.log.read_text())
+
+    def leftovers(self) -> list[str]:
+        return sorted(path.name for path in self.output.parent.iterdir())
+
+    def test_whole_timeline_renders_at_canvas_size_and_publishes_atomically(self) -> None:
+        result = self.run_export()
+        self.assertEqual(self.output.read_bytes(), b"movie")
+        self.assertEqual(self.leftovers(), ["short.mp4"])
+        self.assertEqual(result["exporterExit"], 3)
+        self.assertEqual(result["productionSeconds"], 0.5)
+        self.assertEqual(
+            result["app"],
+            {"path": str(self.app.resolve()), "version": "2027.0.2", "build": "2027.147"},
+        )
+        self.assertFalse(result["renderVerified"])
+        common = self.stub()["settings"]["commonSettings"]
+        self.assertEqual((common["width"], common["height"]), (1080, 1920))
+        self.assertEqual(common["rangeStartTime"], 0)
+        self.assertEqual(common["rangeDuration"], export.WHOLE_TIMELINE)
+        self.assertEqual(self.stub()["settings"]["AVFSettings"]["codec"], "avc1")
+        args = self.stub()["args"]
+        self.assertEqual(args[args.index("--project") + 1], str(self.project.absolute()))
+        self.assertIn(str(self.app.resolve() / "Contents/Resources/fonts"), args)
+        self.assertEqual(self.stub()["stdin"], "")
+
+    def test_range_and_size_use_project_ticks(self) -> None:
+        result = self.run_export(width=540, height=960, start=Fraction(2), duration=Fraction(3, 2))
+        common = self.stub()["settings"]["commonSettings"]
+        self.assertEqual(common["rangeStartTime"], 1411200000)
+        self.assertEqual(common["rangeDuration"], 1058400000)
+        self.assertEqual((common["width"], common["height"]), (540, 960))
+        self.assertEqual(result["settings"]["rangeDurationTicks"], 1058400000)
+
+    def test_failed_renders_refuse_and_leave_no_partial_file(self) -> None:
+        for mode in ("exit2", "silent", "empty"):
+            with self.subTest(mode=mode), patch.dict("os.environ", {"STUB_MODE": mode}):
+                with self.assertRaisesRegex(ValueError, "exporter failed") as caught:
+                    self.run_export()
+                self.assertNotIn("PLCrashReporter", str(caught.exception))
+                self.assertEqual(self.leftovers(), [])
+
+    def test_timeout_refuses_and_cleans_up(self) -> None:
+        with patch.dict("os.environ", {"STUB_MODE": "hang"}):
+            with self.assertRaisesRegex(ValueError, "did not finish"):
+                self.run_export(timeout=1)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_inputs_are_refused_before_rendering(self) -> None:
+        self.output.write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "exists"):
+            self.run_export()
+        self.assertEqual(self.output.read_bytes(), b"keep")
+        self.output.unlink()
+        cases = [
+            ({"start": Fraction(1, 705600001)}, "whole at the project editRate"),
+            ({"duration": Fraction(0)}, "positive"),
+            ({"width": -1}, "positive"),
+        ]
+        for options, message in cases:
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, message):
+                self.run_export(**options)
+        with self.assertRaisesRegex(ValueError, ".mp4"):
+            export.export(self.project, self.root / "out.mov", self.app)
+        self.assertFalse(self.log.exists())
+
+    def test_unverified_project_or_app_builds_are_refused(self) -> None:
+        old = native()
+        old["authoringClientName"]["version"] = "2027.0.3"
+        self.project.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError, "verified Mac format-10"):
+            self.run_export()
+        self.project.write_text(json.dumps(native()))
+        for version, build in (("2027.0.2", "2026.136"), ("2027.0.3", "2027.147")):
+            app = app_fixture(self.root / f"{version}-{build}", version, build)
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "verified"):
+                export.export(self.project, self.output, app)
+        (self.app / "Contents/Resources/CLExporter").chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "CLExporter"):
+            self.run_export()
+        self.assertFalse(self.log.exists())
+
+    def test_cli_reports_json_and_exit_codes(self) -> None:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = export.main(
+                [
+                    str(self.project),
+                    "--output",
+                    str(self.output),
+                    "--app",
+                    str(self.app),
+                    "--start",
+                    "1/2",
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["settings"]["rangeStartTicks"], 352800000)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            self.assertEqual(export.main([str(self.project), "--output", str(self.output)]), 1)
+        self.assertFalse(json.loads(stderr.getvalue().splitlines()[-1])["ok"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            export.main([str(self.project)])
+        self.assertEqual(caught.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

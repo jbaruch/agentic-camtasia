@@ -412,11 +412,14 @@ the unknown blocked file. Curve serialization and output findings are in the
 
 ## Native adapter procedure
 
-The only Platform-Bound Untestable Carve-Out artifact is
+The Platform-Bound Untestable Carve-Out covers two interactions. The first is
 `scripts/native_roundtrip.applescript`. Its exempt interaction is execution
 inside Camtasia: open the requested document, save/close it, reopen it, and
 save/close it again. Its Python caller's parsing, ownership checks, backups,
 response validation, and failure handling have ordinary unit tests.
+The second is the bundled `CLExporter` process that `scripts/export.py` runs:
+its rendering is exempt, while settings, arguments, success detection,
+partial-file cleanup and refusals are tested against a stand-in exporter.
 
 1. Start the candidate's matching Camtasia Mac build and close its other
    documents. Use a disposable, closed candidate with valid source paths.

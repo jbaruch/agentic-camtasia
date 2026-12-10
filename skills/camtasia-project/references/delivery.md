@@ -82,6 +82,27 @@ only the observed repeat-count bytes and preserves every decoded RGBA frame
 and frame delay. Inspect the actual application block; do not reuse a fixed
 byte offset or modify an unrecognized/multiple block blindly.
 
+## Headless MP4 export
+
+Mac 2027.0.2 bundles `Contents/Resources/CLExporter`, the process the editor
+itself launches for previews. Given a saved project JSON, an AVF settings plist
+and sRGB profile paths, it renders without the editor window or a running
+editor. `scripts/export.py` owns the arguments, settings and success contract;
+see [the helper contract](helper.md#headless-export).
+
+The settings plist's `rangeStartTime` and `rangeDuration` use project ticks:
+two seconds/1.5 seconds produced exactly a 1.5-second file. `width`/`height`
+set the output frame; a 1080×1920 export of a 1920×1024 preview project
+letterboxes its canvas. Loudness follows the project's `targetLoudness`: a
+−14 target measured −14.0 LUFS integrated. Dynamic-caption word highlights,
+image sources and authored transcription render as in the editor preview.
+
+The exporter exits 3 after every observed successful render and 2 when the
+project cannot be loaded; OpenTelemetry and crash-reporter lines on stderr are
+noise. One run that inherited a shell's standard input never exited after
+writing a complete file; pass no input and keep a timeout. Inspect decoded
+frames and audio; the summary line does not verify rendered content.
+
 ## Native batch delivery
 
 Apply the [serialized native stability procedure](native-verification.md#serialized-native-work-and-stability)
