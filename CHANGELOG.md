@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.70.0 — 2026-12-10
+
+### Added
+
+- Mac 2027.0.2 (build 2027.147, format 10) joins the ordinary format-10 gates,
+  the native save/reopen adapter, LUT/transition resource discovery and a
+  `mac-2027.0.2` schema profile reusing the 2026.2.5 corrections. The
+  2026.2.5-only caption kerning, decoration and font-style edits admit 2027.0.2
+  on the operator's single-build instruction; deferred quiz helpers do not.
+- A helper-authored vertical project with AV, PNG, transcription and
+  dynamic-caption content opens, saves and reopens natively; first-save
+  normalizations and the stable second save are recorded in the version guide.
+  The installed app's 148 transitions and 32 LUTs read successfully, and a
+  rendered export keeps the layout, word timing and −14 LUFS target.
+
 ## 0.69.1 — 2026-12-10
 
 ### Fixed
