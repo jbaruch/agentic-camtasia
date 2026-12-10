@@ -1240,6 +1240,8 @@ def set_transcription(
         text, start = word["text"], word["start"]
         if not isinstance(text, str) or not text.strip() or any(c in text for c in "\r\n"):
             raise ValueError("word text must be nonempty single-line text")
+        if text.startswith("%GAP"):
+            raise ValueError("word text cannot use the reserved native %GAP marker prefix")
         if isinstance(start, bool) or not isinstance(start, (int, float, str)):
             raise ValueError("word start must be rational source seconds")
         ticks = project.number(start) * RATE

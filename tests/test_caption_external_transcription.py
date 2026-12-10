@@ -95,6 +95,8 @@ class ExternalTranscriptionTests(unittest.TestCase):
             (spec(("A", "1/11")), "whole tick"),
             (spec((" ", 1)), "nonempty"),
             (spec(("two\nlines", 1)), "single-line"),
+            (spec(("%GAP", 1)), "reserved native %GAP"),
+            (spec(("%GAP-ish", 1)), "reserved native %GAP"),
             ({"schema_version": 1, "words": []}, "nonempty words"),
             ({"schema_version": 1, "words": [{"text": "A"}]}, "exactly text and start"),
             ({"schema_version": 2, "words": [{"text": "A", "start": 0}]}, "schema_version 1"),
