@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.73.0 — 2026-12-10
+
+### Added
+
+- `captions.py set-transcription` stores externally recognized words on an
+  audio source as native zero-duration transcription points, so dynamic captions
+  can use a stronger recognizer than the bundled tiny Whisper model. Words need
+  strictly increasing whole-tick onsets inside the stream; existing
+  transcription is replaced only with `replace: true`. Whisper words on a Mac
+  2027.0.2 project rendered at their onsets and survived native save/reopen.
+
 ## 0.72.0 — 2026-12-10
 
 ### Added

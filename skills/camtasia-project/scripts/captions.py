@@ -79,6 +79,13 @@ edits [{index, expected, text}]. Only value/text changes; point times, unknown
 fields and display modifiers survive. Shared-source corrections affect every use.
 Native %GAP markers cannot be replaced or invented. Recognition must run in the
 editor or an explicitly chosen external workflow; this helper never generates it.
+set-transcription PROJECT --source-id ID --source-track INDEX --spec SPEC stores
+words recognized by an external workflow on an audio source stream. Spec
+schema_version 1 has words [{text, start}] with start in rational source seconds
+on whole 705600000-tick points, strictly increasing and inside the stream range.
+Points use the native zero-duration shape and set transcriptionSet. Existing
+transcription refuses unless replace is true. No %GAP markers are added. The
+helper never runs recognition; check word onsets against the speech.
 
 set-cues PROJECT --clip-id ID --spec SPEC replaces unstyled closed cue points.
 Spec schema_version 1 has clock media|timeline and cues [{start,end,text}], in
@@ -1194,6 +1201,60 @@ def correct_words(
     return result
 
 
+def set_transcription(
+    doc: dict[str, Any], source_id: int, index: int, spec: dict[str, Any]
+) -> dict[str, Any]:
+    """Store externally recognized words as native source transcription points."""
+    require_native(doc, dynamic=True)
+    spec_keys(spec, {"words", "replace"}, {"words"})
+    if type(source_id) is not int or type(index) is not int:
+        raise ValueError("select numeric source ID and zero-based source-track index")
+    result = copy.deepcopy(doc)
+    _, stream = audio_stream(result, dict(src=source_id, trackNumber=index))
+    parameters = stream.setdefault("parameters", {})
+    if not isinstance(parameters, dict):
+        raise ValueError("inspect the source stream parameters before adding transcription")
+    existing = stream.get("transcriptionSet") is True or "transcription" in parameters
+    if existing and spec.get("replace") is not True:
+        raise ValueError("the source already has transcription; pass replace: true to discard it")
+    if "replace" in spec and type(spec["replace"]) is not bool:
+        raise ValueError("replace must be a boolean")
+    span = stream.get("range")
+    rate = stream.get("editRate")
+    if (
+        not isinstance(span, list)
+        or len(span) != 2
+        or type(rate) is not int
+        or rate <= 0
+        or span[0] != 0
+    ):
+        raise ValueError("capture the audio stream range and editRate before adding words")
+    bound = Fraction(span[1], rate) * RATE
+    words = spec["words"]
+    if not isinstance(words, list) or not words:
+        raise ValueError("supply a nonempty words list")
+    frames = []
+    for word in words:
+        if not isinstance(word, dict) or set(word) != {"text", "start"}:
+            raise ValueError("each word needs exactly text and start")
+        text, start = word["text"], word["start"]
+        if not isinstance(text, str) or not text.strip() or any(c in text for c in "\r\n\x00"):
+            raise ValueError("word text must be nonempty single-line text without NUL")
+        if text.startswith("%GAP"):
+            raise ValueError("word text cannot use the reserved native %GAP marker prefix")
+        if isinstance(start, bool) or not isinstance(start, (int, float, str)):
+            raise ValueError("word start must be rational source seconds")
+        ticks = project.number(start) * RATE
+        if ticks.denominator != 1 or not 0 <= ticks < bound:
+            raise ValueError(f"word {text!r} must start on a whole tick inside the source audio")
+        moment = int(ticks)
+        frames.append({"endTime": moment, "time": moment, "value": text, "duration": 0})
+    stream["transcriptionSet"] = True
+    parameters["transcription"] = {"type": "string", "keyframes": frames}
+    point_frames(parameters["transcription"], "string")
+    return result
+
+
 def closed_style_value(name: str, value: Any, *, requested: bool) -> None:
     if name == "fontName":
         if (
@@ -1840,6 +1901,7 @@ def main(argv: list[str] | None = None) -> int:
         "set-rtf-text",
         "set-cues",
         "correct-words",
+        "set-transcription",
         "retime",
         "set-display",
         "copy-block-transition",
@@ -1848,9 +1910,15 @@ def main(argv: list[str] | None = None) -> int:
     ):
         command = commands.add_parser(name)
         command.add_argument("project", type=Path)
-        if name not in ("inspect", "correct-words", "set-style", "sequence-scenes"):
+        if name not in (
+            "inspect",
+            "correct-words",
+            "set-transcription",
+            "set-style",
+            "sequence-scenes",
+        ):
             command.add_argument("--clip-id", type=int, required=True)
-        if name == "correct-words":
+        if name in ("correct-words", "set-transcription"):
             command.add_argument("--source-id", type=int, required=True)
             command.add_argument("--source-track", type=int, required=True)
         if name == "map":
@@ -1885,6 +1953,8 @@ def main(argv: list[str] | None = None) -> int:
                 spec = project.load(args.spec)[0]
                 if args.command == "correct-words":
                     candidate = correct_words(doc, args.source_id, args.source_track, spec)
+                elif args.command == "set-transcription":
+                    candidate = set_transcription(doc, args.source_id, args.source_track, spec)
                 elif args.command == "set-style":
                     candidate = set_style(doc, spec)
                 elif args.command == "sequence-scenes":
