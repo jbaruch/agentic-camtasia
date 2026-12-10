@@ -35,7 +35,14 @@ AV = {
         },
     ]
 }
-PNG = {"streams": [{"codec_type": "video", "codec_name": "png", "width": 296, "height": 296}]}
+PNG = {
+    "streams": [{"codec_type": "video", "codec_name": "png", "width": 296, "height": 296}],
+    "format": {"format_name": "png_pipe"},
+}
+MJPEG_VIDEO = {
+    "streams": [{"codec_type": "video", "codec_name": "mjpeg", "width": 640, "height": 360}],
+    "format": {"format_name": "avi"},
+}
 WAV = {"streams": [AV["streams"][1]]}
 
 
@@ -104,6 +111,8 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual([t["type"] for t in doc["sourceBin"][0]["sourceTracks"]], [2])
 
     def test_unsupported_media_and_builds_refuse(self) -> None:
+        with self.assertRaisesRegex(ValueError, "AV file"):
+            self.add(empty(), "talk.mp4", MJPEG_VIDEO)
         video_only = {"streams": [AV["streams"][0]]}
         with self.assertRaisesRegex(ValueError, "AV file"):
             self.add(empty(), "talk.mp4", video_only)
@@ -167,6 +176,19 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(image["parameters"]["scale0"], 0.75)
         self.assertEqual(len(result["timeline"]["trackAttributes"]), 3)
         self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_stereo_audio_and_projects_without_a_source_bin(self) -> None:
+        stereo = copy.deepcopy(AV)
+        stereo["streams"][1]["channels"] = 2
+        bare = empty()
+        del bare["sourceBin"]
+        doc, source_id = self.add(bare, "talk.mp4", stereo)
+        clip = {"track": 0, "source": source_id, "stream": "audio", "duration": 1}
+        result, _ = timeline.place(doc, {"schema_version": 1, "clips": [clip]})
+        self.assertEqual(project.scene_tracks(result)[0][0]["medias"][0]["channelNumber"], "0,1")
+        del bare["timeline"]["id"]
+        canvas = {"schema_version": 1, "canvas": {"width": 1080, "height": 1920}}
+        self.assertEqual(timeline.place(bare, canvas)[0]["width"], 1080.0)
 
     def test_place_refuses_overlaps_out_of_range_and_bad_specs(self) -> None:
         doc = self.authored()
@@ -244,6 +266,27 @@ class TimelineTests(unittest.TestCase):
                 self.assertEqual(timeline.main(argv), 0)
             report = json.loads(stdout.getvalue())
             self.assertEqual((report["written"], report["sourceId"]), (written, 2))
+        elsewhere = self.root / "staging" / "candidate.tscproj"
+        elsewhere.parent.mkdir()
+        (elsewhere.parent / "qr.png").write_bytes(b"other media")
+        moved = [
+            "add-source",
+            str(source),
+            "--media",
+            str(self.root / "qr.png"),
+            "--output",
+            str(elsewhere),
+        ]
+        with (
+            patch.object(timeline, "probe", return_value=PNG),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(timeline.main(moved), 0)
+        self.assertEqual(project.load(elsewhere)[0]["sourceBin"][0]["src"], "./qr.png")
+        self.assertEqual(
+            project.load(elsewhere)[0]["sourceBin"][0]["metadata"],
+            project.load(output)[0]["sourceBin"][0]["metadata"],
+        )
         output.write_text("{}")
         stderr = io.StringIO()
         with patch.object(timeline, "probe", return_value=PNG), contextlib.redirect_stderr(stderr):

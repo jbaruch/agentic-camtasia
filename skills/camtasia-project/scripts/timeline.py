@@ -3,9 +3,9 @@
 
 add-source PROJECT --media FILE --output CANDIDATE probes FILE with ffprobe and
 appends a source-bin entry: an AV file (one video plus one audio stream), an
-audio-only file or a PNG/JPEG image. AV streams share the audio sample rate as
+audio-only file or a PNG/JPEG still image (Motion-JPEG video refuses). AV streams share the audio sample rate as
 editRate, as native saves store them. src is "./relative" when FILE is inside
-the project's directory, else absolute. Loudness and peak are unmeasured
+PROJECT's directory (the apply target, not the candidate path), else absolute. Loudness and peak are unmeasured
 placeholders; the editor measures them on its next save and the bundled
 exporter measures audio itself. lastMod/timeAdded derive from the file's
 modification time, so reruns produce identical candidates. Video-only files refuse: no native specimen.
@@ -22,7 +22,8 @@ scale (number or [x, y]), crop [left, top, right, bottom]}]}. Times are
 rational seconds converted to the project editRate; translation is canvas
 pixels from the centre with +y up; scale 1 is native source pixels; crop
 removes source pixels from each edge. Tracks are zero-based scene-0 lanes;
-missing lanes are appended with native default attributes. Clips may not
+missing lanes are appended with native default attributes. Audio clips select
+every source channel (stereo is channelNumber "0,1"). Clips may not
 overlap other clips on their lane or exceed their source stream. New clips use
 the 2027.0.2 native default metadata; IDs continue after the largest ID.
 
@@ -50,6 +51,7 @@ import hotspots
 import project
 
 IMAGE_CODECS = frozenset({"png", "mjpeg"})
+IMAGE_FORMATS = frozenset({"png_pipe", "jpeg_pipe", "image2"})
 IMAGE_EDIT_RATE = 10000000
 UNMEASURED_LUFS = 100.0
 STREAMS = {"video": (0, "VMFile"), "audio": (2, "AMFile"), "image": (1, "IMFile")}
@@ -158,7 +160,8 @@ def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, An
             "parameters": {},
         }
 
-    if len(videos) == 1 and videos[0].get("codec_name") in IMAGE_CODECS and not audios:
+    still = info.get("format", {}).get("format_name") in IMAGE_FORMATS
+    if len(videos) == 1 and videos[0].get("codec_name") in IMAGE_CODECS and not audios and still:
         rect = [0, 0, int(videos[0]["width"]), int(videos[0]["height"])]
         image = track(1, IMAGE_EDIT_RATE, 1, rect, bitDepth=32)
         return base(rect, [image], False)
@@ -186,7 +189,7 @@ def add_source(doc: dict[str, Any], media: Path, destination: Path) -> tuple[dic
     require_native(doc)
     result = copy.deepcopy(doc)
     source_id = next_id(result)
-    result["sourceBin"].append(source_entry(media, destination, source_id))
+    result.setdefault("sourceBin", []).append(source_entry(media, destination, source_id))
     return result, source_id
 
 
@@ -209,7 +212,7 @@ def copy_source(
     result = copy.deepcopy(doc)
     entry["id"] = next_id(result)
     entry["src"] = source_path(original, destination)
-    result["sourceBin"].append(entry)
+    result.setdefault("sourceBin", []).append(entry)
     return result, entry["id"]
 
 
@@ -302,7 +305,8 @@ def new_clip(
     clip["attributes"] = attributes
     if stream == "audio":
         attributes.update(gain=1.0, mixToMono=False, loudnessNormalization=True, sourceFileOffset=0)
-        clip["channelNumber"] = "0"
+        channels = max(int(source_track.get("numChannels", 1)), 1)
+        clip["channelNumber"] = ",".join(str(channel) for channel in range(channels))
     clip.update(
         parameters=parameters,
         effects=[],
@@ -348,7 +352,7 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
         raise ValueError("place clips only in a single-scene project")
     tracks = tracks_by_scene[0]
     attributes = result["timeline"]["trackAttributes"]
-    sources = {s["id"]: s for s in result["sourceBin"]}
+    sources = {s["id"]: s for s in result.get("sourceBin", [])}
     clip_id = next_id(result)
     added = []
     for item in clips:
@@ -410,11 +414,13 @@ def main(argv: list[str] | None = None) -> int:
             "projectSha256": project.digest(raw),
         }
         if args.command == "add-source":
-            candidate, source_id = add_source(doc, args.media, args.output)
+            target = project.project_file(args.project)
+            candidate, source_id = add_source(doc, args.media, target)
             report["sourceId"] = source_id
         elif args.command == "copy-source":
             donor, _ = project.load(project.project_file(args.donor))
-            candidate, source_id = copy_source(doc, args.output, donor, args.donor, args.source_id)
+            target = project.project_file(args.project)
+            candidate, source_id = copy_source(doc, target, donor, args.donor, args.source_id)
             report["sourceId"] = source_id
         else:
             spec = json.loads(args.spec.read_text(encoding="utf-8"))
