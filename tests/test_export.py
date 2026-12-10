@@ -80,8 +80,13 @@ class ExportTests(unittest.TestCase):
         self.log = self.root / "stub.json"
         self.env = patch.dict("os.environ", {"STUB_LOG": str(self.log), "STUB_MODE": "ok"})
         self.env.start()
+        profile = self.root / "sRGB.icc"
+        profile.write_bytes(b"profile")
+        self.profile = patch.object(export, "SRGB_PROFILE", profile)
+        self.profile.start()
 
     def tearDown(self) -> None:
+        self.profile.stop()
         self.env.stop()
         self.directory.cleanup()
 
@@ -131,6 +136,19 @@ class ExportTests(unittest.TestCase):
                 self.assertNotIn("PLCrashReporter", str(caught.exception))
                 self.assertEqual(self.leftovers(), [])
 
+    def test_a_destination_created_during_export_is_never_replaced(self) -> None:
+        real_link = export.os.link
+
+        def racing_link(source, target):
+            Path(target).write_bytes(b"other writer")
+            return real_link(source, target)
+
+        with patch.object(export.os, "link", side_effect=racing_link):
+            with self.assertRaisesRegex(ValueError, "appeared during export"):
+                self.run_export()
+        self.assertEqual(self.output.read_bytes(), b"other writer")
+        self.assertEqual(self.leftovers(), ["short.mp4"])
+
     def test_timeout_refuses_and_cleans_up(self) -> None:
         with patch.dict("os.environ", {"STUB_MODE": "hang"}):
             with self.assertRaisesRegex(ValueError, "did not finish"):
@@ -147,6 +165,8 @@ class ExportTests(unittest.TestCase):
             ({"start": Fraction(1, 705600001)}, "whole at the project editRate"),
             ({"duration": Fraction(0)}, "positive"),
             ({"width": -1}, "positive"),
+            ({"width": 0}, "positive"),
+            ({"height": 0}, "positive"),
         ]
         for options, message in cases:
             with self.subTest(options=options), self.assertRaisesRegex(ValueError, message):

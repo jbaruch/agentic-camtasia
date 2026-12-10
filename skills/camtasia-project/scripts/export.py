@@ -14,7 +14,8 @@ default to the project canvas; start/duration are rational seconds converted to
 the project editRate, defaulting to the whole timeline. Loudness normalization
 follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
 
-The exporter writes a sibling partial file that is renamed only after it exits
+The exporter writes a sibling partial file that is hard-linked into place
+(never replacing an existing file) only after it exits
 with code 0 or 3 (3 accompanies observed successful renders), reports its
 production summary and leaves a nonempty file. Any other result, a timeout or
 an existing output refuses and removes the partial file. The project, media and
@@ -169,7 +170,7 @@ def export(
     identity = app_identity(app)
     rate = int(doc["editRate"])
     canvas = (int(doc["width"]), int(doc["height"]))
-    size = (width or canvas[0], height or canvas[1])
+    size = (canvas[0] if width is None else width, canvas[1] if height is None else height)
     if min(size) <= 0:
         raise ValueError("--width and --height must be positive")
     first = ticks(start or Fraction(0), rate, "start")
@@ -230,10 +231,12 @@ def export(
         partial.unlink(missing_ok=True)
         detail = diagnostics(result.stderr + "\n" + result.stdout)
         raise ValueError(f"the exporter failed with exit code {result.returncode}: {detail}")
-    if output.exists() or output.is_symlink():
+    try:
+        os.link(partial, output)
+    except FileExistsError:
+        raise ValueError(f"{output} appeared during export; choose a new output path") from None
+    finally:
         partial.unlink(missing_ok=True)
-        raise ValueError(f"{output} appeared during export; choose a new output path")
-    os.replace(partial, output)
     return {
         "schema_version": 1,
         "owner": "camtasia-export",
