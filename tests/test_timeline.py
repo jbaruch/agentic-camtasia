@@ -218,6 +218,31 @@ class TimelineTests(unittest.TestCase):
             with self.subTest(spec=spec), self.assertRaises(ValueError):
                 timeline.place(doc, spec)
 
+    def test_stream_durations_come_from_stream_timing_or_refuse(self) -> None:
+        timed = copy.deepcopy(AV)
+        for stream in timed["streams"]:
+            del stream["duration"]
+        timed["streams"][0].update(duration_ts=110080, time_base="1/15360")
+        timed["streams"][1].update(duration_ts=345535, time_base="1/48000")
+        doc, _ = self.add(empty(), "talk.mp4", timed)
+        self.assertEqual(
+            [t["range"] for t in doc["sourceBin"][0]["sourceTracks"]], [[0, 344000], [0, 345535]]
+        )
+        del timed["streams"][1]["duration_ts"]
+        with self.assertRaisesRegex(ValueError, "no audio stream duration"):
+            self.add(empty(), "talk.mp4", timed)
+
+    def test_rational_existing_clip_times_are_respected(self) -> None:
+        doc = self.authored()
+        clip = {"track": 0, "source": 2, "stream": "video", "duration": 1}
+        first, _ = timeline.place(doc, {"schema_version": 1, "clips": [clip]})
+        existing = project.scene_tracks(first)[0][0]["medias"][0]
+        existing.update(start=f"{RATE * 3}/2", duration=f"{RATE}/3")
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            timeline.place(first, {"schema_version": 1, "clips": [dict(clip, start="7/4")]})
+        result, _ = timeline.place(first, {"schema_version": 1, "clips": [dict(clip, start=0)]})
+        self.assertEqual(len(project.scene_tracks(result)[0][0]["medias"]), 2)
+
     def test_copy_source_keeps_transcription_and_rebases_paths(self) -> None:
         donor = self.authored()
         donor["sourceBin"][0]["sourceTracks"][1].update(

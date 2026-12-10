@@ -123,6 +123,16 @@ def probe(media: Path) -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
+def stream_seconds(media: Path, stream: dict[str, Any]) -> Fraction:
+    """Per-stream duration; refuse rather than borrow the container duration."""
+    if "duration" in stream:
+        return Fraction(stream["duration"])
+    if "duration_ts" in stream and "time_base" in stream:
+        return Fraction(stream["duration_ts"]) * Fraction(stream["time_base"])
+    kind = stream.get("codec_type")
+    raise ValueError(f"{media}: ffprobe reports no {kind} stream duration; remux to MP4/MOV")
+
+
 def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, Any]:
     info = probe(media)
     streams = info.get("streams", [])
@@ -170,7 +180,7 @@ def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, An
     audio = audios[0]
     rate = int(audio["sample_rate"])
     channels = int(audio["channels"])
-    audio_length = round(Fraction(audio["duration"]) * rate)
+    audio_length = round(stream_seconds(media, audio) * rate)
     audio_track = track(2, rate, audio_length, [0, 0, 0, 0], sampleRate=rate, numChannels=channels)
     if not videos:
         return base([0, 0, 0, 0], [audio_track], True)
@@ -179,7 +189,7 @@ def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, An
     fps = Fraction(video["avg_frame_rate"])
     if fps <= 0:
         raise ValueError(f"{media}: the video stream has no frame rate")
-    video_length = round(Fraction(video["duration"]) * rate)
+    video_length = round(stream_seconds(media, video) * rate)
     frame_rate = int(fps) if fps.denominator == 1 else float(fps)
     video_track = track(0, rate, video_length, rect, sampleRate=frame_rate)
     return base(rect, [video_track, audio_track], True)
@@ -378,11 +388,14 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
         medias = tracks[lane]["medias"]
         end = clip["start"] + clip["duration"]
         for other in medias:
-            other_start = int(other["start"])
-            if clip["start"] < other_start + int(other["duration"]) and other_start < end:
+            other_start = project.number(other["start"])
+            if (
+                clip["start"] < other_start + project.number(other["duration"])
+                and other_start < end
+            ):
                 raise ValueError(f"clip on track {lane} overlaps clip {other.get('id')}")
         medias.append(clip)
-        medias.sort(key=lambda node: int(node["start"]))
+        medias.sort(key=lambda node: project.number(node["start"]))
         added.append(clip_id)
         clip_id += 1
     return result, added
