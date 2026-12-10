@@ -29,7 +29,7 @@ For Lottie image dependencies or explicit PNG embedding, read [Lottie images](re
 For SVG image references or explicit PNG embedding, read [SVG images](references/svg-images.md).
 For physical font files or licensed font handoffs, read [font resources](references/font-resources.md).
 For recorded cursors, keystrokes, or window highlighting, read [cursors](references/cursors.md).
-For local video formats, transparency, or batch export, read [delivery](references/delivery.md).
+For local video formats, transparency, headless MP4, or batch export, read [delivery](references/delivery.md).
 For cleanup, pitch, dynamics, or audio-only delivery, read [audio](references/audio.md).
 For schema compatibility, read [native verification](references/native-verification.md).
 For another Mac build or a conversion prompt, read [Mac versions](references/mac-versions.md).
@@ -102,7 +102,9 @@ python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate-proje
 ```
 
 It returns backup/hash evidence and separate `saveReopen` and `renderVerified`
-fields. Continue through native export and pixel/audio inspection; save success
+fields. Export MP4 output without the editor window through the
+[headless export](references/helper.md#headless-export) helper.
+Continue through native export and pixel/audio inspection; save success
 does not establish rendering support. Check unsupported-feature dialogs.
 Use app-scoped UI tools or the verified macOS automation procedure in the
 native verification reference. If access is missing, prepare the candidate and

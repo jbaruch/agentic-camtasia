@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.71.0 — 2026-12-10
+
+### Added
+
+- `export.py` renders a saved format-10 project to MP4 through the verified
+  app's bundled `CLExporter`, without the editor window. Canvas or explicit
+  output size, rational start/duration in project ticks and a timeout are
+  supported; the project's own loudness target applies. Output paths must be
+  new; a partial sibling is published only after exit code 0 or 3, the
+  production summary and a nonempty file. Stand-in exporter tests cover
+  settings, arguments, refusals, timeouts and cleanup. Native 2027.0.2 runs
+  render full, ranged and resized MP4s.
+
 ## 0.70.0 — 2026-12-10
 
 ### Added

@@ -7,7 +7,8 @@ styling coverage. See [native verification](native-verification.md).
 
 `scripts/project.py` requires Python 3.11+. All output is JSON; errors also
 produce stderr diagnostics. Success exits 0, operational/validation failure 1,
-and argument errors 2. No command launches Camtasia, edits media, or exports video.
+and argument errors 2. No `project.py` command launches Camtasia, edits media, or exports video;
+[headless export](#headless-export) renders through the app's bundled exporter.
 
 Run helpers and transformation scripts that import them with Python's `-B`
 option, or set `PYTHONDONTWRITEBYTECODE=1`. ACR v1 includes every regular file
@@ -133,6 +134,21 @@ limits and `completeFontClosure: false`. Exit codes are 0 success, 1 input/I/O o
 dependency refusal and 2 CLI syntax, with JSON errors on stderr. Staging never
 installs or activates fonts. Deliver and activate only the explicitly authorized
 resources, then verify the target editor using the [font workflow](font-resources.md).
+
+## Headless export
+
+`skills/camtasia-project/scripts/export.py` renders a saved format-10 project to
+MP4 through the verified app's bundled exporter, without the editor window.
+Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
+`export` own the inputs, defaults, success detection and refusal rules.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--start 12.5 --duration 30] [--width 1080 --height 1920]
+```
+
+The output path must be new; a partial sibling is renamed only after success.
+`renderVerified` is always false: decode the movie and inspect frames, captions
+and audio. Native observations are in [delivery](delivery.md#headless-mp4-export).
 
 ## Source bundle staging
 

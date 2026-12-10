@@ -39,7 +39,7 @@ macOS. Schema auditing uses the optional pinned `jsonschema` dependency.
 | Lottie images | Inspect internal image references and unresolved font declarations; stage explicitly selected PNG embedding and verify native relocation. |
 | SVG images | Inspect image and other resource references; embed explicitly selected PNGs while preserving surrounding SVG bytes and verify native relocation. |
 | Feature references | Captions, audio, annotations, behaviors, cursor/click effects, Quick Properties, themes, Library assets, Lottie/SVG dependencies and delivery formats. |
-| Native checks | Read-only process health and a backed-up save/reopen adapter with separate rendering status. |
+| Native checks | Read-only process health, a backed-up save/reopen adapter with separate rendering status, and headless MP4 export through the app's bundled exporter. |
 
 Example requests:
 
