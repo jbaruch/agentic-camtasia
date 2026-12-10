@@ -1238,8 +1238,8 @@ def set_transcription(
         if not isinstance(word, dict) or set(word) != {"text", "start"}:
             raise ValueError("each word needs exactly text and start")
         text, start = word["text"], word["start"]
-        if not isinstance(text, str) or not text.strip() or any(c in text for c in "\r\n"):
-            raise ValueError("word text must be nonempty single-line text")
+        if not isinstance(text, str) or not text.strip() or any(c in text for c in "\r\n\x00"):
+            raise ValueError("word text must be nonempty single-line text without NUL")
         if text.startswith("%GAP"):
             raise ValueError("word text cannot use the reserved native %GAP marker prefix")
         if isinstance(start, bool) or not isinstance(start, (int, float, str)):
