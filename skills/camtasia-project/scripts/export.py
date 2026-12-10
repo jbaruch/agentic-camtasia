@@ -14,11 +14,11 @@ default to the project canvas; start/duration are rational seconds converted to
 the project editRate, defaulting to the whole timeline. Loudness normalization
 follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
 
-The exporter writes a sibling partial file that is hard-linked into place
-(never replacing an existing file) only after it exits
+The exporter writes into a private temporary directory beside the output; the
+file is hard-linked into place (never replacing an existing file) only after it exits
 with code 0 or 3 (3 accompanies observed successful renders), reports its
 production summary and leaves a nonempty file. Any other result, a timeout or
-an existing output refuses and removes the partial file. The project, media and
+an existing output refuses and removes the temporary directory. The project, media and
 app are never modified. Stdout schema_version 1 owner camtasia-export contains
 the project hash, app identity, settings, output path/hash/bytes, exporter exit
 code and production seconds. renderVerified is always false: decode the output
@@ -168,8 +168,11 @@ def export(
     if not project.is_native_format10(doc):
         raise ValueError("export a project saved by a verified Mac format-10 build")
     identity = app_identity(app)
-    rate = int(doc["editRate"])
-    canvas = (int(doc["width"]), int(doc["height"]))
+    try:
+        rate = int(doc["editRate"])
+        canvas = (int(doc["width"]), int(doc["height"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("the project needs numeric editRate, width and height") from exc
     size = (canvas[0] if width is None else width, canvas[1] if height is None else height)
     if min(size) <= 0:
         raise ValueError("--width and --height must be positive")
@@ -186,9 +189,9 @@ def export(
         raise ValueError(f"{output.parent} is not a directory")
     if not SRGB_PROFILE.is_file():
         raise ValueError(f"{SRGB_PROFILE} is missing; restore the macOS sRGB profile")
-    partial = output.with_name(f".{output.stem}.partial-{os.getpid()}.mp4")
-    with tempfile.TemporaryDirectory(prefix="camtasia-export-") as work:
+    with tempfile.TemporaryDirectory(prefix=".camtasia-export-", dir=output.parent) as work:
         folder = Path(work)
+        partial = folder / "partial.mp4"
         plist = folder / "settings.plist"
         plist.write_bytes(plistlib.dumps(settings(*size, first, span)))
         profile = folder / "srgb.icc"
@@ -219,24 +222,21 @@ def export(
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            partial.unlink(missing_ok=True)
             raise ValueError(f"the exporter did not finish within {timeout} seconds") from exc
-    produced = PRODUCTION.search(result.stdout)
-    if (
-        result.returncode not in SUCCESS_CODES
-        or produced is None
-        or not partial.is_file()
-        or partial.stat().st_size == 0
-    ):
-        partial.unlink(missing_ok=True)
-        detail = diagnostics(result.stderr + "\n" + result.stdout)
-        raise ValueError(f"the exporter failed with exit code {result.returncode}: {detail}")
-    try:
-        os.link(partial, output)
-    except FileExistsError:
-        raise ValueError(f"{output} appeared during export; choose a new output path") from None
-    finally:
-        partial.unlink(missing_ok=True)
+        produced = PRODUCTION.search(result.stdout)
+        if (
+            result.returncode not in SUCCESS_CODES
+            or produced is None
+            or not partial.is_file()
+            or partial.stat().st_size == 0
+        ):
+            detail = diagnostics(result.stderr + "\n" + result.stdout)
+            raise ValueError(f"the exporter failed with exit code {result.returncode}: {detail}")
+        try:
+            os.link(partial, output)
+        except FileExistsError:
+            message = f"{output} appeared during export; choose a new output path"
+            raise ValueError(message) from None
     return {
         "schema_version": 1,
         "owner": "camtasia-export",

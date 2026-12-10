@@ -4,6 +4,7 @@ import contextlib
 from fractions import Fraction
 import io
 import json
+import os
 from pathlib import Path
 import plistlib
 import sys
@@ -148,6 +149,25 @@ class ExportTests(unittest.TestCase):
                 self.run_export()
         self.assertEqual(self.output.read_bytes(), b"other writer")
         self.assertEqual(self.leftovers(), ["short.mp4"])
+
+    def test_malformed_canvas_or_rate_refuses_with_value_error(self) -> None:
+        for field, value in (("editRate", None), ("width", None)):
+            broken = native()
+            if value is None and field == "editRate":
+                del broken[field]
+            else:
+                broken[field] = value
+            self.project.write_text(json.dumps(broken))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "numeric editRate"):
+                self.run_export()
+        self.assertFalse(self.log.exists())
+
+    def test_existing_partial_like_siblings_are_untouched(self) -> None:
+        sibling = self.output.with_name(f".short.partial-{os.getpid()}.mp4")
+        sibling.write_bytes(b"someone else's")
+        self.run_export()
+        self.assertEqual(sibling.read_bytes(), b"someone else's")
+        self.assertEqual(self.output.read_bytes(), b"movie")
 
     def test_timeout_refuses_and_cleans_up(self) -> None:
         with patch.dict("os.environ", {"STUB_MODE": "hang"}):
