@@ -51,6 +51,28 @@ class NativeHealthTests(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertIn("Multiple Camtasia", report["problems"][0])
 
+    def test_macos_27_exit_reasons_accept_only_pressured_idle_exits(self) -> None:
+        reason_service = SERVICE.replace(
+            "\tlast exit code = (never exited)\n",
+            "\tlast exit reason = OS_REASON_JETSAM\n",
+        ).replace("exponential throttling", "supports pressured exit | exponential throttling")
+        self.assertTrue(native_health.assess(PROCESSES, reason_service)["ok"])
+        no_exit = SERVICE.replace("\tlast exit code = (never exited)\n", "")
+        self.assertTrue(native_health.assess(PROCESSES, no_exit)["ok"])
+        for service in (
+            reason_service.replace("OS_REASON_JETSAM", "OS_REASON_SIGNAL"),
+            reason_service.replace("supports pressured exit | ", ""),
+        ):
+            with self.subTest(service=service):
+                report = native_health.assess(PROCESSES, service)
+                self.assertFalse(report["ok"])
+                self.assertIn("privacy service is not healthy", report["problems"][0])
+
+    def test_missing_state_or_pid_is_unreadable(self) -> None:
+        for removed in ("\tstate = running\n", "\tpid = 409\n"):
+            with self.subTest(removed=removed), self.assertRaisesRegex(ValueError, "Cannot read"):
+                native_health.assess(PROCESSES, SERVICE.replace(removed, "", 1))
+
     def test_permission_service_failure_and_restart_are_refused(self) -> None:
         for service in (
             SERVICE.replace("state = running", "state = throttled"),

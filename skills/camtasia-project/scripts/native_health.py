@@ -33,16 +33,29 @@ def process_rows(text: str) -> list[dict[str, Any]]:
 
 
 def service_fields(text: str) -> dict[str, Any]:
+    """Read launchd status; macOS 27 reports an exit reason instead of an exit code."""
     fields: dict[str, Any] = {}
-    for key in ("state", "pid", "last exit code"):
+    for key in ("state", "pid", "last exit code", "last exit reason", "properties"):
         match = re.search(r"^\t" + re.escape(key) + r" = ([^\n]+)$", text, re.MULTILINE)
-        if match is None:
+        if match is not None:
+            fields[key] = match[1].strip()
+        elif key in ("state", "pid"):
             raise ValueError("Cannot read system privacy service status; stop native work")
-        fields[key] = match[1].strip()
     if not str(fields["pid"]).isdigit() or int(fields["pid"]) <= 0:
         raise ValueError("System privacy service has no live PID; stop native work")
     fields["pid"] = int(fields["pid"])
     return fields
+
+
+def clean_last_exit(privacy: dict[str, Any]) -> bool:
+    """Accept no prior exit, a zero code, or a launchd pressured (jetsam) idle exit."""
+    if "last exit code" in privacy:
+        return privacy["last exit code"] in ("(never exited)", "0")
+    reason = privacy.get("last exit reason")
+    if reason is None:
+        return True
+    pressured = "supports pressured exit" in privacy.get("properties", "")
+    return reason == "OS_REASON_JETSAM" and pressured
 
 
 def assess(processes: str, service: str, expected_tcc_pid: int | None = None) -> dict[str, Any]:
@@ -58,7 +71,7 @@ def assess(processes: str, service: str, expected_tcc_pid: int | None = None) ->
         )
     if len(editors) > 1:
         problems.append("Multiple Camtasia editors are running; use one editor/project at a time")
-    if privacy["state"] != "running" or privacy["last exit code"] not in ("(never exited)", "0"):
+    if privacy["state"] != "running" or not clean_last_exit(privacy):
         problems.append(
             "The system privacy service is not healthy; stop native automation and "
             "inspect macOS diagnostics without resetting permissions"

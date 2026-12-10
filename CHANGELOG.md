@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.69.1 — 2026-12-10
+
+### Fixed
+
+- The native health preflight no longer refuses every operation on macOS 27,
+  whose `launchctl` status reports `last exit reason` instead of
+  `last exit code`. A missing exit field, a zero code, or a pressured
+  `OS_REASON_JETSAM` idle exit on a service that declares
+  `supports pressured exit` counts as healthy; other reasons still refuse.
+  The report includes the observed exit reason and service properties.
+
 ## 0.69.0 — 2026-11-08
 
 ### Added

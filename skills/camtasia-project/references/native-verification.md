@@ -253,7 +253,9 @@ python3 -B "{camtasia_skill_root}/scripts/native_health.py"
 ```
 
 It emits `ok`, `problems`, native process identities, and system privacy-service
-status. Failure exits 1 and forbids scheduling the next native operation;
+status. On macOS 27, launchd reports the privacy service's `last exit reason`
+instead of an exit code; a pressured jetsam idle exit is accepted only when the
+service declares pressured-exit support. Failure exits 1 and forbids scheduling the next native operation;
 invalid CLI arguments exit 2. See the script's module contract for its health
 criteria. It never launches/kills apps, resets permissions, or restarts services.
 For a continuing automation session, pass the first successful result's privacy
