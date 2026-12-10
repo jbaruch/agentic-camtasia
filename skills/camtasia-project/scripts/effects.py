@@ -77,7 +77,7 @@ from typing import Any
 import hotspots
 import project
 
-CLIENT_FORMATS = {"2025.0.3": "9.0", "2026.2.4": "10.0", "2026.2.5": "10.0"}
+CLIENT_FORMATS = {"2025.0.3": "9.0", "2026.2.4": "10.0", "2026.2.5": "10.0", "2027.0.2": "10.0"}
 CATEGORY = "categoryVisualEffects"
 MIRRORED_CONTROLS = (
     "effectName",

@@ -4,7 +4,39 @@ Match the actual installed editor, the JSON format version, and the document's
 authoring client separately. Read the app's Info.plist or About panel; an old
 project's authoring metadata does not identify the running application.
 Native observations in this plugin currently cover Mac 2025.0.3 (format 9)
-and the additional 2026.2.4 and 2026.2.5 observations below. Keep evidence scoped to its build.
+and the additional 2026.2.4, 2026.2.5 and 2027.0.2 observations below. Keep evidence scoped to its build.
+
+## Mac 2027.0.2 upgrade checks
+
+The installed Mac 2027.0.2 build is **2027.147** on macOS 27.2.1. Native saves
+keep project format `10.0` and write authoring version `2027.0.2`. The ordinary
+format-10 gates, the native adapter and resource discovery admit this exact
+version/build pair; other 2027 builds remain outside those contracts. The
+operator runs a single editor build, so the 2026.2.5-only dynamic-caption
+kerning, decoration and font-style contracts also admit 2027.0.2 on that
+instruction without a side-by-side rerun; fix regressions as they appear.
+Deferred quiz helpers keep their earlier build.
+
+A helper-authored 1080×1920 project with an AV source, a PNG source, an audio
+transcription and a dynamic-caption Callout opened without repair dialogs. The
+first native save normalizes, rather than rejects, the authored fields:
+AV source streams share the audio sample rate as `editRate` (video range in
+samples), `bitDepth` becomes 0, measured `integratedLUFS`/`peakLevel` replace
+placeholders, absolute `src` paths become bundle-relative, clips gain default
+`metadata` entries and explicit zero `geometryCrop0`–`3`, audio clips gain
+`gain`, `loudnessNormalization`, `mixToMono`, `sourceFileOffset` and
+`channelNumber`, image clips gain `trimStartSum: 1`, typed caption colour
+descriptors collapse to bare doubles and authored clip IDs are renumbered.
+The transcription keyframes are unchanged. The backed-up native adapter's
+second save/reopen changes only the two source `lastMod` cache timestamps.
+
+Use `--profile mac-2027.0.2` with `schema_audit.py`; it reuses the 2026.2.5
+correction set for the exact new identity. The native save passes it; the raw
+upstream report retains only the known `transcriptionSet` omission. The resource
+helpers read all 148 installed transition definitions and 32 LUTs. A rendered
+export of the native save keeps the authored layout and word timing and reaches
+the project's −14 LUFS `targetLoudness`. These checks do not rerun the earlier
+per-feature native matrices on this build.
 
 ## Mac 2026.2.5 upgrade checks
 

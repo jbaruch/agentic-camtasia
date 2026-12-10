@@ -41,6 +41,7 @@ PROFILE_FILES = {
     "mac-2025.0.3": PROFILE_FILE,
     "mac-2026.2.4": PROFILE_FILE.with_name("mac-2026.2.4-profile.json"),
     "mac-2026.2.5": PROFILE_FILE.with_name("mac-2026.2.5-profile.json"),
+    "mac-2027.0.2": PROFILE_FILE.with_name("mac-2027.0.2-profile.json"),
 }
 MAX_MESSAGE = 240
 
