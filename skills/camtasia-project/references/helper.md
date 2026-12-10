@@ -273,6 +273,7 @@ python3 -B "{camtasia_skill_root}/scripts/captions.py" set-text "<project>" --cl
 python3 -B "{camtasia_skill_root}/scripts/captions.py" rtf-text "<project>" --clip-id 3
 python3 -B "{camtasia_skill_root}/scripts/captions.py" set-rtf-text "<project>" --clip-id 3 --spec "<rtf-edits.json>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" correct-words "<project>" --source-id 1 --source-track 1 --spec "<word-corrections.json>" --output "<candidate.json>"
+python3 -B "{camtasia_skill_root}/scripts/captions.py" set-transcription "<project>" --source-id 1 --source-track 1 --spec "<words.json>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" retime "<project>" --clip-id 3 --spec "<clock.json>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" set-display "<project>" --clip-id 6 --spec "<display.json>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" copy-block-transition "<project>" --clip-id 6 --template-project "<native-caption-project>" --template-clip-id 9 --output "<candidate.json>"

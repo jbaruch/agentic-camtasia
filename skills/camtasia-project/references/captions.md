@@ -25,6 +25,19 @@ selection, clip trims, speed, containers, and scene placement before using
 them as timeline cut points or chapters. Never divide every timestamp by the
 project edit rate or source sample rate solely because of the containing object.
 
+## External recognition
+
+Camtasia Mac 2027.0.2 recognizes speech with the bundled whisper.cpp
+`ggml-tiny-q5_1` model. Dynamic captions render from whatever source points the
+project holds: a TechSmith preview project captions a silent audio file from
+authored points. `captions.py set-transcription` stores words from an external
+recognizer, such as a larger Whisper model with word timestamps, as native
+zero-duration points (`time == endTime`, `duration: 0`) on the 705600000-tick
+clock and sets `transcriptionSet`. Twenty-one externally recognized words on a
+helper-authored Mac 2027.0.2 project rendered at their onsets through a clip
+with a one-second `mediaStart`, and a native save/reopen left them unchanged.
+Correct the words with the same faithfulness rules as native recognition.
+
 ## Corrections
 
 - Keep reliable native word onsets when correcting names and punctuation.
