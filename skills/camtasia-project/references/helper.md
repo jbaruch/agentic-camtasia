@@ -135,6 +135,25 @@ dependency refusal and 2 CLI syntax, with JSON errors on stderr. Staging never
 installs or activates fonts. Deliver and activate only the explicitly authorized
 resources, then verify the target editor using the [font workflow](font-resources.md).
 
+## Timeline authoring
+
+`skills/camtasia-project/scripts/timeline.py` adds file sources, copies a source
+(with its transcription) from another project, sets the canvas and loudness
+target, and places VMFile, AMFile and IMFile clips with timing, crop, scale and
+position. Its module docstring, `source_entry`, `copy_source`, `new_clip` and
+`place` own the spec, native defaults and refusal rules.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" add-source "<project>" --media "<talk.mp4>" --output "<candidate.json>"
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" copy-source "<project>" --from "<master project>" --source-id 1 --output "<candidate.json>"
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" place "<project>" --spec "<layout.json>" --output "<candidate.json>"
+```
+
+`add-source` needs `ffprobe`. A native save of an authored Mac 2027.0.2 project
+changed only measured loudness/peak, renumbered IDs (sources from 1), the
+duration label and thumbnail; read IDs again after a native save.
+Geometry units are recorded in [the format map](project-format.md#geometry-and-animation).
+
 ## Headless export
 
 `skills/camtasia-project/scripts/export.py` renders a saved format-10 project to

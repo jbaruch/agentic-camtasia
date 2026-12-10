@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import contextlib
+import copy
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import project  # noqa: E402
+import timeline  # noqa: E402
+
+RATE = 705600000
+AV = {
+    "streams": [
+        {
+            "codec_type": "video",
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "30/1",
+            "duration": "7.166667",
+        },
+        {
+            "codec_type": "audio",
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 1,
+            "duration": "7.198646",
+        },
+    ]
+}
+PNG = {"streams": [{"codec_type": "video", "codec_name": "png", "width": 296, "height": 296}]}
+WAV = {"streams": [AV["streams"][1]]}
+
+
+def empty() -> dict:
+    return {
+        "version": "10.0",
+        "editRate": RATE,
+        "width": 1920.0,
+        "height": 1080.0,
+        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
+        "sourceBin": [],
+        "timeline": {
+            "id": 1,
+            "sceneTrack": {"scenes": [{"csml": {"tracks": []}}]},
+            "trackAttributes": [],
+        },
+    }
+
+
+class TimelineTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        for name in ("talk.mp4", "qr.png", "voice.wav"):
+            (self.root / name).write_bytes(b"media")
+        self.destination = self.root / "short.tscproj"
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def add(self, doc: dict, name: str, info: dict) -> tuple[dict, int]:
+        with patch.object(timeline, "probe", return_value=info):
+            return timeline.add_source(doc, self.root / name, self.destination)
+
+    def authored(self) -> dict:
+        doc, _ = self.add(empty(), "talk.mp4", AV)
+        doc, _ = self.add(doc, "qr.png", PNG)
+        return doc
+
+    def test_av_source_uses_native_shared_audio_edit_rate(self) -> None:
+        doc, source_id = self.add(empty(), "talk.mp4", AV)
+        self.assertEqual(source_id, 2)
+        source = doc["sourceBin"][0]
+        self.assertEqual(source["src"], "./talk.mp4")
+        self.assertEqual(source["rect"], [0, 0, 1920, 1080])
+        video, audio = source["sourceTracks"]
+        self.assertEqual(
+            (video["type"], video["editRate"], video["range"]), (0, 48000, [0, 344000])
+        )
+        self.assertEqual(video["sampleRate"], 30)
+        self.assertEqual(
+            (audio["type"], audio["editRate"], audio["range"]), (2, 48000, [0, 345535])
+        )
+        self.assertEqual((audio["numChannels"], audio["metaData"]), (1, "talk.mp4;"))
+        self.assertTrue(source["loudnessNormalization"])
+
+    def test_image_and_audio_sources_and_outside_paths(self) -> None:
+        doc, _ = self.add(empty(), "qr.png", PNG)
+        image = doc["sourceBin"][0]
+        self.assertEqual(image["sourceTracks"][0]["range"], [0, 1])
+        self.assertEqual(image["sourceTracks"][0]["editRate"], timeline.IMAGE_EDIT_RATE)
+        self.assertFalse(image["loudnessNormalization"])
+        self.destination = self.root / "elsewhere" / "short.tscproj"
+        doc, _ = self.add(empty(), "voice.wav", WAV)
+        self.assertEqual(doc["sourceBin"][0]["src"], str((self.root / "voice.wav").resolve()))
+        self.assertEqual([t["type"] for t in doc["sourceBin"][0]["sourceTracks"]], [2])
+
+    def test_unsupported_media_and_builds_refuse(self) -> None:
+        video_only = {"streams": [AV["streams"][0]]}
+        with self.assertRaisesRegex(ValueError, "AV file"):
+            self.add(empty(), "talk.mp4", video_only)
+        old = empty()
+        old["authoringClientName"]["version"] = "2027.0.3"
+        with self.assertRaisesRegex(ValueError, "verified Mac format-10"):
+            self.add(old, "talk.mp4", AV)
+        with patch.object(timeline.subprocess, "run", side_effect=FileNotFoundError):
+            with self.assertRaisesRegex(ValueError, "install ffprobe"):
+                timeline.add_source(empty(), self.root / "talk.mp4", self.destination)
+
+    def test_place_builds_native_clips_lanes_and_canvas(self) -> None:
+        doc = self.authored()
+        before = copy.deepcopy(doc)
+        spec = {
+            "schema_version": 1,
+            "canvas": {"width": 1080, "height": 1920},
+            "targetLoudness": -14,
+            "clips": [
+                {
+                    "track": 0,
+                    "source": 2,
+                    "stream": "video",
+                    "duration": 5,
+                    "mediaStart": "1/2",
+                    "translation": [0, -475],
+                    "crop": [420, 95, 420, 95],
+                },
+                {"track": 1, "source": 2, "stream": "audio", "duration": 5, "mediaStart": "1/2"},
+                {
+                    "track": 2,
+                    "source": 3,
+                    "stream": "image",
+                    "duration": 5,
+                    "translation": [380, 690],
+                    "scale": 0.75,
+                },
+            ],
+        }
+        result, ids = timeline.place(doc, spec)
+        self.assertEqual(doc, before)
+        self.assertEqual(ids, [4, 5, 6])
+        self.assertEqual(
+            (result["width"], result["height"], result["targetLoudness"]), (1080.0, 1920.0, -14.0)
+        )
+        video, audio, image = (t["medias"][0] for t in project.scene_tracks(result)[0])
+        self.assertEqual(video["_type"], "VMFile")
+        self.assertEqual(
+            (video["trackNumber"], video["mediaStart"], video["duration"]), (0, RATE // 2, 5 * RATE)
+        )
+        self.assertEqual(video["parameters"]["translation1"], -475.0)
+        self.assertNotIn("translation0", video["parameters"])
+        self.assertEqual(video["parameters"]["geometryCrop2"], 420.0)
+        self.assertEqual(video["metadata"], timeline.CLIP_METADATA)
+        self.assertEqual(
+            (audio["_type"], audio["trackNumber"], audio["channelNumber"]), ("AMFile", 1, "0")
+        )
+        self.assertEqual(audio["parameters"], {})
+        self.assertEqual(image["mediaDuration"], 1)
+        self.assertEqual(image["trimStartSum"], 1)
+        self.assertEqual(image["parameters"]["scale0"], 0.75)
+        self.assertEqual(len(result["timeline"]["trackAttributes"]), 3)
+        self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_place_refuses_overlaps_out_of_range_and_bad_specs(self) -> None:
+        doc = self.authored()
+        clip = {"track": 0, "source": 2, "stream": "video", "duration": 2}
+        first, _ = timeline.place(doc, {"schema_version": 1, "clips": [clip]})
+        cases = [
+            (first, [dict(clip, start=1)], "overlaps"),
+            (doc, [dict(clip, duration=8)], "exceeds"),
+            (doc, [dict(clip, track=3)], "next new lane"),
+            (doc, [dict(clip, source=99)], "no source"),
+            (doc, [dict(clip, stream="audio", crop=[0, 0, 0, 0])], "no geometry"),
+            (doc, [dict(clip, crop=[-1, 0, 0, 0])], "crop"),
+            (doc, [dict(clip, start=1 / 3)], "whole at the project editRate"),
+            (doc, [dict(clip, stream="image")], "single stream"),
+            (doc, [dict(clip, extra=1)], "each clip needs"),
+        ]
+        for base, clips, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                timeline.place(base, {"schema_version": 1, "clips": clips})
+        adjacent, _ = timeline.place(first, {"schema_version": 1, "clips": [dict(clip, start=2)]})
+        self.assertEqual(len(project.scene_tracks(adjacent)[0][0]["medias"]), 2)
+        for spec in (
+            {"clips": []},
+            {"schema_version": 1, "bogus": 1},
+            {"schema_version": 1, "targetLoudness": 3},
+        ):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                timeline.place(doc, spec)
+
+    def test_copy_source_keeps_transcription_and_rebases_paths(self) -> None:
+        donor = self.authored()
+        donor["sourceBin"][0]["sourceTracks"][1].update(
+            transcriptionSet=True,
+            parameters={
+                "transcription": {"type": "string", "keyframes": [{"time": 0, "value": "Hi"}]}
+            },
+        )
+        donor_path = self.root / "master" / "talk.tscproj"
+        donor_path.parent.mkdir()
+        donor["sourceBin"][0]["src"] = "../talk.mp4"
+        target = self.authored()
+        result, new_id = timeline.copy_source(target, self.destination, donor, donor_path, 2)
+        self.assertEqual(new_id, 4)
+        copied = result["sourceBin"][-1]
+        self.assertEqual(copied["src"], "./talk.mp4")
+        self.assertEqual(
+            copied["sourceTracks"][1]["parameters"],
+            donor["sourceBin"][0]["sourceTracks"][1]["parameters"],
+        )
+        with self.assertRaisesRegex(ValueError, "no single file source"):
+            timeline.copy_source(target, self.destination, donor, donor_path, 99)
+        other = copy.deepcopy(donor)
+        other["authoringClientName"]["version"] = "2026.2.5"
+        with self.assertRaisesRegex(ValueError, "same authoring build"):
+            timeline.copy_source(target, self.destination, other, donor_path, 2)
+
+    def test_cli_writes_new_candidates_and_refuses_different_existing_ones(self) -> None:
+        source = self.root / "empty.tscproj"
+        source.write_bytes(project.encode_document(empty()))
+        output = self.root / "candidate.tscproj"
+        argv = [
+            "add-source",
+            str(source),
+            "--media",
+            str(self.root / "qr.png"),
+            "--output",
+            str(output),
+        ]
+        for written in (True, False):
+            stdout = io.StringIO()
+            with (
+                patch.object(timeline, "probe", return_value=PNG),
+                contextlib.redirect_stdout(stdout),
+            ):
+                self.assertEqual(timeline.main(argv), 0)
+            report = json.loads(stdout.getvalue())
+            self.assertEqual((report["written"], report["sourceId"]), (written, 2))
+        output.write_text("{}")
+        stderr = io.StringIO()
+        with patch.object(timeline, "probe", return_value=PNG), contextlib.redirect_stderr(stderr):
+            self.assertEqual(timeline.main(argv), 1)
+        self.assertIn("different data", json.loads(stderr.getvalue())["error"])
+        with (
+            patch.object(timeline, "probe", return_value=PNG),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(timeline.main(argv[:-1] + [str(source)]), 1)
+        self.assertEqual(source.read_bytes(), project.encode_document(empty()))
+
+
+if __name__ == "__main__":
+    unittest.main()

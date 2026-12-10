@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Author sources, canvas and file clips in a Mac format-10 project.
+
+add-source PROJECT --media FILE --output CANDIDATE probes FILE with ffprobe and
+appends a source-bin entry: an AV file (one video plus one audio stream), an
+audio-only file or a PNG/JPEG image. AV streams share the audio sample rate as
+editRate, as native saves store them. src is "./relative" when FILE is inside
+the project's directory, else absolute. Loudness and peak are unmeasured
+placeholders; the editor measures them on its next save and the bundled
+exporter measures audio itself. lastMod/timeAdded derive from the file's
+modification time, so reruns produce identical candidates. Video-only files refuse: no native specimen.
+
+copy-source PROJECT --from DONOR --source-id ID --output CANDIDATE copies one
+source-bin entry, including any transcription, under a new ID; src is rebased
+to the destination directory. Use it to reuse one per-talk transcript.
+
+place PROJECT --spec SPEC --output CANDIDATE sets the optional canvas and
+loudness target and adds VMFile, AMFile and IMFile clips. Spec schema_version 1:
+{canvas: {width, height}, targetLoudness, clips: [{track, source, stream
+(video|audio|image), start, duration, mediaStart, translation [x, y],
+scale (number or [x, y]), crop [left, top, right, bottom]}]}. Times are
+rational seconds converted to the project editRate; translation is canvas
+pixels from the centre with +y up; scale 1 is native source pixels; crop
+removes source pixels from each edge. Tracks are zero-based scene-0 lanes;
+missing lanes are appended with native default attributes. Clips may not
+overlap other clips on their lane or exceed their source stream. New clips use
+the 2027.0.2 native default metadata; IDs continue after the largest ID.
+
+Every command writes a new candidate (an identical existing file is a no-op)
+and never modifies the project, donor or media. Validate, diff and apply it as
+usual, then open/save it natively so the editor normalizes measured fields.
+Stdout schema_version 1 owner camtasia-timeline reports the candidate hash and
+the new source or clip IDs. Exit 0 success, 1 refusal or I/O error, 2 syntax.
+Errors are JSON on stderr; --help is human-readable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+from datetime import datetime, timezone
+from fractions import Fraction
+import json
+from pathlib import Path
+import subprocess
+import sys
+from typing import Any
+
+import hotspots
+import project
+
+IMAGE_CODECS = frozenset({"png", "mjpeg"})
+IMAGE_EDIT_RATE = 10000000
+UNMEASURED_LUFS = 100.0
+STREAMS = {"video": (0, "VMFile"), "audio": (2, "AMFile"), "image": (1, "IMFile")}
+CLIP_METADATA = {
+    "audiateLinkedSession": "",
+    "clipSpeedAttribute": {"type": "bool", "value": False},
+    "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+    "effectApplied": "none",
+}
+TRACK_ATTRIBUTES = {
+    "ident": "",
+    "audioMuted": False,
+    "videoHidden": False,
+    "magnetic": False,
+    "matte": 0,
+    "solo": False,
+    "metadata": {"IsLocked": "False", "WinTrackHeight": "56", "trackHeight": "78"},
+}
+CLIP_KEYS = {
+    "track",
+    "source",
+    "stream",
+    "start",
+    "duration",
+    "mediaStart",
+    "translation",
+    "scale",
+    "crop",
+}
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
+
+
+def require_native(doc: dict[str, Any]) -> None:
+    if not project.is_native_format10(doc):
+        raise ValueError("author timelines in a project saved by a verified Mac format-10 build")
+
+
+def next_id(doc: dict[str, Any]) -> int:
+    ids = [node["id"] for _, node in project.objects(doc) if type(node.get("id")) is int]
+    return max(ids, default=0) + 1
+
+
+def source_path(media: Path, destination: Path) -> str:
+    media = media.expanduser().resolve(strict=True)
+    root = destination.expanduser().absolute().parent.resolve()
+    try:
+        return "./" + media.relative_to(root).as_posix()
+    except ValueError:
+        return str(media)
+
+
+def probe(media: Path) -> dict[str, Any]:
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(media)],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("install ffprobe (ffmpeg) to describe new media sources") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f"{media}: ffprobe cannot read this file: {exc.stderr.strip()}") from exc
+    return json.loads(result.stdout)
+
+
+def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, Any]:
+    info = probe(media)
+    streams = info.get("streams", [])
+    videos = [s for s in streams if s.get("codec_type") == "video"]
+    audios = [s for s in streams if s.get("codec_type") == "audio"]
+    name = media.name
+    modified = datetime.fromtimestamp(media.stat().st_mtime, timezone.utc)
+    stamp = modified.strftime("%Y%m%dT%H%M%S")
+    added = modified.strftime("%Y%m%dT%H%M%S.%f")
+
+    def base(rect: list[int], tracks: list[dict[str, Any]], loud: bool) -> dict[str, Any]:
+        return {
+            "id": source_id,
+            "src": source_path(media, destination),
+            "rect": rect,
+            "lastMod": stamp,
+            "loudnessNormalization": loud,
+            "sourceTracks": tracks,
+            "metadata": {"timeAdded": added},
+        }
+
+    def track(kind: int, rate: int, length: int, rect: list[int], **fields: Any) -> dict[str, Any]:
+        return {
+            "range": [0, length],
+            "type": kind,
+            "editRate": rate,
+            "trackRect": rect,
+            "sampleRate": fields.get("sampleRate", 0),
+            "bitDepth": fields.get("bitDepth", 0),
+            "numChannels": fields.get("numChannels", 0),
+            "integratedLUFS": UNMEASURED_LUFS,
+            "peakLevel": -1.0,
+            "tag": 0,
+            "metaData": name + ";",
+            "parameters": {},
+        }
+
+    if len(videos) == 1 and videos[0].get("codec_name") in IMAGE_CODECS and not audios:
+        rect = [0, 0, int(videos[0]["width"]), int(videos[0]["height"])]
+        image = track(1, IMAGE_EDIT_RATE, 1, rect, bitDepth=32)
+        return base(rect, [image], False)
+    if len(audios) != 1 or len(videos) > 1:
+        raise ValueError(f"{media}: supply an AV file, an audio file or a PNG/JPEG image")
+    audio = audios[0]
+    rate = int(audio["sample_rate"])
+    channels = int(audio["channels"])
+    audio_length = round(Fraction(audio["duration"]) * rate)
+    audio_track = track(2, rate, audio_length, [0, 0, 0, 0], sampleRate=rate, numChannels=channels)
+    if not videos:
+        return base([0, 0, 0, 0], [audio_track], True)
+    video = videos[0]
+    rect = [0, 0, int(video["width"]), int(video["height"])]
+    fps = Fraction(video["avg_frame_rate"])
+    if fps <= 0:
+        raise ValueError(f"{media}: the video stream has no frame rate")
+    video_length = round(Fraction(video["duration"]) * rate)
+    frame_rate = int(fps) if fps.denominator == 1 else float(fps)
+    video_track = track(0, rate, video_length, rect, sampleRate=frame_rate)
+    return base(rect, [video_track, audio_track], True)
+
+
+def add_source(doc: dict[str, Any], media: Path, destination: Path) -> tuple[dict[str, Any], int]:
+    require_native(doc)
+    result = copy.deepcopy(doc)
+    source_id = next_id(result)
+    result["sourceBin"].append(source_entry(media, destination, source_id))
+    return result, source_id
+
+
+def copy_source(
+    doc: dict[str, Any],
+    destination: Path,
+    donor: dict[str, Any],
+    donor_path: Path,
+    source_id: int,
+) -> tuple[dict[str, Any], int]:
+    require_native(doc)
+    project.require_same_authoring_build(doc, donor)
+    matches = [s for s in donor.get("sourceBin", []) if s.get("id") == source_id]
+    if len(matches) != 1 or not isinstance(matches[0].get("src"), str):
+        raise ValueError(f"the donor has no single file source with ID {source_id}")
+    entry = copy.deepcopy(matches[0])
+    original = Path(entry["src"])
+    if not original.is_absolute():
+        original = project.project_file(donor_path).parent / original
+    result = copy.deepcopy(doc)
+    entry["id"] = next_id(result)
+    entry["src"] = source_path(original, destination)
+    result["sourceBin"].append(entry)
+    return result, entry["id"]
+
+
+def seconds(value: Any, name: str) -> Fraction:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{name} must be rational seconds")
+    return project.number(value)
+
+
+def ticks(value: Any, rate: int, name: str) -> int:
+    amount = seconds(value, name) * rate
+    if amount < 0 or amount.denominator != 1:
+        raise ValueError(f"{name} must be nonnegative and whole at the project editRate {rate}")
+    return int(amount)
+
+
+def pair(value: Any, name: str) -> list[float]:
+    values = [value, value] if isinstance(value, (int, float)) else value
+    if (
+        not isinstance(values, list)
+        or len(values) != 2
+        or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values)
+    ):
+        raise ValueError(f"{name} must be a number pair")
+    return [float(v) for v in values]
+
+
+def stream_index(source: dict[str, Any], kind: int) -> tuple[int, dict[str, Any]]:
+    found = [(i, t) for i, t in enumerate(source["sourceTracks"]) if t.get("type") == kind]
+    if len(found) != 1:
+        raise ValueError(f"source {source['id']} has no single stream of the requested kind")
+    return found[0]
+
+
+def new_clip(
+    clip_id: int,
+    spec: dict[str, Any],
+    source: dict[str, Any],
+    rate: int,
+) -> dict[str, Any]:
+    stream = spec.get("stream")
+    if stream not in STREAMS:
+        raise ValueError("stream must be video, audio or image")
+    kind, clip_type = STREAMS[stream]
+    index, source_track = stream_index(source, kind)
+    start = ticks(spec.get("start", 0), rate, "start")
+    duration = ticks(spec["duration"], rate, "duration")
+    if duration <= 0:
+        raise ValueError("duration must be positive")
+    media_start = ticks(spec.get("mediaStart", 0), rate, "mediaStart")
+    if stream == "image":
+        if media_start:
+            raise ValueError("image clips have no mediaStart")
+        media_duration = 1
+    else:
+        available = Fraction(source_track["range"][1] - source_track["range"][0]) * rate
+        if media_start + duration > available / int(source_track["editRate"]):
+            raise ValueError(f"the clip exceeds source {source['id']} {stream} stream")
+        media_duration = duration
+    parameters: dict[str, Any] = {}
+    if stream != "audio":
+        x, y = pair(spec.get("translation", [0, 0]), "translation")
+        sx, sy = pair(spec.get("scale", 1), "scale")
+        crops = spec.get("crop", [0, 0, 0, 0])
+        if (
+            not isinstance(crops, list)
+            or len(crops) != 4
+            or any(isinstance(c, bool) or not isinstance(c, (int, float)) or c < 0 for c in crops)
+        ):
+            raise ValueError("crop must be four nonnegative source-pixel values")
+        if x:
+            parameters["translation0"] = x
+        if y:
+            parameters["translation1"] = y
+        if (sx, sy) != (1.0, 1.0):
+            parameters.update(scale0=sx, scale1=sy)
+        for side, crop in enumerate(crops):
+            parameters[f"geometryCrop{side}"] = float(crop)
+    elif {"translation", "scale", "crop"} & spec.keys():
+        raise ValueError("audio clips have no geometry")
+    clip: dict[str, Any] = {
+        "id": clip_id,
+        "_type": clip_type,
+        "src": source["id"],
+        "trackNumber": index,
+    }
+    if stream == "image":
+        clip["trimStartSum"] = 1
+    attributes: dict[str, Any] = {"ident": ""}
+    clip["attributes"] = attributes
+    if stream == "audio":
+        attributes.update(gain=1.0, mixToMono=False, loudnessNormalization=True, sourceFileOffset=0)
+        clip["channelNumber"] = "0"
+    clip.update(
+        parameters=parameters,
+        effects=[],
+        start=start,
+        duration=duration,
+        mediaStart=media_start,
+        mediaDuration=media_duration,
+        scalar=1,
+        metadata=copy.deepcopy(CLIP_METADATA),
+        animationTracks={},
+    )
+    return clip
+
+
+def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], list[int]]:
+    require_native(doc)
+    if not isinstance(spec, dict) or spec.get("schema_version") != 1:
+        raise ValueError("supply a spec object with schema_version 1")
+    unknown = set(spec) - {"schema_version", "canvas", "targetLoudness", "clips"}
+    if unknown:
+        raise ValueError(f"unknown spec fields: {sorted(unknown)}")
+    result = copy.deepcopy(doc)
+    rate = int(result["editRate"])
+    if "canvas" in spec:
+        canvas = spec["canvas"]
+        if not isinstance(canvas, dict) or set(canvas) != {"width", "height"}:
+            raise ValueError("canvas needs width and height")
+        width, height = (canvas[k] for k in ("width", "height"))
+        if any(type(v) is not int or v <= 0 for v in (width, height)):
+            raise ValueError("canvas width and height must be positive integers")
+        result["width"], result["height"] = float(width), float(height)
+    if "targetLoudness" in spec:
+        loudness = spec["targetLoudness"]
+        if isinstance(loudness, bool) or not isinstance(loudness, (int, float)) or loudness >= 0:
+            raise ValueError("targetLoudness must be negative LUFS")
+        result["targetLoudness"] = float(loudness)
+        result["shouldApplyLoudnessNormalization"] = True
+    clips = spec.get("clips", [])
+    if not isinstance(clips, list):
+        raise ValueError("clips must be a list")
+    tracks_by_scene = project.scene_tracks(result)
+    if len(tracks_by_scene) != 1:
+        raise ValueError("place clips only in a single-scene project")
+    tracks = tracks_by_scene[0]
+    attributes = result["timeline"]["trackAttributes"]
+    sources = {s["id"]: s for s in result["sourceBin"]}
+    clip_id = next_id(result)
+    added = []
+    for item in clips:
+        if not isinstance(item, dict) or not CLIP_KEYS >= item.keys() >= {
+            "track",
+            "source",
+            "stream",
+            "duration",
+        }:
+            raise ValueError(
+                f"each clip needs track, source, stream and duration; allowed {sorted(CLIP_KEYS)}"
+            )
+        lane = item["track"]
+        if type(lane) is not int or lane < 0 or lane > len(tracks):
+            raise ValueError(f"track {lane!r} must be an existing lane or the next new lane")
+        source = sources.get(item["source"])
+        if source is None:
+            raise ValueError(f"no source with ID {item['source']!r}")
+        clip = new_clip(clip_id, item, source, rate)
+        if lane == len(tracks):
+            tracks.append({"trackIndex": lane, "medias": [], "parameters": {}})
+            attributes.append(copy.deepcopy(TRACK_ATTRIBUTES))
+        medias = tracks[lane]["medias"]
+        end = clip["start"] + clip["duration"]
+        for other in medias:
+            other_start = int(other["start"])
+            if clip["start"] < other_start + int(other["duration"]) and other_start < end:
+                raise ValueError(f"clip on track {lane} overlaps clip {other.get('id')}")
+        medias.append(clip)
+        medias.sort(key=lambda node: int(node["start"]))
+        added.append(clip_id)
+        clip_id += 1
+    return result, added
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("add-source")
+    add.add_argument("project", type=Path)
+    add.add_argument("--media", type=Path, required=True)
+    add.add_argument("--output", type=Path, required=True)
+    copier = commands.add_parser("copy-source")
+    copier.add_argument("project", type=Path)
+    copier.add_argument("--from", dest="donor", type=Path, required=True)
+    copier.add_argument("--source-id", type=int, required=True)
+    copier.add_argument("--output", type=Path, required=True)
+    placer = commands.add_parser("place")
+    placer.add_argument("project", type=Path)
+    placer.add_argument("--spec", type=Path, required=True)
+    placer.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        doc, raw = project.load(project.project_file(args.project))
+        report: dict[str, Any] = {
+            "schema_version": 1,
+            "owner": "camtasia-timeline",
+            "ok": True,
+            "projectSha256": project.digest(raw),
+        }
+        if args.command == "add-source":
+            candidate, source_id = add_source(doc, args.media, args.output)
+            report["sourceId"] = source_id
+        elif args.command == "copy-source":
+            donor, _ = project.load(project.project_file(args.donor))
+            candidate, source_id = copy_source(doc, args.output, donor, args.donor, args.source_id)
+            report["sourceId"] = source_id
+        else:
+            spec = json.loads(args.spec.read_text(encoding="utf-8"))
+            candidate, clip_ids = place(doc, spec)
+            report["clipIds"] = clip_ids
+        report.update(
+            candidate=str(args.output),
+            written=hotspots.stage(args.project, args.output, candidate),
+            candidateSha256=project.digest(project.encode_document(candidate)),
+        )
+        report["nativeVerified"] = False
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        action = "fix the project, media or spec and choose a new candidate path"
+        print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
+        return 1
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
