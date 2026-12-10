@@ -21,8 +21,9 @@ loudness target and adds VMFile, AMFile and IMFile clips. Spec schema_version 1:
 scale (number or [x, y]), crop [left, top, right, bottom]}]}. Times are
 rational seconds converted to the project editRate; translation is canvas
 pixels from the centre with +y up; scale 1 is native source pixels; crop
-removes source pixels from each edge. Tracks are zero-based scene-0 lanes;
-missing lanes are appended with native default attributes. Audio clips select
+removes source pixels from each edge. Tracks are zero-based scene-0 lane
+positions; a new lane appends native default attributes and takes their index
+as trackIndex. Audio clips select
 every source channel (stereo is channelNumber "0,1"). Clips may not
 overlap other clips on their lane or exceed their source stream. New clips use
 the 2027.0.2 native default metadata; IDs continue after the largest ID.
@@ -186,7 +187,7 @@ def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, An
         return base([0, 0, 0, 0], [audio_track], True)
     video = videos[0]
     rect = [0, 0, int(video["width"]), int(video["height"])]
-    fps = Fraction(video["avg_frame_rate"])
+    fps = project.number(video.get("avg_frame_rate", "0"))
     if fps <= 0:
         raise ValueError(f"{media}: the video stream has no frame rate")
     video_length = round(stream_seconds(media, video) * rate)
@@ -383,7 +384,7 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
             raise ValueError(f"no source with ID {item['source']!r}")
         clip = new_clip(clip_id, item, source, rate)
         if lane == len(tracks):
-            tracks.append({"trackIndex": lane, "medias": [], "parameters": {}})
+            tracks.append({"trackIndex": len(attributes), "medias": [], "parameters": {}})
             attributes.append(copy.deepcopy(TRACK_ATTRIBUTES))
         medias = tracks[lane]["medias"]
         end = clip["start"] + clip["duration"]

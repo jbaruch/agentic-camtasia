@@ -243,6 +243,24 @@ class TimelineTests(unittest.TestCase):
         result, _ = timeline.place(first, {"schema_version": 1, "clips": [dict(clip, start=0)]})
         self.assertEqual(len(project.scene_tracks(result)[0][0]["medias"]), 2)
 
+    def test_new_lanes_index_global_track_attributes(self) -> None:
+        doc = self.authored()
+        clip = {"track": 0, "source": 2, "stream": "video", "duration": 1}
+        doc, _ = timeline.place(doc, {"schema_version": 1, "clips": [clip, dict(clip, track=1)]})
+        tracks = project.scene_tracks(doc)[0]
+        tracks[1]["trackIndex"] = 2
+        doc["timeline"]["trackAttributes"].append(copy.deepcopy(timeline.TRACK_ATTRIBUTES))
+        result, _ = timeline.place(doc, {"schema_version": 1, "clips": [dict(clip, track=2)]})
+        self.assertEqual([t["trackIndex"] for t in project.scene_tracks(result)[0]], [0, 2, 3])
+        self.assertEqual(len(result["timeline"]["trackAttributes"]), 4)
+
+    def test_unusable_frame_rates_refuse_cleanly(self) -> None:
+        for rate in ("0/0", "0/1"):
+            broken = copy.deepcopy(AV)
+            broken["streams"][0]["avg_frame_rate"] = rate
+            with self.subTest(rate=rate), self.assertRaises(ValueError):
+                self.add(empty(), "talk.mp4", broken)
+
     def test_copy_source_keeps_transcription_and_rebases_paths(self) -> None:
         donor = self.authored()
         donor["sourceBin"][0]["sourceTracks"][1].update(
