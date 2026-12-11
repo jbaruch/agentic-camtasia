@@ -191,7 +191,9 @@ def source_entry(media: Path, destination: Path, source_id: int) -> dict[str, An
     if fps <= 0:
         raise ValueError(f"{media}: the video stream has no frame rate")
     video_length = round(stream_seconds(media, video) * rate)
-    frame_rate = int(fps) if fps.denominator == 1 else float(fps)
+    # Camtasia's source reader aborts on a float rate such as 29.97002997; it
+    # accepts the exact rational string ("30000/1001").
+    frame_rate = int(fps) if fps.denominator == 1 else f"{fps.numerator}/{fps.denominator}"
     video_track = track(0, rate, video_length, rect, sampleRate=frame_rate)
     return base(rect, [video_track, audio_track], True)
 

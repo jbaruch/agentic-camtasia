@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.73.1 — 2026-12-10
+
+### Fixed
+
+- `timeline.py add-source` stores a fractional video frame rate as an exact
+  rational string (`"30000/1001"`) instead of a float. Camtasia Mac 2027.0.2's
+  exporter aborted while reading a 29.97 fps source written as
+  `29.97002997002997`; the rational string loads and renders.
+
 ## 0.73.0 — 2026-12-10
 
 ### Added

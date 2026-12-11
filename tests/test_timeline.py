@@ -254,6 +254,12 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual([t["trackIndex"] for t in project.scene_tracks(result)[0]], [0, 2, 3])
         self.assertEqual(len(result["timeline"]["trackAttributes"]), 4)
 
+    def test_fractional_frame_rate_is_an_exact_rational_string(self) -> None:
+        ntsc = json.loads(json.dumps(AV))
+        ntsc["streams"][0]["avg_frame_rate"] = "30000/1001"
+        doc, _ = self.add(empty(), "talk.mp4", ntsc)
+        self.assertEqual(doc["sourceBin"][0]["sourceTracks"][0]["sampleRate"], "30000/1001")
+
     def test_unusable_frame_rates_refuse_cleanly(self) -> None:
         for rate in ("0/0", "0/1"):
             broken = copy.deepcopy(AV)
