@@ -8,7 +8,8 @@ styling coverage. See [native verification](native-verification.md).
 `scripts/project.py` requires Python 3.11+. All output is JSON; errors also
 produce stderr diagnostics. Success exits 0, operational/validation failure 1,
 and argument errors 2. No `project.py` command launches Camtasia, edits media, or exports video;
-[headless export](#headless-export) renders through the app's bundled exporter.
+[headless export](#headless-export) renders through the app's bundled exporter;
+[native Lua authoring](#native-lua-authoring) drives the running editor.
 
 Run helpers and transformation scripts that import them with Python's `-B`
 option, or set `PYTHONDONTWRITEBYTECODE=1`. ACR v1 includes every regular file
@@ -168,6 +169,31 @@ python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.
 The output path must be new; a partial sibling is renamed only after success.
 `renderVerified` is always false: decode the movie and inspect frames, captions
 and audio. Native observations are in [delivery](delivery.md#headless-mp4-export).
+
+## Native Lua authoring
+
+`skills/camtasia-project/scripts/native_lua.py` runs Camtasia's in-app Lua API
+against one document: `construct` adds an effect, behavior or transition by
+native name to a copy of the project without a template project; `captions`
+adds a native dynamic-caption display; `readback` compares Camtasia's loaded
+view of every top-level clip with the JSON; `inventory` lists the build's
+effects (with parameter limits and defaults), behaviors, transitions, canned
+animations and caption styles; `frame` renders one PNG. Its module docstring,
+`session`, `construct_body`, `expected`/`compare` and `run` own the inputs,
+preconditions and refusal rules.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --behavior fade --output "<candidate.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --transition Fade --side right --duration 1/2 --output "<candidate.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
+```
+
+It needs macOS, the matching Camtasia Mac 2027+ build as the sole editor with no
+open documents, agentic workflows enabled and a person's script approval; it
+brings Camtasia to the front. Candidates are saved by Camtasia, which renumbers
+IDs. Enablement, the object model and observed behavior are in
+[native Lua](native-lua.md).
 
 ## Source bundle staging
 

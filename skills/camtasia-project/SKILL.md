@@ -32,6 +32,7 @@ For recorded cursors, keystrokes, or window highlighting, read [cursors](referen
 For local video formats, transparency, headless MP4, or batch export, read [delivery](references/delivery.md).
 For cleanup, pitch, dynamics, or audio-only delivery, read [audio](references/audio.md).
 For schema compatibility, read [native verification](references/native-verification.md).
+For Camtasia's in-app Lua API, read [native Lua](references/native-lua.md).
 For another Mac build or a conversion prompt, read [Mac versions](references/mac-versions.md).
 Proceed immediately to Step 2.
 
@@ -49,7 +50,10 @@ Proceed immediately to Step 3.
 
 Use an existing candidate helper from [the helper contract](references/helper.md)
 when its verified scope covers the change. For new sources, canvas and file-clip
-placement, use the [timeline authoring](references/helper.md#timeline-authoring) route. Otherwise write a task-specific
+placement, use the [timeline authoring](references/helper.md#timeline-authoring) route.
+To add an effect, behavior, transition or dynamic-caption display without a
+template project, use the [native Lua route](references/helper.md#native-lua-authoring);
+its Camtasia-saved candidate proceeds immediately to Step 5. Otherwise write a task-specific
 transformation script. For source packaging, use the contract's
 [source-bundle staging route](references/helper.md#source-bundle-staging).
 Its separate output bundle proceeds immediately to Step 5.
@@ -103,7 +107,8 @@ python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate-proje
 ```
 
 It returns backup/hash evidence and separate `saveReopen` and `renderVerified`
-fields. Export MP4 output without the editor window through the
+fields. With agentic workflows enabled, `native_lua.py readback` also confirms
+Camtasia loaded each clip's timing, geometry and effect counts as written. Export MP4 output without the editor window through the
 [headless export](references/helper.md#headless-export) helper.
 Continue through native export and pixel/audio inspection; save success
 does not establish rendering support. Check unsupported-feature dialogs.
