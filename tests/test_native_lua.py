@@ -234,6 +234,10 @@ class CommandTests(unittest.TestCase):
         self.project = self.root / "talk.tscproj"
         self.doc = document([media(4, 0, TICKS)])
         self.project.write_text(json.dumps(self.doc))
+        # The commands drive the macOS editor; CI exercises them with session mocked.
+        platform = patch.object(native_lua.sys, "platform", "darwin")
+        platform.start()
+        self.addCleanup(platform.stop)
 
     def run_main(self, *argv: str) -> tuple[int, dict]:
         out, err = io.StringIO(), io.StringIO()
@@ -296,6 +300,12 @@ class CommandTests(unittest.TestCase):
             )
         self.assertEqual((code, report["ticks"]), (0, TICKS))
         self.assertEqual(output.read_bytes(), b"png")
+
+    def test_other_platforms_refuse(self) -> None:
+        with patch.object(native_lua.sys, "platform", "linux"):
+            code, report = self.run_main("inventory", str(self.project))
+        self.assertEqual(code, 1)
+        self.assertIn("macOS", report["error"])
 
     def test_non_native_projects_and_bad_syntax_refuse(self) -> None:
         self.doc["version"] = "9.0"
