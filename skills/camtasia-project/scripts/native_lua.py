@@ -206,7 +206,11 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
     rows = []
     for c in top_clips(doc):
         media = c["media"]
-        parameters = media.get("parameters") or {}
+        # Linked UnifiedMedia keeps geometry and intervals on its video child
+        # (references/animations.md); timing and effects stay on the wrapper.
+        owner = media.get("video") if media.get("_type") == "UnifiedMedia" else media
+        owner = owner if isinstance(owner, dict) else {}
+        parameters = owner.get("parameters") or {}
         geometry = {}
         for key, name in GEOMETRY.items():
             value = scalar(parameters.get(key, GEOMETRY_DEFAULTS.get(key, 0.0)))
@@ -220,7 +224,7 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "start": media["start"],
                 "duration": media["duration"],
                 "effects": len(media.get("effects") or []),
-                "visualAnimations": len((media.get("animationTracks") or {}).get("visual") or []),
+                "visualAnimations": len((owner.get("animationTracks") or {}).get("visual") or []),
                 "geometry": geometry,
             }
         )

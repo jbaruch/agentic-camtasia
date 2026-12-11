@@ -139,6 +139,16 @@ class ReadbackTests(unittest.TestCase):
         # The Lua encoder writes an empty table as a list; it must not break comparison.
         self.assertEqual(native_lua.compare(rows, [audio | {"geometry": []}]), [])
 
+    def test_linked_av_clips_take_geometry_and_intervals_from_their_video(self) -> None:
+        video = {
+            "parameters": {"translation0": 42.0},
+            "animationTracks": {"visual": [{"endTime": TICKS, "duration": TICKS}]},
+        }
+        clip = media(3, 0, TICKS, _type="UnifiedMedia", video=video, effects=[{}])
+        row = native_lua.expected(document([clip]))[0]
+        self.assertEqual((row["geometry"]["xPosition"], row["visualAnimations"]), (42.0, 1))
+        self.assertEqual(row["effects"], 1)
+
     def test_keyframed_geometry_is_not_compared_as_a_scalar(self) -> None:
         clip = media(3, 0, TICKS, parameters={"scale0": {"type": "double", "keyframes": []}})
         rows = native_lua.expected(document([clip]))
