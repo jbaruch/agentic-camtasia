@@ -243,9 +243,13 @@ def compare(rows: list[dict[str, Any]], observed: list[dict[str, Any]]) -> list[
                 mismatches.append(f"{where}: {field} JSON {row[field]} vs Camtasia {got[field]}")
         geometry = got.get("geometry")
         geometry = geometry if isinstance(geometry, dict) else {}
+        visual = "visualAnimations" in got
         for name, value in row["geometry"].items():
             actual = geometry.get(name)
-            if actual is not None and abs(actual - value) > TOLERANCE * max(1.0, abs(value)):
+            if actual is None:
+                if visual:
+                    mismatches.append(f"{where}: Camtasia could not read {name}")
+            elif abs(actual - value) > TOLERANCE * max(1.0, abs(value)):
                 mismatches.append(f"{where}: {name} JSON {value} vs Camtasia {actual}")
     for (lane, position), got in sorted(seen.items()):
         mismatches.append(f"lane {lane} clip {position}: Camtasia loaded a clip the JSON lacks")
@@ -321,11 +325,12 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
         text=True,
     )
     assert process.stdin is not None and process.stdout is not None
+    lines: queue.Queue[str] = queue.Queue()
+    reader = threading.Thread(target=pump, args=(process.stdout, lines), daemon=True)
     try:
         process.stdin.write("".join(json.dumps(m) + "\n" for m in messages))
         process.stdin.flush()
-        lines: queue.Queue[str] = queue.Queue()
-        threading.Thread(target=pump, args=(process.stdout, lines), daemon=True).start()
+        reader.start()
         deadline = time.monotonic() + timeout
         while True:
             try:
@@ -347,6 +352,10 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
     finally:
         process.kill()
         process.wait()
+        if reader.is_alive():
+            reader.join(timeout=5)
+        process.stdin.close()
+        process.stdout.close()
 
 
 def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
@@ -371,7 +380,6 @@ def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
 
 def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -> None:
     """Open PATH through LaunchServices and wait until it is Camtasia's only document."""
-    applescript("empty", path, editor)
     subprocess.run(["open", "-a", editor["app"], str(path)], check=True, timeout=30)
     deadline = time.monotonic() + wait
     while not applescript("check", path, editor):
@@ -389,6 +397,12 @@ def session(
     """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
     target = project.project_file(path)
     doc, _ = project.load(target)
+    validation = project.validate(doc, target.parent)
+    if not validation["ok"]:
+        raise ValueError(
+            "the project has structural or native compatibility errors; run project.py "
+            f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
+        )
     project.ensure_closed(target)
     workflows_enabled()
     health = native_health.require_healthy()
@@ -396,9 +410,10 @@ def session(
     server = Path(editor["app"]) / "Contents/Resources/CamtasiaMCP"
     if not server.is_file() or not os.access(server, os.X_OK):
         raise ValueError("this Camtasia build has no CamtasiaMCP; use Camtasia Mac 2027 or later")
-    open_document(path, editor)
+    applescript("empty", path, editor)
     opened = True
     try:
+        open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
             script = Path(directory) / "command.lua"
             script.write_text(PRELUDE + body, encoding="utf-8")
@@ -573,12 +588,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         candidate = new_candidate(path, Path(args.output))
         try:
             result, editor = session(candidate, body, True, args.editor_app, args.timeout)
+            saved, raw = project.load(candidate)
+            validation = project.validate(saved, candidate.parent)
+            if not validation["ok"]:
+                raise ValueError(
+                    "Camtasia saved a candidate that fails validation: "
+                    + "; ".join(validation["errors"][:3])
+                )
         except BaseException:
             candidate.unlink(missing_ok=True)
             raise
-        saved, raw = project.load(candidate)
-        validation = project.validate(saved, candidate.parent)
-        out = report(
+        return report(
             command,
             path,
             candidate=str(candidate),
@@ -589,8 +609,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             renderVerified=False,
             next="Read clip IDs again from the candidate, render it and inspect the change.",
         )
-        out["ok"] = validation["ok"]
-        return out
     if command == "readback":
         names = "{" + ", ".join(lua_string(n) for n in GEOMETRY.values()) + "}"
         observed, editor = session(

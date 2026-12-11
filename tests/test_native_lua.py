@@ -124,6 +124,15 @@ class ReadbackTests(unittest.TestCase):
         extra = native_lua.compare(rows, [observed(1, 1, 0, TICKS), observed(2, 1, 0, TICKS)])
         self.assertEqual(extra, ["lane 2 clip 1: Camtasia loaded a clip the JSON lacks"])
 
+    def test_unreadable_geometry_on_a_visual_clip_fails(self) -> None:
+        rows = native_lua.expected(document([media(3, 0, TICKS)]))
+        got = observed(1, 1, 0, TICKS)
+        del got["geometry"]["xPosition"]
+        self.assertEqual(
+            native_lua.compare(rows, [got]),
+            ["lane 1 clip 1 (id 3): Camtasia could not read xPosition"],
+        )
+
     def test_audio_clips_without_geometry_compare_timing_only(self) -> None:
         rows = native_lua.expected(document([media(3, 0, TICKS, _type="AMFile")]))
         audio = {"lane": 1, "position": 1, "start": 0, "duration": TICKS, "effects": 0}
@@ -226,6 +235,63 @@ class McpTests(unittest.TestCase):
             self.call(FAKE_MODE="exit", FAKE_TEXT="")
 
 
+class SessionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.project = root / "talk.tscproj"
+        self.project.write_text(json.dumps(document([media(4, 0, TICKS)])))
+        app = root / "Camtasia.app"
+        server = app / "Contents/Resources/CamtasiaMCP"
+        server.parent.mkdir(parents=True)
+        server.write_text("#!/bin/sh\n")
+        server.chmod(0o755)
+        self.actions: list[str] = []
+        health = {"privacyService": {"pid": 1}, "editorPids": [7]}
+        validate = patch.object(native_lua.project, "validate", return_value={"ok": True})
+        self.validate = validate.start()
+        self.addCleanup(validate.stop)
+        for target, name, value in (
+            (native_lua.project, "ensure_closed", None),
+            (native_lua, "workflows_enabled", None),
+            (native_lua.native_health, "require_healthy", health),
+            (native_lua.native_roundtrip, "select_editor", {"app": str(app), "pid": 7}),
+        ):
+            patcher = patch.object(target, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch.object(native_lua, "applescript", side_effect=self.record)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def record(self, action: str, *_: object) -> bool:
+        self.actions.append(action)
+        return True
+
+    def test_an_invalid_project_refuses_before_camtasia_is_touched(self) -> None:
+        self.validate.return_value = {"ok": False, "errors": ["duplicate sibling track index 1"]}
+        with self.assertRaisesRegex(ValueError, "duplicate sibling track index"):
+            native_lua.session(self.project, "", True, None, 5)
+        self.assertEqual(self.actions, [])
+
+    def test_a_failed_open_still_closes_the_document_unsaved(self) -> None:
+        with patch.object(native_lua, "open_document", side_effect=ValueError("stalled")):
+            with self.assertRaisesRegex(ValueError, "stalled"):
+                native_lua.session(self.project, "", True, None, 5)
+        self.assertEqual(self.actions, ["empty", "discard"])
+
+    def test_a_successful_script_saves_and_returns_its_result(self) -> None:
+        reply = native_lua.SENTINEL + '{"after": 1}'
+        with (
+            patch.object(native_lua, "open_document"),
+            patch.object(native_lua, "call_mcp", return_value=reply),
+        ):
+            result, editor = native_lua.session(self.project, "", True, None, 5)
+        self.assertEqual((result, editor["pid"]), ({"after": 1}, 7))
+        self.assertEqual(self.actions, ["empty", "save"])
+
+
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -275,6 +341,18 @@ class CommandTests(unittest.TestCase):
             )  # fmt: skip
         self.assertEqual(code, 1)
         self.assertFalse(failing.exists())
+        invalid = self.root / "invalid.tscproj"
+        rejected = patch.object(
+            native_lua.project, "validate", return_value={"ok": False, "errors": ["broken"]}
+        )
+        with rejected, patch.object(native_lua, "session", side_effect=saved):
+            code, report = self.run_main(
+                "construct", str(self.project), "--clip-id", "4", "--effect", "Glow",
+                "--output", str(invalid),
+            )  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertIn("fails validation: broken", report["error"])
+        self.assertFalse(invalid.exists())
 
     def test_candidates_must_be_new_files_beside_the_project(self) -> None:
         (self.root / "taken.tscproj").write_text("{}")
