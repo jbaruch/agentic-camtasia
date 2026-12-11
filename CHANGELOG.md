@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.74.0 — 2026-12-11
+
+### Added
+
+- `native_lua.py` drives Camtasia Mac 2027's in-app Lua API through its bundled
+  CamtasiaMCP server, on the running editor with agentic workflows enabled.
+  - `construct` adds any effect, behavior or transition by its native name, with
+    Camtasia's defaults, to a Camtasia-saved candidate. No template project is
+    needed.
+  - `captions` adds a native dynamic-caption display for a clip's transcription.
+  - `readback` compares Camtasia's loaded view of every top-level clip (timing,
+    translation, scale, crop, effect and animation counts) with the JSON.
+  - `inventory` lists the build's effects with parameter limits and defaults,
+    plus its behaviors, transitions by category, canned animations and caption
+    styles.
+  - `frame` renders one composited PNG.
+- A Glow effect, a Fade transition, scale and fade behaviors and a block
+  dynamic caption were each constructed on a Mac 2027.0.2 project. Each passed
+  readback and rendered through `export.py`. A frame matched the exported video.
+- The [native Lua reference](skills/camtasia-project/references/native-lua.md)
+  records how to enable the API, its sandbox and object model, and observed
+  behavior.
+
 ## 0.73.1 — 2026-12-10
 
 ### Fixed

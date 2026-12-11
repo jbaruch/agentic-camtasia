@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""Author, read back, inventory and preview projects through Camtasia's own Lua API.
+
+native_lua.py construct PROJECT --clip-id ID (--effect NAME | --behavior NAME |
+    --transition NAME --side left|right --duration SECONDS) --output CANDIDATE
+native_lua.py captions PROJECT --clip-id ID [--style block|scrolling] --output CANDIDATE
+native_lua.py readback PROJECT
+native_lua.py inventory PROJECT
+native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
+Every command accepts [--editor-app APP] [--timeout SECONDS].
+
+macOS only. Camtasia Mac 2027 runs Lua 5.4 scripts inside the editor through its
+bundled Contents/Resources/CamtasiaMCP server. The editor must be the sole
+running build matching the project's authoring identity (native_roundtrip
+select_editor), with no open documents, and its agentic workflows enabled:
+defaults keys EnableAgenticWorkflows and CMACFSAgenticWorkflows in
+com.techsmith.camtasia (the latter unhides Settings > Advanced > "Allow AI
+agents to connect to Camtasia"). The first script of an editor session shows a
+Script Execution Request that a person approves; this command never answers it.
+
+Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
+generated script, then saves (construct, captions) or closes unsaved (others)
+through native_lua.applescript; the project opens through
+LaunchServices (`open -a`), which brings Camtasia to the front. construct and captions first copy a .tscproj
+file byte-for-byte to CANDIDATE, a new file in the same directory, so relative
+media resolve; the original is never opened or changed. Clips are located by
+their scene-0 lane and position, confirmed against the JSON start/duration,
+because the Lua API exposes no clip IDs. construct adds an effect, behavior or
+transition by its native name (see inventory) with Camtasia's defaults; a
+transition duration is whole project ticks. captions adds a native dynamic-caption
+display for an audio-bearing clip's transcription. Camtasia renumbers IDs on
+save, so read IDs again from the candidate.
+
+readback compares Camtasia's loaded view of each top-level clip (lane, start,
+duration, scalar translation/scale/crop, effect and visual-animation counts)
+with the JSON and reports mismatches; it catches documents Camtasia accepts but
+reads differently. inventory lists the build's visual and audio effects with
+parameter types, limits and defaults, behaviors, transitions by category,
+canned animations and dynamic-caption styles. frame renders one composited
+frame (whole-tick time) to a new PNG through Camtasia.outputSingleFrame.
+
+Stdout is JSON schema_version 1 owner camtasia-native-lua with ok, command,
+project/candidate hashes, editor and the command's result. renderVerified is
+false for construct and captions. Exit 0 success, 1 refusal, mismatch or native
+failure, 2 syntax. Errors are JSON on stderr.
+"""
+
+from __future__ import annotations
+
+import argparse
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import IO, Any
+
+import native_health
+import native_roundtrip
+import project
+
+OWNER = "camtasia-native-lua"
+SENTINEL = "AGENTIC_CAMTASIA_LUA_RESULT:"
+DEFAULT_TIMEOUT = 330
+OPEN_WAIT = 120
+PREFERENCES = "com.techsmith.camtasia"
+WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
+CAPTION_STYLES = ("block", "scrolling")
+GEOMETRY = {
+    "translation0": "xPosition",
+    "translation1": "yPosition",
+    "scale0": "xScale",
+    "scale1": "yScale",
+    "geometryCrop0": "cropLeft",
+    "geometryCrop1": "cropTop",
+    "geometryCrop2": "cropRight",
+    "geometryCrop3": "cropBottom",
+}
+GEOMETRY_DEFAULTS = {"scale0": 1.0, "scale1": 1.0}
+TOLERANCE = 1e-6
+
+# A JSON encoder and result channel for the sandbox, which drops print output and
+# has no io library; an error message is the only text that reaches the caller.
+PRELUDE = r"""
+local function encode(v)
+  local t = type(v)
+  if v == nil then return "null"
+  elseif t == "boolean" then return tostring(v)
+  elseif t == "number" then
+    if math.type(v) == "integer" then return string.format("%d", v) end
+    if v ~= v or v == math.huge or v == -math.huge then return "null" end
+    return string.format("%.17g", v)
+  elseif t == "string" then
+    return '"' .. v:gsub('[%c"\\]', function(c)
+      return string.format("\\u%04x", string.byte(c))
+    end) .. '"'
+  elseif t == "table" then
+    local parts = {}
+    if #v > 0 or next(v) == nil then
+      for _, x in ipairs(v) do parts[#parts + 1] = encode(x) end
+      return "[" .. table.concat(parts, ",") .. "]"
+    end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    for _, k in ipairs(keys) do parts[#parts + 1] = encode(k) .. ":" .. encode(v[k]) end
+    return "{" .. table.concat(parts, ",") .. "}"
+  end
+  return encode(tostring(v))
+end
+local function finish(result) error("AGENTIC_CAMTASIA_LUA_RESULT:" .. encode(result), 0) end
+local function list(values)
+  local out = {}
+  for _, x in ipairs(values) do out[#out + 1] = x end
+  return out
+end
+local P = Camtasia.currentProject
+local function clip(lane, position, start, duration)
+  local track = P.tracks[lane]
+  local m = track and track.mediaVector[position]
+  if not m then error("lane " .. lane .. " has no clip " .. position, 0) end
+  local r = m.timeRange
+  if r.start ~= start or r.duration ~= duration then
+    error("Camtasia sees lane " .. lane .. " clip " .. position .. " at " .. r.start .. "+" ..
+      r.duration .. ", not the JSON's " .. start .. "+" .. duration, 0)
+  end
+  return m
+end
+"""
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
+
+
+def lua_string(text: str) -> str:
+    """Quote any text as a Lua literal using decimal byte escapes."""
+    return '"' + "".join(f"\\{byte}" for byte in text.encode("utf-8")) + '"'
+
+
+def lanes(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    try:
+        tracks = doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError("the project has no scene-0 timeline; open a complete project") from exc
+    if not isinstance(tracks, list):
+        raise ValueError("scene-0 tracks are not a list; repair the project JSON")
+    return tracks
+
+
+def top_clips(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """Top-level clips in Lua order: 1-based lane, 1-based position, ID and timing."""
+    clips = []
+    for lane_index, lane in enumerate(lanes(doc), start=1):
+        medias = sorted(lane.get("medias", []), key=lambda m: m["start"])
+        for position, media in enumerate(medias, start=1):
+            clips.append(
+                {
+                    "lane": lane_index,
+                    "position": position,
+                    "id": media.get("id"),
+                    "type": media.get("_type"),
+                    "media": media,
+                }
+            )
+    return clips
+
+
+def locate(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
+    matches = [c for c in top_clips(doc) if c["id"] == clip_id]
+    if len(matches) != 1:
+        raise ValueError(f"clip {clip_id} is not exactly one top-level clip; inspect the project")
+    return matches[0]
+
+
+def whole_ticks(seconds: Fraction, edit_rate: int, label: str) -> int:
+    ticks = seconds * edit_rate
+    if ticks.denominator != 1 or ticks < 0:
+        raise ValueError(f"{label} must be a nonnegative whole number of project ticks")
+    return int(ticks)
+
+
+def rational(text: str) -> Fraction:
+    try:
+        return Fraction(text)
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ValueError(f"{text!r} is not a rational number of seconds") from exc
+
+
+def scalar(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """What Camtasia should report for each top-level clip, from the JSON alone."""
+    rows = []
+    for c in top_clips(doc):
+        media = c["media"]
+        parameters = media.get("parameters") or {}
+        geometry = {}
+        for key, name in GEOMETRY.items():
+            value = scalar(parameters.get(key, GEOMETRY_DEFAULTS.get(key, 0.0)))
+            if value is not None:
+                geometry[name] = value
+        rows.append(
+            {
+                "lane": c["lane"],
+                "position": c["position"],
+                "id": c["id"],
+                "start": media["start"],
+                "duration": media["duration"],
+                "effects": len(media.get("effects") or []),
+                "visualAnimations": len((media.get("animationTracks") or {}).get("visual") or []),
+                "geometry": geometry,
+            }
+        )
+    return rows
+
+
+def compare(rows: list[dict[str, Any]], observed: list[dict[str, Any]]) -> list[str]:
+    seen = {(o["lane"], o["position"]): o for o in observed}
+    mismatches = []
+    lanes_seen = {o["lane"] for o in observed}
+    for row in rows:
+        key = (row["lane"], row["position"])
+        where = f"lane {row['lane']} clip {row['position']} (id {row['id']})"
+        got = seen.pop(key, None)
+        if got is None:
+            mismatches.append(f"{where}: Camtasia did not load it")
+            continue
+        for field in ("start", "duration", "effects", "visualAnimations"):
+            if got.get(field) is not None and got[field] != row[field]:
+                mismatches.append(f"{where}: {field} JSON {row[field]} vs Camtasia {got[field]}")
+        geometry = got.get("geometry")
+        geometry = geometry if isinstance(geometry, dict) else {}
+        for name, value in row["geometry"].items():
+            actual = geometry.get(name)
+            if actual is not None and abs(actual - value) > TOLERANCE * max(1.0, abs(value)):
+                mismatches.append(f"{where}: {name} JSON {value} vs Camtasia {actual}")
+    for (lane, position), got in sorted(seen.items()):
+        mismatches.append(f"lane {lane} clip {position}: Camtasia loaded a clip the JSON lacks")
+    if not lanes_seen and rows:
+        mismatches.append("Camtasia reported no clips")
+    return mismatches
+
+
+def workflows_enabled(read=subprocess.run) -> None:
+    for key in WORKFLOW_KEYS:
+        result = read(
+            ["defaults", "read", PREFERENCES, key], capture_output=True, text=True, check=False
+        )
+        if result.returncode or result.stdout.strip() not in ("1", "true", "YES"):
+            raise ValueError(
+                f"Camtasia agentic workflows are off: run `defaults write {PREFERENCES} {key} "
+                "-bool YES` for EnableAgenticWorkflows and CMACFSAgenticWorkflows, then relaunch "
+                "Camtasia"
+            )
+
+
+def parse_reply(text: str) -> Any:
+    """Extract the script's result, or raise with the Lua error Camtasia returned."""
+    if "Timed out" in text and SENTINEL not in text:
+        raise ValueError(
+            "Camtasia did not run the script: approve its Script Execution Request, "
+            "keep the project open and retry"
+        )
+    index = text.find(SENTINEL)
+    if index < 0:
+        message = text.split("\n--- stderr ---", 1)[0].strip()
+        raise ValueError(f"the Lua script failed in Camtasia: {message or 'no message'}")
+    line = text[index + len(SENTINEL) :].split("\n", 1)[0]
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Camtasia returned an unreadable script result") from exc
+
+
+def pump(stream: IO[str], lines: queue.Queue[str]) -> None:
+    """Forward each line, then "" at end of stream; a thread keeps reads off the clock."""
+    for line in stream:
+        lines.put(line)
+    lines.put("")
+
+
+def call_mcp(server: Path, script: Path, timeout: float) -> str:
+    """Run one script through CamtasiaMCP's stdio JSON-RPC and return its text."""
+    messages = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "agentic-camtasia", "version": "1"},
+            },
+        },
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "run_camtasia_lua", "arguments": {"script_path": str(script)}},
+        },
+    ]
+    process = subprocess.Popen(
+        [str(server)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    try:
+        process.stdin.write("".join(json.dumps(m) + "\n" for m in messages))
+        process.stdin.flush()
+        lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=pump, args=(process.stdout, lines), daemon=True).start()
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                raise ValueError("CamtasiaMCP did not answer in time; inspect Camtasia") from None
+            if not line:
+                raise ValueError("CamtasiaMCP exited without an answer; inspect Camtasia")
+            try:
+                reply = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(reply, dict) or reply.get("id") != 2:
+                continue
+            if "error" in reply:
+                raise ValueError(f"CamtasiaMCP refused the call: {reply['error']}")
+            content = (reply.get("result") or {}).get("content") or []
+            return "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict))
+    finally:
+        process.kill()
+        process.wait()
+
+
+def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
+    """Run one document action; False means the project is still loading."""
+    script = Path(__file__).with_suffix(".applescript")
+    try:
+        result = subprocess.run(
+            ["osascript", str(script), action, str(path), editor["app"]],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=90,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(f"Camtasia {action} did not complete: {exc}; inspect Camtasia") from exc
+    if result.returncode and action == "check" and result.stderr.strip().endswith("(3)"):
+        return False
+    if result.returncode:
+        raise ValueError(f"Camtasia {action} failed: {result.stderr.strip()}")
+    return True
+
+
+def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -> None:
+    """Open PATH through LaunchServices and wait until it is Camtasia's only document."""
+    applescript("empty", path, editor)
+    subprocess.run(["open", "-a", editor["app"], str(path)], check=True, timeout=30)
+    deadline = time.monotonic() + wait
+    while not applescript("check", path, editor):
+        if time.monotonic() > deadline:
+            raise ValueError(
+                "Camtasia did not finish opening the project; if its Opening window is "
+                "stalled, quit and relaunch Camtasia, then retry"
+            )
+        time.sleep(1)
+
+
+def session(
+    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
+) -> tuple[Any, dict[str, Any]]:
+    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+    target = project.project_file(path)
+    doc, _ = project.load(target)
+    project.ensure_closed(target)
+    workflows_enabled()
+    health = native_health.require_healthy()
+    editor = native_roundtrip.select_editor(doc, health, editor_app)
+    server = Path(editor["app"]) / "Contents/Resources/CamtasiaMCP"
+    if not server.is_file() or not os.access(server, os.X_OK):
+        raise ValueError("this Camtasia build has no CamtasiaMCP; use Camtasia Mac 2027 or later")
+    open_document(path, editor)
+    opened = True
+    try:
+        with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
+            script = Path(directory) / "command.lua"
+            script.write_text(PRELUDE + body, encoding="utf-8")
+            result = parse_reply(call_mcp(server, script, timeout))
+        applescript("save" if save else "discard", path, editor)
+        opened = False
+    finally:
+        if opened:
+            try:
+                applescript("discard", path, editor)
+            except ValueError as exc:
+                print(f"native_lua: could not close the project: {exc}", file=sys.stderr)
+    after = native_health.require_healthy(health["privacyService"]["pid"])
+    if editor["pid"] not in after["editorPids"]:
+        raise ValueError("the editor instance changed during the Lua command; inspect Camtasia")
+    return result, editor
+
+
+def new_candidate(source: Path, output: Path) -> Path:
+    source = source.resolve()
+    if source.is_dir() or source.suffix != ".tscproj":
+        raise ValueError("native Lua edits take a .tscproj file; save a bundle's project first")
+    output = output.resolve()
+    if output.suffix != ".tscproj" or output.parent != source.parent:
+        raise ValueError("write the candidate as a new .tscproj beside the project")
+    with output.open("xb") as stream:
+        stream.write(source.read_bytes())
+    return output
+
+
+def construct_body(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    c = locate(doc, args.clip_id)
+    m = c["media"]
+    target = f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
+    if args.effect:
+        names = "Camtasia.effectLibrary.visualEffectNames"
+        action = f"m:addEffect(P:createEffect({lua_string(args.effect)}))"
+        count = "m.getNumberOfEffects"
+    elif args.behavior:
+        names = "Camtasia.behaviorLibrary.behaviorNames"
+        action = f"m:addBehaviorEffect(P:createBehaviorEffect({lua_string(args.behavior)}))"
+        count = "m.getNumberOfEffects"
+    else:
+        if args.side is None or args.duration is None:
+            raise ValueError("a transition needs --side and --duration")
+        ticks = whole_ticks(rational(args.duration), int(doc["editRate"]), "--duration")
+        if ticks == 0:
+            raise ValueError("a transition needs a positive --duration")
+        names = "Camtasia.transitionLibrary.transitionNames"
+        method = "addLeftTransition" if args.side == "left" else "addRightTransition"
+        action = f"m:{method}(P:createTransition({lua_string(args.transition)}, {ticks}))"
+        count = f"m.has{args.side.capitalize()}Transition"
+    name = args.effect or args.behavior or args.transition
+    return (
+        target
+        + f"local known = false\nfor _, n in ipairs({names}) do if n == {lua_string(name)} "
+        + "then known = true end end\n"
+        + f"if not known then error({lua_string(name + ' is not a native name in this build')}"
+        + ", 0) end\n"
+        + f"local before = {count}\n{action}\nfinish({{before = before, after = {count}}})\n"
+    )
+
+
+def captions_body(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    c = locate(doc, args.clip_id)
+    m = c["media"]
+    style = f", {lua_string(args.style)}" if args.style else ""
+    return (
+        f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
+        "if not m:hasAudio() then error('the clip carries no audio to caption', 0) end\n"
+        "local before = P.numTracks\n"
+        f"local added = Camtasia.speech.addDynamicCaptions(m{style})\n"
+        "finish({added = added, lanesBefore = before, lanesAfter = P.numTracks})\n"
+    )
+
+
+READBACK = """
+local rows = {}
+for lane, track in ipairs(P.tracks) do
+  for position, m in ipairs(track.mediaVector) do
+    local r = m.timeRange
+    local row = {lane = lane, position = position, start = r.start, duration = r.duration,
+      effects = m.getNumberOfEffects}
+    local ok, visual = pcall(function() return m:isVisualMedia() end)
+    if ok and visual then
+      row.visualAnimations = m.getNumberOfVisualAnimations
+      row.geometry = {}
+      for _, name in ipairs(NAMES) do
+        local got, value = pcall(function() return m[name]:valueAtTime(r.start) end)
+        if got then row.geometry[name] = value end
+      end
+    end
+    rows[#rows + 1] = row
+  end
+end
+finish(rows)
+"""
+
+INVENTORY = """
+local function limits(pd)
+  local out = {}
+  for _, kind in ipairs({"doubleLimits", "integerLimits", "rationalLimits"}) do
+    local ok, l = pcall(function() return pd[kind] end)
+    if ok and l then
+      local got, range = pcall(function() return {min = l.min, max = l.max} end)
+      if got and range.min ~= nil then out = range end
+    end
+  end
+  return out
+end
+local function effects(names)
+  local out = {}
+  for _, name in ipairs(names) do
+    local params = {}
+    local ok, def = pcall(function() return Camtasia.effectLibrary:effectDefWithName(name) end)
+    if ok and def then
+      for _, pd in ipairs(def.paramDefs) do
+        local item = {name = pd.name, type = pd.type}
+        if pd.hasLimits then
+          local l = limits(pd)
+          if next(l) then item.limits = l end
+        end
+        local d, value = pcall(function()
+          if pd.type == "double" then return pd.defaultDoubleValue end
+          if pd.type == "int" or pd.type == "integer" then return pd.defaultIntegerValue end
+          return nil
+        end)
+        if d then item.default = value end
+        params[#params + 1] = item
+      end
+    end
+    out[#out + 1] = {name = name, parameters = params}
+  end
+  return out
+end
+local transitions = {}
+for _, category in ipairs(Camtasia.transitionLibrary.categories) do
+  transitions[category] = list(Camtasia.transitionLibrary:transitionNamesForCategory(category))
+end
+finish({
+  visualEffects = effects(Camtasia.effectLibrary.visualEffectNames),
+  audioEffects = list(Camtasia.effectLibrary.audioEffectNames),
+  behaviors = list(Camtasia.behaviorLibrary.behaviorNames),
+  transitions = transitions,
+  cannedAnimations = list(Camtasia.animationLibrary.names),
+  captionStyles = list(Camtasia.speech.getDynamicCaptionStyles()),
+})
+"""
+
+
+def report(command: str, path: Path, **fields: Any) -> dict[str, Any]:
+    _, raw = project.load(project.project_file(path))
+    return {
+        "schema_version": 1,
+        "owner": OWNER,
+        "ok": True,
+        "command": command,
+        "project": str(path),
+        "projectSha256": project.digest(raw),
+        **fields,
+    }
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    path = Path(args.project)
+    doc, _ = project.load(project.project_file(path))
+    if not project.is_native_format10(doc):
+        raise ValueError("native Lua commands need a verified Mac format-10 project")
+    command = args.command
+    if command in ("construct", "captions"):
+        body = construct_body(doc, args) if command == "construct" else captions_body(doc, args)
+        candidate = new_candidate(path, Path(args.output))
+        try:
+            result, editor = session(candidate, body, True, args.editor_app, args.timeout)
+        except BaseException:
+            candidate.unlink(missing_ok=True)
+            raise
+        saved, raw = project.load(candidate)
+        validation = project.validate(saved, candidate.parent)
+        out = report(
+            command,
+            path,
+            candidate=str(candidate),
+            candidateSha256=project.digest(raw),
+            editor=editor,
+            result=result,
+            validation=validation,
+            renderVerified=False,
+            next="Read clip IDs again from the candidate, render it and inspect the change.",
+        )
+        out["ok"] = validation["ok"]
+        return out
+    if command == "readback":
+        names = "{" + ", ".join(lua_string(n) for n in GEOMETRY.values()) + "}"
+        observed, editor = session(
+            path, READBACK.replace("NAMES", names), False, args.editor_app, args.timeout
+        )
+        mismatches = compare(expected(doc), observed)
+        out = report(command, path, editor=editor, clips=len(observed), mismatches=mismatches)
+        out["ok"] = not mismatches
+        return out
+    if command == "inventory":
+        result, editor = session(path, INVENTORY, False, args.editor_app, args.timeout)
+        return report(command, path, editor=editor, inventory=result)
+    output = Path(args.output).resolve()
+    if output.exists() or output.suffix.lower() != ".png":
+        raise ValueError("choose a new .png output path")
+    ticks = whole_ticks(rational(args.time), int(doc["editRate"]), "--time")
+    size = ""
+    if (args.width is None) != (args.height is None):
+        raise ValueError("pass both --width and --height, or neither")
+    if args.width is not None:
+        if args.width <= 0 or args.height <= 0:
+            raise ValueError("--width and --height must be positive")
+        size = f", {args.width}, {args.height}"
+    with tempfile.TemporaryDirectory(prefix=".frame-", dir=output.parent) as directory:
+        partial = Path(directory) / output.name
+        body = (
+            f"finish({{written = Camtasia.outputSingleFrame({ticks}, "
+            f"{lua_string(str(partial))}{size})}})\n"
+        )
+        result, editor = session(path, body, False, args.editor_app, args.timeout)
+        if not partial.is_file() or partial.stat().st_size == 0:
+            raise ValueError("Camtasia wrote no frame; inspect the project at that time")
+        os.link(partial, output)
+    return report(command, path, editor=editor, output=str(output), ticks=ticks, result=result)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("construct", "captions", "readback", "inventory", "frame"):
+        command = commands.add_parser(name)
+        command.add_argument("project", type=Path)
+        command.add_argument("--editor-app", type=Path)
+        command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+        if name in ("construct", "captions", "frame"):
+            command.add_argument("--output", type=Path, required=True)
+        if name in ("construct", "captions"):
+            command.add_argument("--clip-id", type=int, required=True)
+        if name == "construct":
+            kind = command.add_mutually_exclusive_group(required=True)
+            kind.add_argument("--effect")
+            kind.add_argument("--behavior")
+            kind.add_argument("--transition")
+            command.add_argument("--side", choices=("left", "right"))
+            command.add_argument("--duration")
+        if name == "captions":
+            command.add_argument("--style", choices=CAPTION_STYLES)
+        if name == "frame":
+            command.add_argument("--time", required=True)
+            command.add_argument("--width", type=int)
+            command.add_argument("--height", type=int)
+    args = parser.parse_args(argv)
+    if sys.platform != "darwin":
+        print(json.dumps({"ok": False, "error": "native Lua commands need macOS"}), file=sys.stderr)
+        return 1
+    try:
+        result = run(args)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+        return 1
+    print(json.dumps(result))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

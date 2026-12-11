@@ -1,0 +1,313 @@
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import native_lua  # noqa: E402
+
+TICKS = 705600000
+
+# A stand-in for CamtasiaMCP: answers initialize, ignores notifications and
+# replies to tools/call with the text in FAKE_TEXT (or exits early on FAKE_MODE).
+FAKE_SERVER = """#!/usr/bin/env python3
+import json, os, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("method") == "initialize":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {}}), flush=True)
+    elif message.get("method") == "tools/call":
+        if os.environ.get("FAKE_MODE") == "exit":
+            sys.exit(0)
+        print("not json", flush=True)
+        text = os.environ["FAKE_TEXT"].replace("SCRIPT", message["params"]["arguments"]["script_path"])
+        reply = {"content": [{"type": "text", "text": text}], "isError": True}
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": reply}), flush=True)
+"""
+
+
+def media(media_id: int, start: int, duration: int, **extra) -> dict:
+    return {"id": media_id, "_type": "Callout", "start": start, "duration": duration, **extra}
+
+
+def document(*lanes: list[dict]) -> dict:
+    return {
+        "version": "10.0",
+        "editRate": TICKS,
+        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
+        "timeline": {
+            "sceneTrack": {
+                "scenes": [{"csml": {"tracks": [{"medias": list(lane)} for lane in lanes]}}]
+            }
+        },
+    }
+
+
+def observed(lane: int, position: int, start: int, duration: int, **extra) -> dict:
+    row = {
+        "lane": lane,
+        "position": position,
+        "start": start,
+        "duration": duration,
+        "effects": 0,
+        "visualAnimations": 0,
+        "geometry": {
+            "xPosition": 0.0,
+            "yPosition": 0.0,
+            "xScale": 1.0,
+            "yScale": 1.0,
+            "cropLeft": 0.0,
+            "cropTop": 0.0,
+            "cropRight": 0.0,
+            "cropBottom": 0.0,
+        },
+    }
+    row.update(extra)
+    return row
+
+
+class LocateTests(unittest.TestCase):
+    def test_clips_are_numbered_by_lane_and_start_like_the_lua_tracks(self) -> None:
+        doc = document([media(9, TICKS, TICKS), media(4, 0, TICKS)], [media(7, 0, 2 * TICKS)])
+        clips = [(c["lane"], c["position"], c["id"]) for c in native_lua.top_clips(doc)]
+        self.assertEqual(clips, [(1, 1, 4), (1, 2, 9), (2, 1, 7)])
+        self.assertEqual(native_lua.locate(doc, 9)["position"], 2)
+
+    def test_unknown_or_duplicate_clip_ids_refuse(self) -> None:
+        doc = document([media(1, 0, TICKS), media(1, TICKS, TICKS)])
+        for clip_id in (1, 5):
+            with self.subTest(clip_id=clip_id), self.assertRaises(ValueError):
+                native_lua.locate(doc, clip_id)
+
+    def test_a_project_without_a_scene_timeline_refuses(self) -> None:
+        with self.assertRaises(ValueError):
+            native_lua.top_clips({"timeline": {}})
+
+
+class ReadbackTests(unittest.TestCase):
+    def test_matching_view_reports_no_mismatch(self) -> None:
+        clip = media(
+            3,
+            0,
+            TICKS,
+            parameters={"translation1": -272.5, "scale0": 1.5, "geometryCrop3": 775.0},
+            effects=[{"effectName": "fade"}],
+            animationTracks={"visual": [{"endTime": TICKS, "duration": TICKS}]},
+        )
+        got = observed(1, 1, 0, TICKS, effects=1, visualAnimations=1)
+        got["geometry"].update(yPosition=-272.5, xScale=1.5, cropBottom=775.0)
+        self.assertEqual(native_lua.compare(native_lua.expected(document([clip])), [got]), [])
+
+    def test_timing_geometry_and_counts_that_differ_are_reported(self) -> None:
+        clip = media(3, 0, TICKS, parameters={"translation0": 10.0}, effects=[{}])
+        got = observed(1, 1, 0, TICKS + 1)
+        mismatches = native_lua.compare(native_lua.expected(document([clip])), [got])
+        self.assertEqual(len(mismatches), 3)
+        self.assertTrue(any("duration" in m for m in mismatches))
+        self.assertTrue(any("xPosition JSON 10.0" in m for m in mismatches))
+        self.assertTrue(any("effects JSON 1 vs Camtasia 0" in m for m in mismatches))
+
+    def test_missing_and_extra_clips_are_reported(self) -> None:
+        rows = native_lua.expected(document([media(3, 0, TICKS)]))
+        missing = native_lua.compare(rows, [])
+        self.assertTrue(any("did not load" in m for m in missing))
+        extra = native_lua.compare(rows, [observed(1, 1, 0, TICKS), observed(2, 1, 0, TICKS)])
+        self.assertEqual(extra, ["lane 2 clip 1: Camtasia loaded a clip the JSON lacks"])
+
+    def test_audio_clips_without_geometry_compare_timing_only(self) -> None:
+        rows = native_lua.expected(document([media(3, 0, TICKS, _type="AMFile")]))
+        audio = {"lane": 1, "position": 1, "start": 0, "duration": TICKS, "effects": 0}
+        # The Lua encoder writes an empty table as a list; it must not break comparison.
+        self.assertEqual(native_lua.compare(rows, [audio | {"geometry": []}]), [])
+
+    def test_keyframed_geometry_is_not_compared_as_a_scalar(self) -> None:
+        clip = media(3, 0, TICKS, parameters={"scale0": {"type": "double", "keyframes": []}})
+        rows = native_lua.expected(document([clip]))
+        self.assertNotIn("xScale", rows[0]["geometry"])
+
+
+class LuaTextTests(unittest.TestCase):
+    def test_strings_become_decimal_escaped_lua_literals(self) -> None:
+        self.assertEqual(native_lua.lua_string('a"\n'), '"\\97\\34\\10"')
+        self.assertEqual(native_lua.lua_string("é"), '"\\195\\169"')
+
+    def args(self, **values) -> argparse.Namespace:
+        base = dict(clip_id=4, effect=None, behavior=None, transition=None, side=None)
+        base.update(duration=None, style=None)
+        base.update(values)
+        return argparse.Namespace(**base)
+
+    def test_construct_targets_the_clip_and_checks_the_native_name(self) -> None:
+        doc = document([media(2, 0, TICKS)], [media(4, TICKS, 2 * TICKS)])
+        body = native_lua.construct_body(doc, self.args(behavior="fade"))
+        self.assertIn(f"clip(2, 1, {TICKS}, {2 * TICKS})", body)
+        self.assertIn("Camtasia.behaviorLibrary.behaviorNames", body)
+        self.assertIn("addBehaviorEffect(P:createBehaviorEffect(", body)
+        effect = native_lua.construct_body(doc, self.args(effect="Glow"))
+        self.assertIn("m:addEffect(P:createEffect(", effect)
+
+    def test_transitions_need_a_side_and_whole_positive_ticks(self) -> None:
+        doc = document([media(4, 0, TICKS)])
+        body = native_lua.construct_body(
+            doc, self.args(transition="Fade", side="right", duration="1/2")
+        )
+        self.assertIn("P:createTransition(", body)
+        self.assertIn(f", {TICKS // 2}))", body)
+        self.assertIn("m.hasRightTransition", body)
+        for values in ({"side": None, "duration": "1"}, {"side": "left", "duration": "0"}):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                native_lua.construct_body(doc, self.args(transition="Fade", **values))
+
+    def test_captions_pass_the_style_only_when_given(self) -> None:
+        doc = document([media(4, 0, TICKS, _type="AMFile")])
+        self.assertIn("addDynamicCaptions(m)", native_lua.captions_body(doc, self.args()))
+        styled = native_lua.captions_body(doc, self.args(style="block"))
+        self.assertIn("addDynamicCaptions(m, ", styled)
+
+    def test_times_must_land_on_whole_ticks(self) -> None:
+        self.assertEqual(native_lua.whole_ticks(native_lua.rational("2.5"), TICKS, "t"), 1764000000)
+        with self.assertRaises(ValueError):
+            native_lua.whole_ticks(native_lua.rational("1/3"), 100, "t")
+        with self.assertRaises(ValueError):
+            native_lua.rational("soon")
+
+
+class ReplyTests(unittest.TestCase):
+    def test_the_sentinel_line_is_decoded_and_stderr_ignored(self) -> None:
+        text = native_lua.SENTINEL + '{"a":[1,2]}\n\n--- stderr ---\nnoise\nexit 255'
+        self.assertEqual(native_lua.parse_reply(text), {"a": [1, 2]})
+
+    def test_a_lua_error_is_reported_with_its_message(self) -> None:
+        with self.assertRaisesRegex(ValueError, "script.lua:3: boom"):
+            native_lua.parse_reply("script.lua:3: boom\n\n--- stderr ---\nx")
+
+    def test_a_timeout_asks_for_approval(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Script Execution Request"):
+            native_lua.parse_reply("Timed out. Ensure Camtasia has an open project and retry.")
+
+    def test_disabled_workflows_name_the_defaults_fix(self) -> None:
+        def read(argv, **_):
+            enabled = argv[-1] == "EnableAgenticWorkflows"
+            return subprocess.CompletedProcess(argv, 0 if enabled else 1, "1" if enabled else "")
+
+        with self.assertRaisesRegex(ValueError, "CMACFSAgenticWorkflows"):
+            native_lua.workflows_enabled(read)
+        native_lua.workflows_enabled(lambda argv, **_: subprocess.CompletedProcess(argv, 0, "1"))
+
+
+class McpTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.server = Path(self.temp.name) / "CamtasiaMCP"
+        self.server.write_text(FAKE_SERVER)
+        self.server.chmod(0o755)
+
+    def call(self, **env: str) -> str:
+        with patch.dict(os.environ, env):
+            return native_lua.call_mcp(self.server, Path(self.temp.name) / "x.lua", 10)
+
+    def test_the_tool_text_comes_back_for_the_script_path(self) -> None:
+        text = self.call(FAKE_TEXT=native_lua.SENTINEL + "[SCRIPT]")
+        self.assertTrue(text.endswith("x.lua]"))
+
+    def test_a_server_that_exits_without_answering_refuses(self) -> None:
+        with self.assertRaisesRegex(ValueError, "exited without an answer"):
+            self.call(FAKE_MODE="exit", FAKE_TEXT="")
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.project = self.root / "talk.tscproj"
+        self.doc = document([media(4, 0, TICKS)])
+        self.project.write_text(json.dumps(self.doc))
+
+    def run_main(self, *argv: str) -> tuple[int, dict]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = native_lua.main(list(argv))
+        return code, json.loads(out.getvalue() or err.getvalue())
+
+    def test_readback_fails_on_a_mismatch(self) -> None:
+        with patch.object(native_lua, "session", return_value=([], {"app": "x"})):
+            code, report = self.run_main("readback", str(self.project))
+        self.assertEqual(code, 1)
+        self.assertEqual(report["owner"], native_lua.OWNER)
+        self.assertTrue(report["mismatches"])
+
+    def test_construct_writes_a_candidate_and_removes_it_on_failure(self) -> None:
+        candidate = self.root / "candidate.tscproj"
+
+        def saved(path, *_):
+            self.assertEqual(path.read_bytes(), self.project.read_bytes())
+            return {"before": 0, "after": 1}, {"app": "x"}
+
+        valid = patch.object(native_lua.project, "validate", return_value={"ok": True})
+        with valid, patch.object(native_lua, "session", side_effect=saved):
+            code, report = self.run_main(
+                "construct", str(self.project), "--clip-id", "4", "--behavior", "fade",
+                "--output", str(candidate),
+            )  # fmt: skip
+        self.assertEqual((code, report["result"]["after"]), (0, 1))
+        self.assertFalse(report["renderVerified"])
+        failing = self.root / "failing.tscproj"
+        with patch.object(native_lua, "session", side_effect=ValueError("Lua failed")):
+            code, report = self.run_main(
+                "construct", str(self.project), "--clip-id", "4", "--effect", "Glow",
+                "--output", str(failing),
+            )  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertFalse(failing.exists())
+
+    def test_candidates_must_be_new_files_beside_the_project(self) -> None:
+        (self.root / "taken.tscproj").write_text("{}")
+        elsewhere = self.root / "sub"
+        elsewhere.mkdir()
+        for output in (self.root / "taken.tscproj", elsewhere / "c.tscproj"):
+            with self.subTest(output=output), self.assertRaises((ValueError, FileExistsError)):
+                native_lua.new_candidate(self.project, output)
+
+    def test_frame_links_the_written_png_into_place(self) -> None:
+        output = self.root / "frame.png"
+
+        def render(_path, body, save, *_):
+            self.assertFalse(save)
+            partial = body.split("outputSingleFrame(")[1].split(", ", 1)[1].split(")")[0]
+            written = bytes(int(b) for b in partial.strip('"').split("\\")[1:]).decode()
+            Path(written).write_bytes(b"png")
+            return {"written": True}, {"app": "x"}
+
+        with patch.object(native_lua, "session", side_effect=render):
+            code, report = self.run_main(
+                "frame", str(self.project), "--time", "1", "--output", str(output)
+            )
+        self.assertEqual((code, report["ticks"]), (0, TICKS))
+        self.assertEqual(output.read_bytes(), b"png")
+
+    def test_non_native_projects_and_bad_syntax_refuse(self) -> None:
+        self.doc["version"] = "9.0"
+        self.project.write_text(json.dumps(self.doc))
+        code, report = self.run_main("inventory", str(self.project))
+        self.assertEqual(code, 1)
+        self.assertIn("format-10", report["error"])
+        with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(io.StringIO()):
+                native_lua.main(["construct", str(self.project), "--clip-id", "4"])
+        self.assertEqual(raised.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
