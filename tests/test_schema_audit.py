@@ -11,7 +11,7 @@ import tempfile
 from typing import Any
 import unittest
 from unittest.mock import patch
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
@@ -113,9 +113,11 @@ def schema() -> dict:
                     },
                 },
             },
+            "sourceTrack": {"type": "object", "properties": {}, "additionalProperties": False},
             "timeline": {
                 "type": "object",
                 "properties": {
+                    "sourceTrack": {"$ref": "#/definitions/sourceTrack"},
                     "effect": {"$ref": "#/definitions/effect"},
                     "clip": {"$ref": "#/definitions/media"},
                     "track": {"$ref": "#/definitions/track"},
@@ -189,9 +191,10 @@ def schema() -> dict:
             },
             "Callout": {
                 "type": "object",
-                "required": ["_type", "def"],
+                "required": ["_type", "def", "metadata"],
                 "properties": {
                     "_type": {"const": "Callout"},
+                    "metadata": {"type": "object"},
                     "def": {"$ref": "#/definitions/calloutDef"},
                 },
                 "additionalProperties": False,
@@ -384,9 +387,9 @@ class SchemaAuditTests(unittest.TestCase):
                 schema_audit.apply_profile(altered, dict(changes=[change]))
 
     def setUp(self) -> None:
-        self.profile = schema_audit.read_document(schema_audit.PROFILE_FILE)
+        self.profile = schema_audit.read_profile("mac-2027.0.2")
         self.doc = {
-            "version": "9.0",
+            "version": "10.0",
             "authoringClientName": copy.deepcopy(self.profile["appliesTo"]["authoringClient"]),
             "timeline": {"metadata": {}, "effect": {"effectName": "Border"}},
         }
@@ -394,7 +397,7 @@ class SchemaAuditTests(unittest.TestCase):
     def test_auditor_reads_native_silent_loudness_without_weakening_json_reader(self) -> None:
         doc = {
             "version": "10.0",
-            "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
+            "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
             "sourceBin": [{"sourceTracks": [{"type": 2, "integratedLUFS": "native-lufs"}]}],
             "timeline": {},
         }
@@ -411,7 +414,7 @@ class SchemaAuditTests(unittest.TestCase):
                 schema_audit.read_document(path)
 
     def test_auditor_rejects_nonfinite_values_in_programmatic_documents(self) -> None:
-        doc = {"version": "9.0", "sourceBin": [], "timeline": {}}
+        doc = {"version": "10.0", "sourceBin": [], "timeline": {}}
         for value in (float("inf"), float("-inf"), float("nan")):
             doc["sourceBin"] = [{"unknown": [value]}]
             result = schema_audit.audit(doc, schema())
@@ -426,24 +429,31 @@ class SchemaAuditTests(unittest.TestCase):
             "Colorize",
             "CursorPath",
             "MediaPath",
-            "ChromaKey",
             "CursorHilight",
-            "DeviceFrameEffect",
-            "BlurRegion",
-            "Tonal",
-            "FreezeRegion",
-            "Pixelate",
-            "MediaPath",
-            "Sketch",
-            "Reflection",
             "Sepia",
         ):
             doc = copy.deepcopy(self.doc)
             doc["timeline"]["effect"]["effectName"] = name
             with self.subTest(name=name):
                 report = schema_audit.audit(doc, original, self.profile)
-                self.assertTrue(report["ok"])
+                self.assertTrue(report["ok"], report)
                 self.assertGreater(len(report["upstreamErrors"]), 0)
+        for name in (
+            "ChromaKey",
+            "DeviceFrameEffect",
+            "BlurRegion",
+            "Tonal",
+            "FreezeRegion",
+            "Pixelate",
+            "Sketch",
+            "Reflection",
+        ):
+            doc = copy.deepcopy(self.doc)
+            doc["timeline"]["effect"]["effectName"] = name
+            with self.subTest(name=name):
+                report = schema_audit.audit(doc, original, self.profile)
+                self.assertFalse(report["ok"])
+                self.assertTrue(any(name in error["message"] for error in report["errors"]))
         self.assertEqual(original, before)
 
     def test_profile_retains_type_and_unknown_property_rejections(self) -> None:
@@ -525,18 +535,8 @@ class SchemaAuditTests(unittest.TestCase):
                 schema_audit.audit(doc, schema(), self.profile)
 
     def current_profile_fixture(self) -> tuple[dict, dict, dict]:
-        profile = schema_audit.read_document(schema_audit.PROFILE_FILES["mac-2026.2.4"])
+        profile = schema_audit.read_profile("mac-2027.0.2")
         baseline = schema()
-        baseline["definitions"]["Callout"]["required"].append("metadata")
-        baseline["definitions"]["Callout"]["properties"]["metadata"] = {"type": "object"}
-        baseline["definitions"]["sourceTrack"] = {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": False,
-        }
-        baseline["definitions"]["timeline"]["properties"]["sourceTrack"] = {
-            "$ref": "#/definitions/sourceTrack"
-        }
         doc = {
             "version": "10.0",
             "authoringClientName": copy.deepcopy(profile["appliesTo"]["authoringClient"]),
@@ -770,8 +770,6 @@ class SchemaAuditTests(unittest.TestCase):
         doc["timeline"]["sourceTrack"]["transcriptionSet"] = True
         doc["timeline"]["effect"]["effectName"] = "InventedEffect"
         self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            schema_audit.audit(doc, baseline, self.profile)
         doc["version"] = "9.0"
         with self.assertRaisesRegex(ValueError, "does not match"):
             schema_audit.audit(doc, baseline, profile)
@@ -977,11 +975,6 @@ class SchemaAuditTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(schema_audit.audit(doc, baseline, profile)["ok"])
         self.assertEqual(baseline, original)
-        legacy = schema_audit.apply_profile(baseline, self.profile)
-        names = legacy["definitions"]["track"]["properties"]["transitions"]["items"]["properties"][
-            "name"
-        ]["enum"]
-        self.assertNotIn("ActionWipe", names)
 
     def test_transition_overlay_preserves_name_type_field_and_build_rejection(self) -> None:
         baseline, doc, profile = self.current_profile_fixture()
@@ -1036,8 +1029,9 @@ class SchemaAuditTests(unittest.TestCase):
             doc["timeline"]["effect"]["effectName"] = name
             self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
         doc["timeline"]["effect"]["effectName"] = "RightClickSound"
+        doc["authoringClientName"]["version"] = "2026.2.4"
         with self.assertRaisesRegex(ValueError, "does not match"):
-            schema_audit.audit(doc, baseline, self.profile)
+            schema_audit.audit(doc, baseline, profile)
 
     def test_recording_event_category_is_build_scoped_and_keeps_enum_types(self) -> None:
         baseline, doc, profile = self.current_profile_fixture()
@@ -1051,8 +1045,9 @@ class SchemaAuditTests(unittest.TestCase):
             effect["category"] = category
             self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
         effect["category"] = "categoryScreenRecordingEffects"
+        doc["authoringClientName"]["version"] = "2026.2.4"
         with self.assertRaisesRegex(ValueError, "does not match"):
-            schema_audit.audit(doc, baseline, self.profile)
+            schema_audit.audit(doc, baseline, profile)
 
     def test_current_behaviors_keep_distinct_native_phase_names_and_build_scope(self) -> None:
         baseline, doc, profile = self.current_profile_fixture()
@@ -1102,8 +1097,9 @@ class SchemaAuditTests(unittest.TestCase):
         behavior["effectName"] = "InventedBehavior"
         self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
         behavior["effectName"] = "wiggle"
+        doc["authoringClientName"]["version"] = "2026.2.4"
         with self.assertRaisesRegex(ValueError, "does not match"):
-            schema_audit.audit(doc, baseline, self.profile)
+            schema_audit.audit(doc, baseline, profile)
 
     def test_fresh_format_ten_recording_metadata_keeps_object_and_unknown_field_checks(
         self,
@@ -1161,6 +1157,7 @@ class SchemaAuditTests(unittest.TestCase):
         from test_caption_groups import grouped
 
         doc = grouped("imported")
+        doc["authoringClientName"]["version"] = "2027.0.2"
         baseline, _, profile = self.current_profile_fixture()
         baseline["properties"].update({key: {} for key in doc if key not in baseline["properties"]})
         baseline["definitions"]["timeline"]["properties"].update(
@@ -1218,6 +1215,20 @@ class SchemaAuditTests(unittest.TestCase):
         child["parameters"]["captionData"]["keyframes"][0]["value"]["text"] = 23
         self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
 
+    def test_cli_rejects_retired_profiles(self) -> None:
+        for name in ("mac-2025.0.3", "mac-2026.2.4", "mac-2026.2.5"):
+            errors = io.StringIO()
+            with (
+                self.subTest(name=name),
+                redirect_stderr(errors),
+                self.assertRaises(SystemExit) as exit_info,
+            ):
+                schema_audit.main(
+                    ["check", "--schema", "schema.json", "--profile", name, "project"]
+                )
+            self.assertEqual(exit_info.exception.code, 2)
+            self.assertIn("invalid choice", errors.getvalue())
+
     def test_cli_selects_the_requested_format_ten_profile(self) -> None:
         baseline, doc, profile = self.current_profile_fixture()
         raw = json.dumps(baseline).encode()
@@ -1226,21 +1237,25 @@ class SchemaAuditTests(unittest.TestCase):
             schema_path.write_bytes(raw)
             project_path = Path(temp) / "project.tscproj"
             project_path.write_text(json.dumps(doc))
+            args = ["check", "--schema", str(schema_path), str(project_path)]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(schema_audit.main(args), 1)
+            report = json.loads(output.getvalue())["projects"][0]
+            self.assertIsNone(report["profile"])
+            self.assertTrue(report["upstreamErrors"])
+            self.assertEqual(report["errors"], report["upstreamErrors"])
+
+            args.extend(["--profile", "mac-2027.0.2"])
+            with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
+                self.assertEqual(schema_audit.main(args), 1)
+            self.assertIn("upstream schema hash", json.loads(output.getvalue())["error"])
+
             output = io.StringIO()
             with (
                 patch.object(schema_audit, "UPSTREAM_SHA256", hashlib.sha256(raw).hexdigest()),
                 redirect_stdout(output),
             ):
-                code = schema_audit.main(
-                    [
-                        "check",
-                        "--schema",
-                        str(schema_path),
-                        "--profile",
-                        "mac-2026.2.4",
-                        str(project_path),
-                    ]
-                )
+                code = schema_audit.main(args)
             self.assertEqual(code, 0)
             result = json.loads(output.getvalue())
             self.assertTrue(result["ok"])

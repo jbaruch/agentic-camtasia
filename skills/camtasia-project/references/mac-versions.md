@@ -31,8 +31,10 @@ descriptors collapse to bare doubles and authored clip IDs are renumbered.
 The transcription keyframes are unchanged. The backed-up native adapter's
 second save/reopen changes only the two source `lastMod` cache timestamps.
 
-Use `--profile mac-2027.0.2` with `schema_audit.py`; it reuses the 2026.2.5
-correction set for the exact new identity. The native save passes it; the raw
+Use `--profile mac-2027.0.2` with `schema_audit.py` for this authoring identity
+and format only. The profile includes `Border` and retains the Group-caption
+and captioned-stitch checks. Omit `--profile` for raw audits of any build.
+The native save passes the profile. The raw
 upstream report retains only the known `transcriptionSet` omission. The resource
 helpers read all 148 installed transition definitions and 32 LUTs. A rendered
 export of the native save keeps the authored layout and word timing and reaches
@@ -64,13 +66,8 @@ the same authoring build. LUT/transition discovery and the native adapter verify
 the actual version/build pair; unknown builds remain outside those contracts.
 Deferred quiz helpers keep their earlier build restriction.
 
-The historical audit selected `mac-2026.2.5`. Its `read_profile` function
-resolves the earlier correction set and the additional native `Border` identifier.
-The new profile keeps its own exact authoring identity, format and pinned upstream
-schema. It retains the Group-caption and captioned-stitch semantic checks. Raw
-upstream errors remain separate; unfamiliar identifiers and property/type errors
-still refuse. Six native-saved caption, Group, audio and Rev specimens pass the
-matching profile and compatibility checks.
+Six native-saved caption, Group, audio and Rev specimens passed the historical
+2026.2.5 compatibility checks, which added the native `Border` identifier.
 
 Nine four-second native movies verify 1,080 decoded frames. Five complete decoded
 video/audio pairs match: caption reopen, typography reopen, typography root/Group,
@@ -140,7 +137,8 @@ and **Compression type → H.264** produced the intended 640×360 comparison on
 the subsequent recording probe. Check output streams rather than assuming
 that project dimensions or an earlier build's export settings control the movie.
 
-The historical `mac-2026.2.4` audit used its own exact-build profile. It added the demonstrated `Tiling`, `CursorSmoothing`, five gesture identifiers,
+The 2027.0.2 profile retains corrections observed on 2026.2.4. It
+adds the demonstrated `Tiling`, `CursorSmoothing`, five gesture identifiers,
 and native `WinCompression`/`Pitch` identifiers (see [audio](audio.md)). It also
 admits `Vignette` and the spaced native names `CRT Monitor`, `Static Noise`, and `Torn Edge`,
 the gesture category, and the boolean `sourceTrack.transcriptionSet` retained

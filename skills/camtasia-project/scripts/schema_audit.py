@@ -36,12 +36,8 @@ UPSTREAM_URL = (
     + "/src/camtasia/resources/camtasia-project-schema.json"
 )
 UPSTREAM_SHA256 = "e8df2fab865f9a42b953985c01a47bfc898da3641b50dc7d0af80af53794f08a"
-PROFILE_FILE = Path(__file__).resolve().parent.parent / "assets/mac-2025.0.3-profile.json"
 PROFILE_FILES = {
-    "mac-2025.0.3": PROFILE_FILE,
-    "mac-2026.2.4": PROFILE_FILE.with_name("mac-2026.2.4-profile.json"),
-    "mac-2026.2.5": PROFILE_FILE.with_name("mac-2026.2.5-profile.json"),
-    "mac-2027.0.2": PROFILE_FILE.with_name("mac-2027.0.2-profile.json"),
+    "mac-2027.0.2": Path(__file__).resolve().parent.parent / "assets/mac-2027.0.2-profile.json",
 }
 MAX_MESSAGE = 240
 
@@ -51,19 +47,7 @@ def read_document(path: Path) -> dict[str, Any]:
 
 
 def read_profile(name: str) -> dict[str, Any]:
-    """Resolve one local correction-set reference without changing build scope."""
-    profile = read_document(PROFILE_FILES[name])
-    if "changesFrom" in profile:
-        base_name = profile["changesFrom"]
-        if base_name not in PROFILE_FILES or "changes" in profile:
-            raise ValueError("profile requires one known correction set")
-        base = read_document(PROFILE_FILES[base_name])
-        if "changesFrom" in base or any(
-            profile[key] != base[key] for key in ("upstreamCommit", "upstreamSha256")
-        ):
-            raise ValueError("profile correction set requires the same schema and no chaining")
-        profile["changes"] = base["changes"] + profile.get("additionalChanges", [])
-    return profile
+    return read_document(PROFILE_FILES[name])
 
 
 def fetch_schema(output: Path) -> dict[str, Any]:
