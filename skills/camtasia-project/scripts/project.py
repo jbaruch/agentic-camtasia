@@ -1139,7 +1139,7 @@ def clip_differences(
 
 
 def ensure_closed(target: Path) -> None:
-    """Check the recovery marker and macOS handles on the project JSON."""
+    """Refuse recovery data and project handles except cached bundle media."""
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
         raise ValueError(f"{marker} has recovery/live data; save and close the project in Camtasia")
@@ -1166,11 +1166,42 @@ def ensure_closed(target: Path) -> None:
     if held.returncode != 0 or not held.stdout:
         raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
     resolved_target = target.resolve()
+    target_stat = resolved_target.stat()
+    bundle = target.parent.resolve() if target.parent.suffix.lower() == ".cmproj" else None
     for line in held.stdout.splitlines():
-        if line.startswith("n/") and Path(line[1:]).resolve() == resolved_target:
+        if not line.startswith("n/"):
+            continue
+        opened = Path(line[1:]).resolve()
+        try:
+            opened_stat = opened.stat()
+        except FileNotFoundError:
+            opened_stat = None  # Still check the bundle path for a vanished handle.
+        if opened_stat is not None and os.path.samestat(target_stat, opened_stat):
             raise ValueError(
                 f"Camtasia holds the project JSON at {resolved_target}; "
                 "save and close the project in Camtasia before retrying"
+            )
+        if bundle is None:
+            continue
+        # lsof can spell the bundle directory with different casing too.
+        bundle_prefix = Path(*opened.parts[: len(bundle.parts)])
+        try:
+            in_bundle = bundle_prefix == bundle or bundle_prefix.samefile(bundle)
+        except FileNotFoundError:
+            in_bundle = False
+        if in_bundle:
+            relative_parts = opened.parts[len(bundle.parts) :]
+            if (
+                len(relative_parts) > 1
+                and relative_parts[0] == "media"
+                and opened_stat is not None
+                and stat.S_ISREG(opened_stat.st_mode)
+            ):
+                continue
+            raise ValueError(
+                f"Camtasia holds {opened} inside the project bundle; "
+                "save and close the project in Camtasia before retrying. "
+                "If it is already closed, quit Camtasia normally to release the handle"
             )
 
 

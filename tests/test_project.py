@@ -872,22 +872,31 @@ class ProjectTests(unittest.TestCase):
 
     def test_bundle_media_handle_allows_closed_project(self) -> None:
         bundle = self.root / "cand.cmproj"
+        target = bundle / "project.tscproj"
+        media = bundle / "media/1/clip.mp4"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        target.write_bytes(self.raw)
         running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess([], 0, f"p123\nn{bundle}/media/1/clip.mp4\n", "")
+        handles = subprocess.CompletedProcess(
+            [], 0, f"p123\nn{self.root}/vanished.mp4\nn{media}\n", ""
+        )
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
             patch.object(project.subprocess, "run", side_effect=[running, handles]),
         ):
-            project.ensure_closed(bundle / "project.tscproj")
+            project.ensure_closed(target)
 
     def test_bundle_project_json_handle_refuses(self) -> None:
         bundle = self.root / "cand.cmproj"
         target = bundle / "project.tscproj"
+        media = bundle / "media/1/clip.mp4"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        target.write_bytes(self.raw)
         running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess(
-            [], 0, f"p123\nn{bundle}/media/1/clip.mp4\nn{target}\n", ""
-        )
+        handles = subprocess.CompletedProcess([], 0, f"p123\nn{media}\nn{target}\n", "")
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
@@ -895,6 +904,50 @@ class ProjectTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "holds the project JSON"):
                 project.ensure_closed(target)
+
+    def test_project_json_handle_with_different_case_refuses(self) -> None:
+        reported = self.target.with_name("PROJECT.TSCPROJ")
+        if not reported.exists():
+            reported.hardlink_to(self.target)
+        running = subprocess.CompletedProcess([], 0, "123\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\nn{reported}\n", "")
+        with (
+            patch.object(project.sys, "platform", "darwin"),
+            patch.object(project.shutil, "which", return_value="/bin/tool"),
+            patch.object(project.subprocess, "run", side_effect=[running, handles]),
+        ):
+            with self.assertRaisesRegex(ValueError, "holds the project JSON"):
+                project.ensure_closed(self.target)
+
+    def test_bundle_other_handles_refuse(self) -> None:
+        bundle = self.root / "cand.cmproj"
+        bundle.mkdir()
+        target = bundle / "project.tscproj"
+        target.write_bytes(self.raw)
+        bundle_handles = (
+            "settings.json",
+            "~project.tscproj",
+            "audiate/transcript.json",
+            "bookmarks.plist",
+            "secondary.tscproj",
+            "media-old/clip.mp4",
+        )
+        (bundle / "media/1").mkdir(parents=True)
+        for name in bundle_handles:
+            opened = bundle / name
+            opened.parent.mkdir(parents=True, exist_ok=True)
+            opened.touch()
+        running = subprocess.CompletedProcess([], 0, "123\n", "")
+        for name in (*bundle_handles, "media/1", "vanished.json"):
+            handles = subprocess.CompletedProcess([], 0, f"p123\nn{bundle / name}\n", "")
+            with (
+                self.subTest(name=name),
+                patch.object(project.sys, "platform", "darwin"),
+                patch.object(project.shutil, "which", return_value="/bin/tool"),
+                patch.object(project.subprocess, "run", side_effect=[running, handles]),
+            ):
+                with self.assertRaisesRegex(ValueError, "inside the project bundle"):
+                    project.ensure_closed(target)
 
     def test_probe_failure_is_not_treated_as_closed(self) -> None:
         running = subprocess.CompletedProcess([], 2, "", "probe failed")
