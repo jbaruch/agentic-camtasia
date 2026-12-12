@@ -2,7 +2,7 @@
 """Render a saved Mac format-10 project to MP4 with Camtasia's headless exporter.
 
 export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
-[--start SECONDS] [--duration SECONDS] [--timeout SECONDS]
+[--start SECONDS] [--duration SECONDS] [--timeout SECONDS] [--font-folder DIR ...]
 
 PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
 project.is_native_format10. APP (default /Applications/Camtasia.app) must be a
@@ -13,11 +13,13 @@ High/AAC AVF settings plist and the system sRGB profile. Width and height
 default to the project canvas; start/duration are rational seconds converted to
 the project editRate, defaulting to the whole timeline. Loudness normalization
 follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
+Each --font-folder adds an existing directory to the bundled font search path
+for this render. Local source-bin files must exist before rendering.
 
 The exporter writes into a private temporary directory beside the output; the
 file is hard-linked into place (never replacing an existing file) only after it exits
-with code 0 or 3 (3 accompanies observed successful renders), reports its
-production summary and leaves a nonempty file. Any other result, a timeout or
+with code 0 or 3, reports its production summary, leaves a nonempty file and
+emits no missing-file diagnostic on stderr. Any other result, a timeout or
 an existing output refuses and removes the temporary directory. The project, media and
 app are never modified. Stdout schema_version 1 owner camtasia-export contains
 the project hash, app identity, settings, output path/hash/bytes, exporter exit
@@ -153,6 +155,20 @@ def diagnostics(text: str) -> str:
     return "\n".join(kept)[-1200:]
 
 
+def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
+    sources = doc.get("sourceBin", [])
+    if not isinstance(sources, list):
+        raise ValueError("/sourceBin must be an array; repair the project before exporting")
+    for index, entry in enumerate(sources):
+        stored = entry.get("src") if isinstance(entry, dict) else None
+        if not isinstance(stored, str) or not stored:
+            raise ValueError(f"/sourceBin/{index}/src must name a file; relink it before exporting")
+        if not (media_root / stored).is_file():
+            raise ValueError(
+                f"/sourceBin/{index}/src: missing media {stored!r}; relink it before exporting"
+            )
+
+
 def export(
     project_path: Path,
     output: Path,
@@ -162,6 +178,8 @@ def export(
     start: Fraction | None = None,
     duration: Fraction | None = None,
     timeout: float = DEFAULT_TIMEOUT,
+    *,
+    font_folders: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
@@ -180,6 +198,13 @@ def export(
     span = WHOLE_TIMELINE if duration is None else ticks(duration, rate, "duration")
     if span <= 0:
         raise ValueError("--duration must be positive")
+    check_source_files(doc, source.parent)
+    font_arguments = []
+    for directory in font_folders:
+        directory = directory.expanduser().absolute()
+        if not directory.is_dir():
+            raise ValueError(f"--font-folder {directory} must be an existing directory")
+        font_arguments.extend(("--fontSearchFolder", str(directory)))
     if output.suffix.lower() != ".mp4":
         raise ValueError("--output must name an .mp4 file")
     output = output.expanduser().absolute()
@@ -211,6 +236,7 @@ def export(
             "--isPreview",
             "false",
             *search_arguments(Path(identity["path"])),
+            *font_arguments,
         ]
         try:
             result = subprocess.run(
@@ -223,6 +249,11 @@ def export(
             )
         except subprocess.TimeoutExpired as exc:
             raise ValueError(f"the exporter did not finish within {timeout} seconds") from exc
+        if "No such file or directory" in result.stderr:
+            raise ValueError(
+                f"the exporter failed with exit code {result.returncode}: "
+                "No such file or directory; relink or restore the missing file before exporting"
+            )
         produced = PRODUCTION.search(result.stdout)
         if (
             result.returncode not in SUCCESS_CODES
@@ -275,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--start", type=seconds)
     parser.add_argument("--duration", type=seconds)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+    parser.add_argument("--font-folder", type=Path, action="append", default=[], metavar="DIR")
     args = parser.parse_args(argv)
     try:
         result = export(
@@ -286,9 +318,10 @@ def main(argv: list[str] | None = None) -> int:
             args.start,
             args.duration,
             args.timeout,
+            font_folders=tuple(args.font_folder),
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        action = "fix the project, app or output path and rerun"
+        action = "fix the project, app, font folder or output path and rerun"
         print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))

@@ -28,12 +28,14 @@ log.write_text(json.dumps({"args": args, "settings": settings, "stdin": sys.stdi
 mode = os.environ.get("STUB_MODE", "ok")
 if mode == "hang":
     time.sleep(30)
-if mode in ("ok", "silent", "empty", "exit2"):
+if mode in ("ok", "silent", "empty", "exit2", "missing-file"):
     pathlib.Path(values["--outputFile"]).write_bytes(b"" if mode == "empty" else b"movie")
 if mode != "silent":
     print("!!!progress=1!!!\\n\\nTotal production time in seconds: 0.5")
 print("[PLCrashReporter] noise", file=sys.stderr)
 print("error: unable to load project from file.", file=sys.stderr)
+if mode == "missing-file":
+    print("No such file or directory (os error 2)", file=sys.stderr)
 sys.exit(2 if mode == "exit2" else 3)
 """
 
@@ -76,6 +78,9 @@ class ExportTests(unittest.TestCase):
         self.app = app_fixture(self.root / "app")
         self.project = self.root / "short.tscproj"
         self.project.write_text(json.dumps(native()))
+        media = self.root / "media"
+        media.mkdir()
+        (media / "source.mp4").write_bytes(b"source media")
         self.output = self.root / "out" / "short.mp4"
         self.output.parent.mkdir()
         self.log = self.root / "stub.json"
@@ -136,6 +141,36 @@ class ExportTests(unittest.TestCase):
                     self.run_export()
                 self.assertNotIn("PLCrashReporter", str(caught.exception))
                 self.assertEqual(self.leftovers(), [])
+
+    def test_missing_file_diagnostic_refuses_even_with_summary_and_output(self) -> None:
+        with patch.dict("os.environ", {"STUB_MODE": "missing-file"}):
+            with self.assertRaisesRegex(ValueError, "exit code 3: No such file or directory"):
+                self.run_export()
+        self.assertTrue(self.log.is_file())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_missing_bundle_source_refuses_before_rendering(self) -> None:
+        bundle = self.root / "short.cmproj"
+        bundle.mkdir()
+        doc = native()
+        doc["sourceBin"][0]["src"] = str(self.root / "media/source.mp4")
+        doc["sourceBin"].append({"id": 2, "src": "./withheld.mp4"})
+        (bundle / "project.tscproj").write_text(json.dumps(doc))
+        self.project = bundle
+        with self.assertRaisesRegex(ValueError, r"/sourceBin/1/src: missing media.*withheld.mp4"):
+            self.run_export()
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
+        (bundle / "withheld.mp4").write_bytes(b"restored media")
+        self.assertTrue(self.run_export()["ok"])
+
+    def test_missing_and_nondirectory_font_folders_refuse_before_rendering(self) -> None:
+        for directory in (self.root / "absent", self.project):
+            with self.subTest(directory=directory):
+                with self.assertRaisesRegex(ValueError, "--font-folder .* existing directory"):
+                    self.run_export(font_folders=(directory,))
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
 
     def test_a_destination_created_during_export_is_never_replaced(self) -> None:
         real_link = export.os.link
@@ -212,6 +247,10 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_cli_reports_json_and_exit_codes(self) -> None:
+        regular = self.root / "fonts" / "regular face"
+        bold = self.root / "fonts" / "bold face"
+        regular.mkdir(parents=True)
+        bold.mkdir()
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = export.main(
@@ -223,10 +262,23 @@ class ExportTests(unittest.TestCase):
                     str(self.app),
                     "--start",
                     "1/2",
+                    "--font-folder",
+                    str(regular),
+                    "--font-folder",
+                    str(bold),
                 ]
             )
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(stdout.getvalue())["settings"]["rangeStartTicks"], 352800000)
+        args = self.stub()["args"]
+        self.assertEqual(
+            [
+                value
+                for flag, value in zip(args[::2], args[1::2], strict=True)
+                if flag == "--fontSearchFolder"
+            ],
+            [str(self.app.resolve() / "Contents/Resources/fonts"), str(regular), str(bold)],
+        )
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
             self.assertEqual(export.main([str(self.project), "--output", str(self.output)]), 1)
         self.assertFalse(json.loads(stderr.getvalue().splitlines()[-1])["ok"])

@@ -421,6 +421,16 @@ The second is the bundled `CLExporter` process that `scripts/export.py` runs:
 its rendering is exempt, while settings, arguments, success detection,
 partial-file cleanup and refusals are tested against a stand-in exporter.
 
+On Camtasia Mac 2027.0.2 (2027.147), `CLExporter` returned exit 3 and produced
+decodable MP4s for a valid control, a missing source rendered black, and an
+unknown effect that was silently dropped. The missing source emitted
+`No such file or directory (os error 2)` on stderr. The
+[export wrapper](helper.md#headless-export) checks source availability and
+rejects that diagnostic. Exit 3 alone is insufficient. Before export, compare
+the saved effect names with the matching build's native inventory. To verify
+success, decode the output and compare its frames and audio against the
+expected content, using a native control where available.
+
 1. Start the candidate's matching Camtasia Mac build and close its other
    documents. Use a disposable, closed candidate with valid source paths.
 2. Run `python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>"`.
