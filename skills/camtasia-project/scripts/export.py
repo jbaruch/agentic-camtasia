@@ -14,7 +14,7 @@ default to the project canvas; start/duration are rational seconds converted to
 the project editRate, defaulting to the whole timeline. Loudness normalization
 follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
 Each --font-folder adds an existing directory to the bundled font search path
-for this render. Local source-bin files must exist before rendering.
+for this render. Timeline source references must resolve to existing files.
 
 The exporter writes into a private temporary directory beside the output; the
 file is hard-linked into place (never replacing an existing file) only after it exits
@@ -159,11 +159,31 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
     sources = doc.get("sourceBin", [])
     if not isinstance(sources, list):
         raise ValueError("/sourceBin must be an array; repair the project before exporting")
+    source_ids = {
+        entry["id"] for entry in sources if isinstance(entry, dict) and type(entry.get("id")) is int
+    }
+    referenced_ids: set[int] = set()
+    clips = project.clip_paths(doc)
+    for path, node in project.objects(doc.get("timeline", {}), "/timeline"):
+        if path in clips and "src" in node:
+            source_id = node["src"]
+            error = project.source_reference_error(path, source_id, source_ids)
+            if error is not None:
+                raise ValueError(f"{error}; relink the clip before exporting")
+            referenced_ids.add(source_id)
+
     for index, entry in enumerate(sources):
-        stored = entry.get("src") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            raise ValueError(f"/sourceBin/{index} must be an object; repair it before exporting")
+        stored = entry.get("src")
         if not isinstance(stored, str) or not stored:
             raise ValueError(f"/sourceBin/{index}/src must name a file; relink it before exporting")
-        if not (media_root / stored).is_file():
+        source_id = entry.get("id")
+        if (
+            type(source_id) is int
+            and source_id in referenced_ids
+            and not (media_root / stored).is_file()
+        ):
             raise ValueError(
                 f"/sourceBin/{index}/src: missing media {stored!r}; relink it before exporting"
             )

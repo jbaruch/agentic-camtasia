@@ -276,6 +276,12 @@ def clip_paths(doc: dict[str, Any]) -> set[str]:
     return result
 
 
+def source_reference_error(path: str, source_id: Any, source_ids: set[int]) -> str | None:
+    if type(source_id) is not int or source_id not in source_ids:
+        return f"{path}/src: dangling source ID {source_id!r}"
+    return None
+
+
 def native_lane_collisions(doc: dict[str, Any]) -> list[str]:
     """Reject overlapping known clips on format-10 Mac 2026.2.4 scene lanes.
 
@@ -642,8 +648,10 @@ def validate(
                         raise ValueError("must be positive")
                 except ValueError as exc:
                     errors.append(f"{path}/{key}: {exc}")
-            if "src" in node and (type(node["src"]) is not int or node["src"] not in source_ids):
-                errors.append(f"{path}/src: dangling source ID {node['src']!r}")
+            if "src" in node:
+                error = source_reference_error(path, node["src"], source_ids)
+                if error is not None:
+                    errors.append(error)
             if kind == "Group" and not isinstance(node.get("tracks"), list):
                 errors.append(f"{path}/tracks: Group needs child tracks")
             if kind == "UnifiedMedia" and not all(

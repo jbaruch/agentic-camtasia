@@ -171,9 +171,10 @@ For a [verified font handoff](font-resources.md#headless-export), pass
 array. The exporter searches those directories alongside the app's bundled fonts
 without installing the staged faces.
 
-Missing source-bin files refuse before rendering. Relative paths resolve from
-the project JSON's parent. A missing-file diagnostic on exporter stderr also
-refuses. The requested output must be new.
+Dangling timeline source IDs and missing media referenced by timeline clips
+refuse before rendering. Relative paths resolve from the project JSON's parent.
+A missing-file diagnostic on exporter stderr also refuses. The requested output
+must be new.
 
 Exit 3 occurs on both successful and failed native renders. The wrapper checks
 the status, production summary, stderr and nonempty output before publishing

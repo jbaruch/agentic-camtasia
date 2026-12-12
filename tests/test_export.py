@@ -15,7 +15,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
 import export  # noqa: E402
-from test_project import document  # noqa: E402
+import project  # noqa: E402
+from test_project import clip, document  # noqa: E402
 
 # A stand-in for CLExporter: records its arguments, then behaves per STUB_MODE.
 STUB = """#!/usr/bin/env python3
@@ -149,20 +150,69 @@ class ExportTests(unittest.TestCase):
         self.assertTrue(self.log.is_file())
         self.assertEqual(self.leftovers(), [])
 
-    def test_missing_bundle_source_refuses_before_rendering(self) -> None:
+    def test_missing_referenced_bundle_source_refuses_before_rendering(self) -> None:
         bundle = self.root / "short.cmproj"
         bundle.mkdir()
         doc = native()
-        doc["sourceBin"][0]["src"] = str(self.root / "media/source.mp4")
-        doc["sourceBin"].append({"id": 2, "src": "./withheld.mp4"})
+        doc["sourceBin"][0]["src"] = "./withheld.mp4"
         (bundle / "project.tscproj").write_text(json.dumps(doc))
         self.project = bundle
-        with self.assertRaisesRegex(ValueError, r"/sourceBin/1/src: missing media.*withheld.mp4"):
+        with self.assertRaisesRegex(ValueError, r"/sourceBin/0/src: missing media.*withheld.mp4"):
             self.run_export()
         self.assertFalse(self.log.exists())
         self.assertEqual(self.leftovers(), [])
         (bundle / "withheld.mp4").write_bytes(b"restored media")
         self.assertTrue(self.run_export()["ok"])
+
+    def test_missing_unused_source_allows_rendering(self) -> None:
+        doc = native()
+        doc["sourceBin"].append({"id": 2, "src": "./unused.mp4"})
+        self.project.write_text(json.dumps(doc))
+        self.assertTrue(self.run_export()["ok"])
+        self.assertEqual(self.output.read_bytes(), b"movie")
+
+    def test_dangling_source_refuses_before_rendering(self) -> None:
+        for source_bin in ([], [{"id": 2, "src": "./media/source.mp4"}], None):
+            with self.subTest(source_bin=source_bin):
+                doc = native()
+                if source_bin is None:
+                    del doc["sourceBin"]
+                else:
+                    doc["sourceBin"] = source_bin
+                self.project.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(ValueError, r"/medias/0/src: dangling source ID 1"):
+                    self.run_export()
+                self.assertFalse(self.log.exists())
+                self.assertEqual(self.leftovers(), [])
+
+    def test_missing_nested_source_refuses_before_rendering(self) -> None:
+        child = clip(11, src=2)
+        containers = (
+            clip(12, "Group", tracks=[{"trackIndex": 0, "medias": [child]}]),
+            clip(12, "StitchedMedia", medias=[child]),
+            clip(12, "UnifiedMedia", video=clip(13), audio=clip(14, "AMFile", src=2)),
+        )
+        for container in containers:
+            with self.subTest(kind=container["_type"]):
+                doc = native()
+                doc["sourceBin"].append({"id": 2, "src": "./nested.mp4"})
+                del container["src"]
+                project.scene_tracks(doc)[0][0]["medias"] = [container]
+                self.project.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(
+                    ValueError, r"/sourceBin/1/src: missing media.*nested.mp4"
+                ):
+                    self.run_export()
+                self.assertFalse(self.log.exists())
+                self.assertEqual(self.leftovers(), [])
+
+    def test_empty_timeline_without_source_bin_allows_rendering(self) -> None:
+        doc = native()
+        del doc["sourceBin"]
+        project.scene_tracks(doc)[0][0]["medias"] = []
+        self.project.write_text(json.dumps(doc))
+        self.assertTrue(self.run_export()["ok"])
+        self.assertEqual(self.output.read_bytes(), b"movie")
 
     def test_missing_and_nondirectory_font_folders_refuse_before_rendering(self) -> None:
         for directory in (self.root / "absent", self.project):
