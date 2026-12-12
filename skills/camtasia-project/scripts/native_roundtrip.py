@@ -68,7 +68,9 @@ def select_editor(
     ):
         raise ValueError(
             "the running editor does not match the project's Mac authoring build; "
-            "open the matching version or perform an explicit conversion in the editor"
+            "the plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, format 10.0). "
+            "The owner must first open and save an older project in Camtasia 2027.0.2 "
+            "before the plugin can edit it."
         )
     if document.get("version") != "10.0":
         raise ValueError(

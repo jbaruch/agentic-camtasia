@@ -171,7 +171,12 @@ class NativeRoundtripTests(unittest.TestCase):
             self.doc,
             authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.5"},
         )
-        with self.assertRaisesRegex(ValueError, "authoring build"):
+        with self.assertRaisesRegex(
+            ValueError,
+            r"plugin supports only Camtasia Mac 2027\.0\.2 \(build 2027\.147, format 10\.0\)\. "
+            r"The owner must first open and save an older project in Camtasia 2027\.0\.2 "
+            r"before the plugin can edit it\.",
+        ):
             native_roundtrip.select_editor(doc, self.health_report)
 
     def test_unsupported_app_pairs_are_refused_before_backup_or_automation(self) -> None:

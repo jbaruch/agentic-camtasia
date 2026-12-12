@@ -188,10 +188,10 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
 ```
 
-It needs macOS, the matching Camtasia Mac 2027+ build as the sole editor with no
-open documents, agentic workflows enabled and a person's script approval; it
-brings Camtasia to the front. Candidates are saved by Camtasia, which renumbers
-IDs. Enablement, the object model and observed behavior are in
+It needs macOS and Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0)
+as the sole editor with no open documents, agentic workflows enabled and a
+person's script approval. It brings Camtasia to the front. Camtasia saves
+candidates and renumbers IDs. Enablement, the object model and observed behavior are in
 [native Lua](native-lua.md).
 
 ## Source bundle staging
