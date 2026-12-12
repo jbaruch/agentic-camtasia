@@ -112,5 +112,5 @@ fixture tests and ACR distribution validation. Before committing, run
 `gitleaks git --pre-commit --staged --redact --no-banner`.
 Native tests use disposable projects and serialized editor exports. Completed
 working media, logs and audit records are deleted after findings enter the
-references and tests. `tessl.json` configures the author's coding policy; this
+references and tests. `agents.yaml` declares the author's coding policy as an ACR dependency; this
 plugin is distributed through `agent-plugin.yaml`.
