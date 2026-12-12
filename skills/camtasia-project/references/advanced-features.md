@@ -5,6 +5,11 @@ stated; earlier examples use Mac 2025.0.3/format 9.0. The companion-workflow sec
 entry points and later versions; it does not claim native handoff verification.
 Preserve extra fields and distinguish tested representations from other builds.
 
+Scope note (2026-12-12): Smart Player, web-page export, SCORM/LMS packages and
+quiz runtime sections below are historical observations from earlier builds.
+They are out of scope for delivery and must not be used as acceptance evidence.
+Hotspot JSON authoring stays shipped; hotspot player behavior is unverifiable.
+
 ## Region, color, and movement effects
 
 These presets were applied in the native editor to an eight-second generated

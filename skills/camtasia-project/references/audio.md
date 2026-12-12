@@ -26,9 +26,9 @@ normalization depends on new media measurements.
 export dialog. Its native formats are M4A, Wave, and MP3. The exercised Wave
 options are **Output Mono** and 16-bit resolution, with native smoothing left
 enabled. Actual output is eight-second `pcm_s16le`, 44100 Hz, one channel.
-The video's project frame rate does not determine audio sample rate. The
-ordinary local-file formats are MP4, MOV, GIF, and current-build WebM; choose
-the delivery command appropriate to the requested output.
+The video's project frame rate does not determine audio sample rate. Other
+containers come from the local MP4 with ffmpeg; see
+[delivery](delivery.md#derived-outputs-with-ffmpeg).
 
 Native M4A and MP3 exports of the independently reopened Pitch specimen also
 completed. Both output AAC/MP3 respectively at 44100 Hz with two channels,

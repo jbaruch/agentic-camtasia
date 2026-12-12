@@ -23,7 +23,7 @@ Values listed here are observed preset defaults, not bounds or universal units.
 | Cursor Shadow | `CursorShadow` | `angle: 3.92699081698724` for displayed 225°, `enabled: 1`, `offset: 7`, `blur: 10`, `opacity: 0.5`, black `color-*`. |
 | Cursor Spotlight | `CursorSpotlight` | `radius: 100`, `blur: 0.35`, `blur-sigma: 0`, `background-saturation: 1`, `background-opacity: 0.3`, black `color-*` with alpha 0.3. |
 | Kinetic Cursor | `CursorPhysics` | `intensity: 1.5`, `tilt: 2.5`. Check movement-dependent deformation, separately from smoothing. |
-| Cursor Isolation | `Cursor Isolation` | Spaced identifier; `Opacity: 0`. The exercised MP4 shows the pointer against black after removing the screen image. The separately verified WebM alpha path is described in [delivery](delivery.md). |
+| Cursor Isolation | `Cursor Isolation` | Spaced identifier; `Opacity: 0`. The exercised MP4 shows the pointer against black after removing the screen image. Transparent output is out of scope because an MP4 has no alpha channel; see [delivery](delivery.md). |
 | Gradient | `Gradient` | Split `Color0-*`/`Color1-*` RGBA fields; `Opacity: 0.5`, `Radius: 100`, `Feather: 1`, `Angle: 0`, `CircularGradient: false`. |
 | Lens | `Lens` | `Radius: 150`, `Power: 2.5`, `Magnification: 1.5`. Distinct from Cursor Magnify. |
 | Negative | `Negative` | `Radius: 100`, `Feather: 1`, `Red: true`, `Green: true`, `Blue: true`. |
@@ -56,7 +56,7 @@ controls retained. Sampled stationary/movement frames show the intended color,
 glow, highlight, local shader, isolation, spotlight, and motion behavior.
 Keep independent rendering and UI inspection distinct in reports.
 
-For native multi-project export, read [delivery](delivery.md).
+For delivery of a cursor-bearing project, export the local MP4 with `export.py`; see [delivery](delivery.md).
 
 ## Recorded keystrokes and active windows
 

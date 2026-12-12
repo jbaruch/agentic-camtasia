@@ -454,8 +454,8 @@ for opacity ownership, persistent glyph outlines and rendered-color limits.
 Staging returns hashes, inventory, `changed`, `written` and
 `nativeVerified: false`. Original projects and media remain unchanged. Follow
 project validate/diff/apply and native save/reopen/export checks. Inspect actual
-cue boundaries, clearing and highlighted words. MP4 uses burned-in text;
-Smart Player CC delivery requires its web package and toggle/playback checks.
+cue boundaries, clearing and highlighted words. MP4 uses burned-in text.
+Smart Player CC delivery is out of scope.
 
 ## Annotation JSON editing
 

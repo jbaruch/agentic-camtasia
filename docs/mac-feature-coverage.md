@@ -20,7 +20,7 @@ includes all remaining gaps in the [completion plan](feature-completion-plan.md)
 | Quizzes and surveys | JSON question/answer/feedback editing, supported owner transfers, four question/survey kinds, SCORM 1.2 and three 2004 edition outputs; fourth-edition session resume. |
 | Quick Properties and themes | Reusable Group binding, text/color and media replacement/clear helpers, native theme application and independent duplication, and resource/package contracts. |
 | Library and resources | Staged independent source bundles with native relocation verification; native archive reuse, names, sorting and copy/move identities; hard-link hazards, collision-safe intake and isolated rendering. Lottie/SVG image inspection and explicit PNG embedding with native relocation checks; fonts and other dependency limits remain explicit. |
-| Delivery | Native MP4, MOV codecs, WebM, GIF and audio outputs; Smart Player interactions, captions and quiz packages. Resource and codec limits are documented per specimen. |
+| Delivery | Local MP4 through headless `export.py`. WebM, GIF, MOV and audio outputs are ffmpeg from local MP4 (not native exports). Smart Player, web-page export, SCORM/LMS packages and player checks are out of scope; transparent WebM is out of scope because MP4 has no alpha. See [delivery](../skills/camtasia-project/references/delivery.md). |
 
 Individual helpers retain their named Mac build, format and owner restrictions.
 The [feature map](../skills/camtasia-project/references/features.md) and linked

@@ -157,7 +157,7 @@ before/after hashes, external dependencies, clock domain, and save/reopen,
 playback, and export results. Mark untested fields explicitly. Keep private
 media and bundled proprietary assets out of published fixtures.
 
-WebM alpha delivery additionally uses [Chrome’s primary alpha documentation](https://developer.chrome.com/blog/alpha-transparency-in-chrome-video).
+Historical WebM alpha notes (out of scope) cited [Chrome’s primary alpha documentation](https://developer.chrome.com/blog/alpha-transparency-in-chrome-video).
 Codec capability is kept separate from the native Mac output’s measured alpha;
 TechSmith’s general background-removal marketing does not specify every export path.
 

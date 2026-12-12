@@ -273,14 +273,12 @@ recording and other stitched forms retain their own investigation.
 `timeline.captionAttributes` enabled captions and supplied font, colors,
 language, alignment, and background settings. These observed companions do
 not establish that every field is required in all versions. The native export
-used burned-in caption style. A follow-up web export selected **Closed
-captions** after enabling **Export as Web Page**; the closed-caption choice
-was disabled for plain MP4 export. Local Smart Player playback exposed the CC
-toggle, displayed the retimed first cue, hid that text when CC was disabled,
-and presented the second cue. Keep the full web package and inspect both
-caption visibility and player timing for the requested delivery. An SRT export contains timed text and does not carry every
+used burned-in caption style. Historical observation, out of scope: a web
+export with **Closed captions** and Smart Player CC playback exposed a toggle
+that plain MP4 export lacks. Smart Player and web-package delivery are not
+verified in this plugin. An SRT export contains timed text and does not carry every
 native word-highlighting or styling feature. Inspect the actual project and
-requested player/output instead of converting between these forms blindly.
+the local MP4 output instead of converting between these forms blindly.
 [Upstream caption configuration](https://github.com/grandmasteri/pycamtasia/blob/443a41e37cddb460c0aa6e046c951cb17f241bf3/src/camtasia/timeline/captions.py).
 
 The tested community `timeline.add_caption` convenience method produced ordinary
