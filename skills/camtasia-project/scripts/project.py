@@ -899,12 +899,12 @@ def differences(before: Any, after: Any, path: str = "") -> Iterator[dict[str, A
         }
 
 
-SourceFingerprint = tuple[str, Fraction, Fraction, tuple[Fraction, ...]]
-ClipSource = tuple[str, SourceFingerprint | None]
+SourceFingerprint = tuple[str, Fraction, Fraction, tuple[tuple[int, Fraction], ...]]
+ClipSource = tuple[str, SourceFingerprint | None, str | None]
 
 
 def source_fingerprint(src: str, source: dict[str, Any]) -> SourceFingerprint | None:
-    """Identify relocation candidates by basename, dimensions, and stream lengths in seconds."""
+    """Key relocation candidates by basename, dimensions, and typed stream durations."""
     rect, tracks = source.get("rect"), source.get("sourceTracks")
     if not isinstance(rect, list) or len(rect) != 4 or not isinstance(tracks, list) or not tracks:
         return None
@@ -914,24 +914,28 @@ def source_fingerprint(src: str, source: dict[str, Any]) -> SourceFingerprint | 
         if width < 0 or height < 0:
             return None
         for track in tracks:
-            span = track.get("range") if isinstance(track, dict) else None
+            if not isinstance(track, dict) or type(track.get("type")) is not int:
+                return None
+            span = track.get("range")
             if not isinstance(span, list) or len(span) != 2:
                 return None
             length = number(span[1]) - number(span[0])
             rate = number(track.get("editRate"))
             if length <= 0 or rate <= 0:
                 return None
-            durations.append(length / rate)
+            durations.append((track["type"], length / rate))
     except ValueError:
         # Older or incomplete source entries can still compare by their stored path.
         return None
     return PureWindowsPath(src).name, width, height, tuple(sorted(durations))
 
 
-def clip_sources(doc: dict[str, Any]) -> dict[int, ClipSource]:
+def clip_sources(doc: dict[str, Any], root: Path) -> dict[int, ClipSource]:
     sources = doc.get("sourceBin", [])
     if not isinstance(sources, list):
         raise ValueError("/sourceBin: expected an array; repair the source bin")
+    root = Path(os.path.abspath(root))
+    media = root / "media"
     entries: dict[int, ClipSource] = {}
     for index, source in enumerate(sources):
         where = f"/sourceBin/{index}"
@@ -942,7 +946,17 @@ def clip_sources(doc: dict[str, Any]) -> dict[int, ClipSource]:
             raise ValueError(f"{where}/id: expected a distinct integer; repair the source bin")
         if not isinstance(src, str) or not src or "\0" in src:
             raise ValueError(f"{where}/src: expected a nonempty path; repair the source entry")
-        entries[sid] = src, source_fingerprint(src, source)
+        location = None
+        if "://" not in src and (
+            os.name == "nt" or not (PureWindowsPath(src).drive or "\\" in src)
+        ):
+            # Classify the stored path without requiring the media to exist.
+            resolved = Path(os.path.abspath(root / src))
+            if not resolved.is_relative_to(root):
+                location = "external"
+            elif resolved != media and resolved.is_relative_to(media):
+                location = "media"
+        entries[sid] = src, source_fingerprint(src, source), location
     return entries
 
 
@@ -1043,11 +1057,16 @@ def same_clip_source(
 ) -> bool:
     if left is None or right is None:
         return left is right
-    old_path, old_key = left
-    new_path, new_key = right
+    old_path, old_key, old_location = left
+    new_path, new_key, new_location = right
     if old_path == new_path:
         return old_key is None or new_key is None or old_key == new_key
-    if old_key is None or old_key != new_key:
+    if (
+        old_location != "external"
+        or new_location != "media"
+        or old_key is None
+        or old_key != new_key
+    ):
         return False
     if old_counts[old_key] != 1 or new_counts[old_key] != 1:
         raise ValueError(
@@ -1063,7 +1082,9 @@ def clip_report(signature: dict[str, Any]) -> dict[str, Any]:
     return {**signature, "identity": {**identity, "sources": refs}}
 
 
-def clip_differences(before: dict[str, Any], after: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def clip_differences(
+    before: dict[str, Any], after: dict[str, Any], before_root: Path, after_root: Path
+) -> Iterator[dict[str, Any]]:
     def edit_rate(doc: dict[str, Any], label: str) -> Fraction:
         try:
             rate = number(doc.get("editRate"))
@@ -1075,9 +1096,9 @@ def clip_differences(before: dict[str, Any], after: dict[str, Any]) -> Iterator[
 
     if edit_rate(before, "before") != edit_rate(after, "after"):
         raise ValueError("clip comparison requires matching positive /editRate values")
-    old_sources, new_sources = clip_sources(before), clip_sources(after)
-    old_counts = Counter(key for _, key in old_sources.values())
-    new_counts = Counter(key for _, key in new_sources.values())
+    old_sources, new_sources = clip_sources(before, before_root), clip_sources(after, after_root)
+    old_counts = Counter(key for _, key, _ in old_sources.values())
+    new_counts = Counter(key for _, key, _ in new_sources.values())
     old = top_level_clip_signatures(before, old_sources)
     new = top_level_clip_signatures(after, new_sources)
     for scene, lane, order in sorted(old.keys() | new.keys()):
@@ -1265,7 +1286,9 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--limit must be positive")
             after, _ = load(args.candidate)
             changes = list(
-                clip_differences(doc, after) if args.ignore_ids else differences(doc, after)
+                clip_differences(doc, after, root, project_file(args.candidate).parent)
+                if args.ignore_ids
+                else differences(doc, after)
             )
             result = {
                 "count": len(changes),

@@ -542,6 +542,35 @@ class ProjectTests(unittest.TestCase):
                     ["removed", "added"],
                 )
 
+    def test_clip_diff_reports_path_changes_outside_native_relocation(self) -> None:
+        for old_path, new_path in (
+            ("../take1/clip.mp4", "../take2/clip.mp4"),
+            ("./extras/clip.mp4", "./media/1/clip.mp4"),
+            ("./media/1/clip.mp4", "./media/2/clip.mp4"),
+            ("../clip.mp4", "./media/../../take2/clip.mp4"),
+        ):
+            with self.subTest(old_path=old_path, new_path=new_path):
+                before, after = self.native_relocation_projects()
+                before["sourceBin"][0]["src"] = old_path
+                after["sourceBin"][0]["src"] = new_path
+                result = self.compare_clips(before, after)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [c["change"] for c in json.loads(result.stdout)["changes"]],
+                    ["removed", "added"],
+                )
+
+    def test_clip_diff_reports_swapped_video_and_audio_durations(self) -> None:
+        before, after = self.native_relocation_projects()
+        before["sourceBin"][0]["sourceTracks"][0]["range"][1] += 44100
+        after["sourceBin"][0]["sourceTracks"][1]["range"][1] += 44100
+        result = self.compare_clips(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [c["change"] for c in json.loads(result.stdout)["changes"]],
+            ["removed", "added"],
+        )
+
     def test_clip_diff_refuses_ambiguous_source_relocation(self) -> None:
         before, after = self.native_relocation_projects()
         for duplicate_in in ("before", "after"):
