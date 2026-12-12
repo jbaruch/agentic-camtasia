@@ -27,15 +27,22 @@ SUPPORTED_PROJECT = (
     "The owner must first open and save an older project in Camtasia 2027.0.2 "
     "before the plugin can edit it."
 )
+APPLE_EVENT_TIMEOUT = "(-1712)"
 
 
-def editor_recovery(editor: dict[str, Any]) -> str:
-    return (
-        "Do not inspect or click dialogs. If you started the recorded editor, "
-        f"stop its PID with `kill {editor['pid']}`, relaunch with "
-        f"`open -a {shlex.quote(editor['app'])}`, and rerun. "
-        "If a modal blocks automation, report it as a residual."
+def editor_recovery(editor: dict[str, Any], *, stalled: bool = False) -> str:
+    guidance = (
+        "Do not inspect or click dialogs. "
+        "Have the owner save and close any other Camtasia documents before retrying. "
     )
+    if stalled:
+        guidance += (
+            "Only if you started the recorded editor and can confirm that the disposable "
+            "candidate is its only open document, "
+            f"stop its PID with `kill {editor['pid']}`, relaunch with "
+            f"`open -a {shlex.quote(editor['app'])}`, and rerun. "
+        )
+    return guidance + "If a modal blocks automation, report it as a residual."
 
 
 def select_editor(
@@ -136,12 +143,14 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
             f"native invocation did not complete: {exc}; original JSON is at {backup}. "
-            f"Preserve that backup. {editor_recovery(editor)}"
+            f"Preserve that backup. "
+            f"{editor_recovery(editor, stalled=isinstance(exc, subprocess.TimeoutExpired))}"
         ) from exc
     if result.returncode:
+        error = result.stderr.strip()
         raise ValueError(
-            f"native roundtrip failed: {result.stderr.strip()}; original JSON is at {backup}. "
-            f"Preserve that backup. {editor_recovery(editor)}"
+            f"native roundtrip failed: {error}; original JSON is at {backup}. "
+            f"Preserve that backup. {editor_recovery(editor, stalled=error.endswith(APPLE_EVENT_TIMEOUT))}"
         )
     if Path(result.stdout.strip()).resolve() != path:
         raise ValueError(
