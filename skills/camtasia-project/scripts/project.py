@@ -1139,7 +1139,7 @@ def clip_differences(
 
 
 def ensure_closed(target: Path) -> None:
-    """Check marker plus macOS process handles; uncertainty refuses writes."""
+    """Check the recovery marker and macOS handles on the project JSON."""
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
         raise ValueError(f"{marker} has recovery/live data; save and close the project in Camtasia")
@@ -1165,17 +1165,13 @@ def ensure_closed(target: Path) -> None:
     )
     if held.returncode != 0 or not held.stdout:
         raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
-    bundle = target.parent if target.parent.suffix.lower() == ".cmproj" else None
+    resolved_target = target.resolve()
     for line in held.stdout.splitlines():
-        if line.startswith("n/"):
-            opened = Path(line[1:]).resolve()
-            if opened == target.resolve() or (
-                bundle is not None and opened.is_relative_to(bundle.resolve())
-            ):
-                raise ValueError(
-                    f"Camtasia holds {opened}; save and close the target before applying. "
-                    "If it is already closed, quit Camtasia normally to release cached handles"
-                )
+        if line.startswith("n/") and Path(line[1:]).resolve() == resolved_target:
+            raise ValueError(
+                f"Camtasia holds the project JSON at {resolved_target}; "
+                "save and close the project in Camtasia before retrying"
+            )
 
 
 def protected(doc: dict[str, Any], selector: str) -> dict[str, Any]:
