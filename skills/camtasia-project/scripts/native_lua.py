@@ -15,9 +15,8 @@ server. The editor must be the sole running editor and match the project's
 authoring identity (native_roundtrip
 select_editor), with no open documents, and its agentic workflows enabled:
 defaults keys EnableAgenticWorkflows and CMACFSAgenticWorkflows in
-com.techsmith.camtasia. Pre-approve scripts with ScriptExecutionPermission set
-to integer 2 in that domain. That value was observed after Always Allow on the
-verification host. Writing it on a fresh profile is unverified.
+com.techsmith.camtasia. If a Script Execution Request blocks automation,
+report it as a residual.
 
 Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
 generated script, then saves (construct, captions) or closes unsaved (others)
@@ -49,7 +48,9 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 from fractions import Fraction
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -149,7 +150,9 @@ def lanes(doc: dict[str, Any]) -> list[dict[str, Any]]:
     try:
         tracks = doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise ValueError("the project has no scene-0 timeline; open a complete project") from exc
+        raise ValueError(
+            "the project has no scene-0 timeline; supply a complete project file"
+        ) from exc
     if not isinstance(tracks, list):
         raise ValueError("scene-0 tracks are not a list; repair the project JSON")
     return tracks
@@ -176,7 +179,9 @@ def top_clips(doc: dict[str, Any]) -> list[dict[str, Any]]:
 def locate(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     matches = [c for c in top_clips(doc) if c["id"] == clip_id]
     if len(matches) != 1:
-        raise ValueError(f"clip {clip_id} is not exactly one top-level clip; inspect the project")
+        raise ValueError(
+            f"clip {clip_id} is not exactly one top-level clip; check the project JSON"
+        )
     return matches[0]
 
 
@@ -280,9 +285,8 @@ def parse_reply(text: str) -> Any:
     """Extract the script's result, or raise with the Lua error Camtasia returned."""
     if "Timed out" in text and SENTINEL not in text:
         raise ValueError(
-            "Camtasia Lua timed out. A Script Execution Request may be unanswered or "
-            "permission may not be pre-set. Stop and record a residual. The operator may "
-            'enable "Always allow script execution" once during setup.'
+            "Camtasia did not run the script: the script timed out. If a Script Execution Request "
+            "or another modal blocks automation, report it as a residual without interacting with it."
         )
     index = text.find(SENTINEL)
     if index < 0:
@@ -342,9 +346,13 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
             try:
                 line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
             except queue.Empty:
-                raise ValueError("CamtasiaMCP did not answer in time; inspect Camtasia") from None
+                raise ValueError(
+                    "CamtasiaMCP did not answer in time; repeat the native health check"
+                ) from None
             if not line:
-                raise ValueError("CamtasiaMCP exited without an answer; inspect Camtasia")
+                raise ValueError(
+                    "CamtasiaMCP exited without an answer; repeat the native health check"
+                )
             try:
                 reply = json.loads(line)
             except json.JSONDecodeError:
@@ -376,11 +384,16 @@ def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
             timeout=90,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError(f"Camtasia {action} did not complete: {exc}; inspect Camtasia") from exc
+        raise ValueError(
+            f"Camtasia {action} did not complete: {exc}. {native_roundtrip.editor_recovery(editor)}"
+        ) from exc
     if result.returncode and action == "check" and result.stderr.strip().endswith("(3)"):
         return False
     if result.returncode:
-        raise ValueError(f"Camtasia {action} failed: {result.stderr.strip()}")
+        raise ValueError(
+            f"Camtasia {action} failed: {result.stderr.strip()}. "
+            f"{native_roundtrip.editor_recovery(editor)}"
+        )
     return True
 
 
@@ -391,8 +404,8 @@ def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -
     while not applescript("check", path, editor):
         if time.monotonic() > deadline:
             raise ValueError(
-                "Camtasia did not finish opening the project; if its Opening window is "
-                "stalled, quit and relaunch Camtasia, then retry"
+                "Camtasia did not finish opening the project. "
+                f"{native_roundtrip.editor_recovery(editor)}"
             )
         time.sleep(1)
 
@@ -438,14 +451,18 @@ def session(
                 print(f"native_lua: could not close the project: {exc}", file=sys.stderr)
     after = native_health.require_healthy(health["privacyService"]["pid"])
     if editor["pid"] not in after["editorPids"]:
-        raise ValueError("the editor instance changed during the Lua command; inspect Camtasia")
+        raise ValueError(
+            "the editor instance changed during the Lua command; repeat the native health check"
+        )
     return result, editor
 
 
 def new_candidate(source: Path, output: Path) -> Path:
     source = source.resolve()
     if source.is_dir() or source.suffix != ".tscproj":
-        raise ValueError("native Lua edits take a .tscproj file; save a bundle's project first")
+        raise ValueError(
+            "native Lua edits take a .tscproj file; supply the .tscproj file inside the bundle"
+        )
     output = output.resolve()
     if output.suffix != ".tscproj" or output.parent != source.parent:
         raise ValueError("write the candidate as a new .tscproj beside the project")
@@ -454,45 +471,48 @@ def new_candidate(source: Path, output: Path) -> Path:
     return output
 
 
-def construct_body(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    c = locate(doc, args.clip_id)
+def clip_target(doc: dict[str, Any], clip_id: int) -> str:
+    c = locate(doc, clip_id)
     m = c["media"]
-    target = f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
-    if args.effect:
-        names = "Camtasia.effectLibrary.visualEffectNames"
-        action = f"m:addEffect(P:createEffect({lua_string(args.effect)}))"
-        count = "m.getNumberOfEffects"
-    elif args.behavior:
-        names = "Camtasia.behaviorLibrary.behaviorNames"
-        action = f"m:addBehaviorEffect(P:createBehaviorEffect({lua_string(args.behavior)}))"
-        count = "m.getNumberOfEffects"
-    else:
-        if args.side is None or args.duration is None:
-            raise ValueError("a transition needs --side and --duration")
-        ticks = whole_ticks(rational(args.duration), int(doc["editRate"]), "--duration")
-        if ticks == 0:
-            raise ValueError("a transition needs a positive --duration")
-        names = "Camtasia.transitionLibrary.transitionNames"
-        method = "addLeftTransition" if args.side == "left" else "addRightTransition"
-        action = f"m:{method}(P:createTransition({lua_string(args.transition)}, {ticks}))"
-        count = f"m.has{args.side.capitalize()}Transition"
-    name = args.effect or args.behavior or args.transition
+    return f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
+
+
+def named_insert(name: str, names: str, action: str, count: str) -> str:
     return (
-        target
-        + f"local known = false\nfor _, n in ipairs({names}) do if n == {lua_string(name)} "
-        + "then known = true end end\n"
-        + f"if not known then error({lua_string(name + ' is not a native name in this build')}"
-        + ", 0) end\n"
-        + f"local before = {count}\n{action}\nfinish({{before = before, after = {count}}})\n"
+        f"local known = false\nfor _, n in ipairs(Camtasia.{names}) do if n == {lua_string(name)} "
+        "then known = true end end\n"
+        f"if not known then error({lua_string(name + ' is not a native name in this build')}"
+        ", 0) end\n"
+        f"local before = {count}\n{action}\nfinish({{before = before, after = {count}}})\n"
     )
 
 
-def captions_body(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    c = locate(doc, args.clip_id)
-    m = c["media"]
+def add_effect(
+    kind: str, names: str, method: str, doc: dict[str, Any], args: argparse.Namespace
+) -> str:
+    target = clip_target(doc, args.clip_id)
+    name = getattr(args, kind)
+    action = f"m:add{method}(P:create{method}({lua_string(name)}))"
+    return target + named_insert(name, names, action, "m.getNumberOfEffects")
+
+
+def transition(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    target = clip_target(doc, args.clip_id)
+    if args.side is None or args.duration is None:
+        raise ValueError("a transition needs --side and --duration")
+    ticks = whole_ticks(rational(args.duration), int(doc["editRate"]), "--duration")
+    if ticks == 0:
+        raise ValueError("a transition needs a positive --duration")
+    side = args.side.capitalize()
+    action = f"m:add{side}Transition(P:createTransition({lua_string(args.transition)}, {ticks}))"
+    return target + named_insert(
+        args.transition, "transitionLibrary.transitionNames", action, f"m.has{side}Transition"
+    )
+
+
+def captions(doc: dict[str, Any], args: argparse.Namespace) -> str:
     style = f", {lua_string(args.style)}" if args.style else ""
-    return (
-        f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
+    return clip_target(doc, args.clip_id) + (
         "if not m:hasAudio() then error('the clip carries no audio to caption', 0) end\n"
         "local before = P.numTracks\n"
         f"local added = Camtasia.speech.addDynamicCaptions(m{style})\n"
@@ -520,7 +540,7 @@ for lane, track in ipairs(P.tracks) do
   end
 end
 finish(rows)
-"""
+""".replace("NAMES", "{" + ", ".join(lua_string(n) for n in GEOMETRY.values()) + "}")
 
 INVENTORY = """
 local function limits(pd)
@@ -574,63 +594,42 @@ finish({
 """
 
 
-def report(command: str, path: Path, **fields: Any) -> dict[str, Any]:
-    _, raw = project.load(project.project_file(path))
-    return {
-        "schema_version": 1,
-        "owner": OWNER,
-        "ok": True,
-        "command": command,
-        "project": str(path),
-        "projectSha256": project.digest(raw),
-        **fields,
-    }
+def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
+    candidate = new_candidate(path, Path(args.output))
+    with ExitStack() as cleanup:
+        cleanup.callback(candidate.unlink, missing_ok=True)
+        result, editor = session(candidate, body, True, args.editor_app, args.timeout)
+        saved, raw = project.load(candidate)
+        validation = project.validate(saved, candidate.parent)
+        if not validation["ok"]:
+            raise ValueError(
+                "Camtasia saved a candidate that fails validation: "
+                + "; ".join(validation["errors"][:3])
+            )
+        cleanup.pop_all()
+    return dict(
+        candidate=str(candidate),
+        candidateSha256=project.digest(raw),
+        editor=editor,
+        result=result,
+        validation=validation,
+        renderVerified=False,
+        next="Read clip IDs again from the candidate, render it and inspect the change.",
+    )
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:
-    path = Path(args.project)
-    doc, _ = project.load(project.project_file(path))
-    if not project.is_native_format10(doc):
-        raise ValueError("native Lua commands need a verified Mac format-10 project")
-    command = args.command
-    if command in ("construct", "captions"):
-        body = construct_body(doc, args) if command == "construct" else captions_body(doc, args)
-        candidate = new_candidate(path, Path(args.output))
-        try:
-            result, editor = session(candidate, body, True, args.editor_app, args.timeout)
-            saved, raw = project.load(candidate)
-            validation = project.validate(saved, candidate.parent)
-            if not validation["ok"]:
-                raise ValueError(
-                    "Camtasia saved a candidate that fails validation: "
-                    + "; ".join(validation["errors"][:3])
-                )
-        except BaseException:
-            candidate.unlink(missing_ok=True)
-            raise
-        return report(
-            command,
-            path,
-            candidate=str(candidate),
-            candidateSha256=project.digest(raw),
-            editor=editor,
-            result=result,
-            validation=validation,
-            renderVerified=False,
-            next="Read clip IDs again from the candidate, render it and inspect the change.",
-        )
-    if command == "readback":
-        names = "{" + ", ".join(lua_string(n) for n in GEOMETRY.values()) + "}"
-        observed, editor = session(
-            path, READBACK.replace("NAMES", names), False, args.editor_app, args.timeout
-        )
-        mismatches = compare(expected(doc), observed)
-        out = report(command, path, editor=editor, clips=len(observed), mismatches=mismatches)
-        out["ok"] = not mismatches
-        return out
-    if command == "inventory":
-        result, editor = session(path, INVENTORY, False, args.editor_app, args.timeout)
-        return report(command, path, editor=editor, inventory=result)
+def readback(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    observed, editor = session(path, READBACK, False, args.editor_app, args.timeout)
+    mismatches = compare(expected(doc), observed)
+    return dict(editor=editor, clips=len(observed), mismatches=mismatches, ok=not mismatches)
+
+
+def inventory(path: Path, _doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    result, editor = session(path, INVENTORY, False, args.editor_app, args.timeout)
+    return dict(editor=editor, inventory=result)
+
+
+def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     output = Path(args.output).resolve()
     if output.exists() or output.suffix.lower() != ".png":
         raise ValueError("choose a new .png output path")
@@ -650,9 +649,46 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
         result, editor = session(path, body, False, args.editor_app, args.timeout)
         if not partial.is_file() or partial.stat().st_size == 0:
-            raise ValueError("Camtasia wrote no frame; inspect the project at that time")
+            raise ValueError(
+                "Camtasia wrote no frame; verify that the requested time is in the project timeline"
+            )
         os.link(partial, output)
-    return report(command, path, editor=editor, output=str(output), ticks=ticks, result=result)
+    return dict(editor=editor, output=str(output), ticks=ticks, result=result)
+
+
+EDIT_OPS = {
+    "effect": partial(add_effect, "effect", "effectLibrary.visualEffectNames", "Effect"),
+    "behavior": partial(add_effect, "behavior", "behaviorLibrary.behaviorNames", "BehaviorEffect"),
+    "transition": transition,
+    "captions": captions,
+}
+READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    path = Path(args.project)
+    doc, _ = project.load(project.project_file(path))
+    if not project.is_native_format10(doc):
+        raise ValueError(
+            f"unsupported project for native Lua. {native_roundtrip.SUPPORTED_PROJECT}"
+        )
+    name = args.command
+    if name == "construct":
+        name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")
+    if name in EDIT_OPS:
+        fields = edit(path, EDIT_OPS[name](doc, args), args)
+    else:
+        fields = READ_OPS[name](path, doc, args)
+    _, raw = project.load(project.project_file(path))
+    return {
+        "schema_version": 1,
+        "owner": OWNER,
+        "ok": True,
+        "command": args.command,
+        "project": str(path),
+        "projectSha256": project.digest(raw),
+        **fields,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -669,9 +705,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--clip-id", type=int, required=True)
         if name == "construct":
             kind = command.add_mutually_exclusive_group(required=True)
-            kind.add_argument("--effect")
-            kind.add_argument("--behavior")
-            kind.add_argument("--transition")
+            for op in ("effect", "behavior", "transition"):
+                kind.add_argument(f"--{op}")
             command.add_argument("--side", choices=("left", "right"))
             command.add_argument("--duration")
         if name == "captions":

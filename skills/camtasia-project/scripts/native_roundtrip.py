@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shlex
 import subprocess
 import sys
 from typing import Any
@@ -21,13 +22,31 @@ import project
 import native_health
 
 
+SUPPORTED_PROJECT = (
+    "The plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0). "
+    "The owner must first open and save an older project in Camtasia 2027.0.2 "
+    "before the plugin can edit it."
+)
+
+
+def editor_recovery(editor: dict[str, Any]) -> str:
+    return (
+        "Do not inspect or click dialogs. If you started the recorded editor, "
+        f"stop its PID with `kill {editor['pid']}`, relaunch with "
+        f"`open -a {shlex.quote(editor['app'])}`, and rerun. "
+        "If a modal blocks automation, report it as a residual."
+    )
+
+
 def select_editor(
     document: dict[str, Any], health: dict[str, Any], requested: Path | None = None
 ) -> dict[str, Any]:
     """Resolve the sole running Mac editor without launching an application."""
     editors = health.get("editorProcesses")
     if not isinstance(editors, list) or len(editors) != 1:
-        raise ValueError("open the intended Camtasia build as the sole editor, then retry")
+        raise ValueError(
+            "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a` as the sole editor, then retry"
+        )
     editor = editors[0]
     if (
         not isinstance(editor, dict)
@@ -38,13 +57,19 @@ def select_editor(
         raise ValueError("cannot identify the running editor; repeat the native health check")
     executable = Path(editor["executable"]).resolve(strict=True)
     if executable.name != "Camtasia" or executable.parent.name != "MacOS":
-        raise ValueError("unexpected editor executable; open a native Camtasia Mac bundle")
+        raise ValueError(
+            "unexpected editor executable; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     contents = executable.parent.parent
     application = contents.parent
     if contents.name != "Contents" or application.suffix.lower() != ".app":
-        raise ValueError("cannot locate the editor bundle; open a native Camtasia Mac app")
+        raise ValueError(
+            "cannot locate the editor bundle; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     if requested is not None and requested.expanduser().resolve() != application:
-        raise ValueError("the requested editor is not the running bundle; open that app first")
+        raise ValueError(
+            "the requested editor is not the running bundle; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     if (
         not isinstance(info, dict)
@@ -58,7 +83,7 @@ def select_editor(
     if (app_version, info.get("CFBundleVersion")) != ("2027.0.2", "2027.147"):
         raise ValueError(
             "the running editor is not the verified native build; "
-            "open Camtasia Mac 2027.0.2 (build 2027.147)"
+            "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a`"
         )
     if (
         not isinstance(identity, dict)
@@ -67,15 +92,11 @@ def select_editor(
         or identity.get("version") != app_version
     ):
         raise ValueError(
-            "the running editor does not match the project's Mac authoring build; "
-            "the plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, format 10.0). "
-            "The owner must first open and save an older project in Camtasia 2027.0.2 "
-            "before the plugin can edit it."
+            f"the running editor does not match the project's Mac authoring build. {SUPPORTED_PROJECT}"
         )
     if document.get("version") != "10.0":
         raise ValueError(
-            "the project format does not match this verified authoring build; "
-            "use a same-build native template or convert explicitly in the editor"
+            f"the project format does not match this verified authoring build. {SUPPORTED_PROJECT}"
         )
     return {"app": str(application), "pid": editor["pid"], "version": identity["version"]}
 
@@ -115,16 +136,16 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
             f"native invocation did not complete: {exc}; original JSON is at {backup}. "
-            "Check the candidate with native_health.py and the backup before retrying"
+            f"Preserve that backup. {editor_recovery(editor)}"
         ) from exc
     if result.returncode:
         raise ValueError(
             f"native roundtrip failed: {result.stderr.strip()}; original JSON is at {backup}. "
-            "Check the candidate with native_health.py and the backup before retrying"
+            f"Preserve that backup. {editor_recovery(editor)}"
         )
     if Path(result.stdout.strip()).resolve() != path:
         raise ValueError(
-            f"unexpected native response; check native_health.py and preserve {backup}"
+            f"unexpected native response; preserve {backup}. {editor_recovery(editor)}"
         )
     try:
         health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
@@ -140,13 +161,13 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise ValueError(
             f"cannot read the native-saved candidate: {exc}; original JSON is at {backup}. "
-            "Inspect the candidate in Camtasia before retrying"
+            "Validate the candidate JSON before retrying and preserve the backup."
         ) from exc
     if after.get("authoringClientName") != before.get("authoringClientName") or after.get(
         "version"
     ) != before.get("version"):
         raise ValueError(
-            f"native save changed the editor/format identity; inspect the candidate and "
+            f"native save changed the editor/format identity; validate the candidate JSON and "
             f"preserve the original JSON at {backup}"
         )
     after_report = project.validate(after, target.parent)

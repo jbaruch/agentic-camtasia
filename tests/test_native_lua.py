@@ -160,37 +160,32 @@ class LuaTextTests(unittest.TestCase):
         self.assertEqual(native_lua.lua_string('a"\n'), '"\\97\\34\\10"')
         self.assertEqual(native_lua.lua_string("é"), '"\\195\\169"')
 
-    def args(self, **values) -> argparse.Namespace:
-        base = dict(clip_id=4, effect=None, behavior=None, transition=None, side=None)
-        base.update(duration=None, style=None)
-        base.update(values)
-        return argparse.Namespace(**base)
+    def body(self, op: str, doc: dict, **values) -> str:
+        return native_lua.EDIT_OPS[op](doc, argparse.Namespace(clip_id=4, **values))
 
     def test_construct_targets_the_clip_and_checks_the_native_name(self) -> None:
         doc = document([media(2, 0, TICKS)], [media(4, TICKS, 2 * TICKS)])
-        body = native_lua.construct_body(doc, self.args(behavior="fade"))
+        body = self.body("behavior", doc, behavior="fade")
         self.assertIn(f"clip(2, 1, {TICKS}, {2 * TICKS})", body)
         self.assertIn("Camtasia.behaviorLibrary.behaviorNames", body)
         self.assertIn("addBehaviorEffect(P:createBehaviorEffect(", body)
-        effect = native_lua.construct_body(doc, self.args(effect="Glow"))
+        effect = self.body("effect", doc, effect="Glow")
         self.assertIn("m:addEffect(P:createEffect(", effect)
 
     def test_transitions_need_a_side_and_whole_positive_ticks(self) -> None:
         doc = document([media(4, 0, TICKS)])
-        body = native_lua.construct_body(
-            doc, self.args(transition="Fade", side="right", duration="1/2")
-        )
+        body = self.body("transition", doc, transition="Fade", side="right", duration="1/2")
         self.assertIn("P:createTransition(", body)
         self.assertIn(f", {TICKS // 2}))", body)
         self.assertIn("m.hasRightTransition", body)
         for values in ({"side": None, "duration": "1"}, {"side": "left", "duration": "0"}):
             with self.subTest(values=values), self.assertRaises(ValueError):
-                native_lua.construct_body(doc, self.args(transition="Fade", **values))
+                self.body("transition", doc, transition="Fade", **values)
 
     def test_captions_pass_the_style_only_when_given(self) -> None:
         doc = document([media(4, 0, TICKS, _type="AMFile")])
-        self.assertIn("addDynamicCaptions(m)", native_lua.captions_body(doc, self.args()))
-        styled = native_lua.captions_body(doc, self.args(style="block"))
+        self.assertIn("addDynamicCaptions(m)", self.body("captions", doc, style=None))
+        styled = self.body("captions", doc, style="block")
         self.assertIn("addDynamicCaptions(m, ", styled)
 
     def test_times_must_land_on_whole_ticks(self) -> None:
@@ -210,14 +205,11 @@ class ReplyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "script.lua:3: boom"):
             native_lua.parse_reply("script.lua:3: boom\n\n--- stderr ---\nx")
 
-    def test_a_timeout_asks_for_approval(self) -> None:
-        with self.assertRaises(ValueError) as error:
+    def test_a_timeout_reports_a_modal_as_a_residual(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "Script Execution Request.*report it as a residual"
+        ):
             native_lua.parse_reply("Timed out. Ensure Camtasia has an open project and retry.")
-        message = str(error.exception)
-        self.assertIn("A Script Execution Request may be unanswered", message)
-        self.assertIn("permission may not be pre-set", message)
-        self.assertIn("Stop and record a residual", message)
-        self.assertIn('The operator may enable "Always allow script execution" once', message)
 
     def test_disabled_workflows_name_the_defaults_fix(self) -> None:
         def read(argv, **_):
@@ -231,30 +223,28 @@ class ReplyTests(unittest.TestCase):
 
 class McpTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.server = Path(self.temp.name) / "CamtasiaMCP"
+        self.server = Path(self.enterContext(tempfile.TemporaryDirectory())) / "CamtasiaMCP"
         self.server.write_text(FAKE_SERVER)
         self.server.chmod(0o755)
 
     def call(self, **env: str) -> str:
         with patch.dict(os.environ, env):
-            return native_lua.call_mcp(self.server, Path(self.temp.name) / "x.lua", 10)
+            return native_lua.call_mcp(self.server, self.server.with_name("x.lua"), 10)
 
     def test_the_tool_text_comes_back_for_the_script_path(self) -> None:
         text = self.call(FAKE_TEXT=native_lua.SENTINEL + "[SCRIPT]")
         self.assertTrue(text.endswith("x.lua]"))
 
     def test_a_server_that_exits_without_answering_refuses(self) -> None:
-        with self.assertRaisesRegex(ValueError, "exited without an answer"):
+        with self.assertRaisesRegex(
+            ValueError, "exited without an answer; repeat the native health check"
+        ):
             self.call(FAKE_MODE="exit", FAKE_TEXT="")
 
 
 class SessionTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        root = Path(self.temp.name)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.project = root / "talk.tscproj"
         self.project.write_text(json.dumps(document([media(4, 0, TICKS)])))
         app = root / "Camtasia.app"
@@ -264,21 +254,17 @@ class SessionTests(unittest.TestCase):
         server.chmod(0o755)
         self.actions: list[str] = []
         health = {"privacyService": {"pid": 1}, "editorPids": [7]}
-        validate = patch.object(native_lua.project, "validate", return_value={"ok": True})
-        self.validate = validate.start()
-        self.addCleanup(validate.stop)
+        self.validate = self.enterContext(
+            patch.object(native_lua.project, "validate", return_value={"ok": True})
+        )
         for target, name, value in (
             (native_lua.project, "ensure_closed", None),
             (native_lua, "workflows_enabled", None),
             (native_lua.native_health, "require_healthy", health),
             (native_lua.native_roundtrip, "select_editor", {"app": str(app), "pid": 7}),
         ):
-            patcher = patch.object(target, name, return_value=value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        patcher = patch.object(native_lua, "applescript", side_effect=self.record)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+            self.enterContext(patch.object(target, name, return_value=value))
+        self.enterContext(patch.object(native_lua, "applescript", side_effect=self.record))
 
     def record(self, action: str, *_: object) -> bool:
         self.actions.append(action)
@@ -324,16 +310,12 @@ class SessionTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.project = self.root / "talk.tscproj"
         self.doc = document([media(4, 0, TICKS)])
         self.project.write_text(json.dumps(self.doc))
         # The commands drive the macOS editor; CI exercises them with session mocked.
-        platform = patch.object(native_lua.sys, "platform", "darwin")
-        platform.start()
-        self.addCleanup(platform.stop)
+        self.enterContext(patch.object(native_lua.sys, "platform", "darwin"))
 
     def run_main(self, *argv: str) -> tuple[int, dict]:
         out, err = io.StringIO(), io.StringIO()
@@ -420,7 +402,10 @@ class CommandTests(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc))
         code, report = self.run_main("inventory", str(self.project))
         self.assertEqual(code, 1)
-        self.assertIn("format-10", report["error"])
+        self.assertIn(
+            "Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0)", report["error"]
+        )
+        self.assertIn("owner must first open and save an older project", report["error"])
         with self.assertRaises(SystemExit) as raised:
             with contextlib.redirect_stderr(io.StringIO()):
                 native_lua.main(["construct", str(self.project), "--clip-id", "4"])

@@ -93,7 +93,12 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", return_value=result),
         ):
-            with self.assertRaisesRegex(ValueError, "original JSON is at"):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"editor rejected candidate.*original JSON is at .*before-native-.*\.tscproj.*"
+                r"Preserve that backup.*Do not inspect or click dialogs.*kill 731.*"
+                r"open -a .*rerun.*modal blocks automation.*residual",
+            ):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(self.target.read_bytes(), self.raw)
         self.assertEqual(len(list(self.bundle.glob("*.before-native-*"))), 1)
@@ -159,7 +164,12 @@ class NativeRoundtripTests(unittest.TestCase):
             native_roundtrip.select_editor(self.doc, self.editor_health(other), self.app)
 
     def test_known_editor_with_mismatched_project_format_is_refused(self) -> None:
-        with self.assertRaisesRegex(ValueError, "project format"):
+        with self.assertRaisesRegex(
+            ValueError,
+            r"project format.*supports only Camtasia Mac 2027\.0\.2 "
+            r"\(build 2027\.147, project format 10\.0\).*"
+            r"owner must first open and save an older project in Camtasia 2027\.0\.2",
+        ):
             native_roundtrip.select_editor(dict(self.doc, version="9.0"), self.health_report)
 
     def test_selection_accepts_supported_project_and_requested_editor(self) -> None:
@@ -173,7 +183,7 @@ class NativeRoundtripTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             ValueError,
-            r"plugin supports only Camtasia Mac 2027\.0\.2 \(build 2027\.147, format 10\.0\)\. "
+            r"plugin supports only Camtasia Mac 2027\.0\.2 \(build 2027\.147, project format 10\.0\)\. "
             r"The owner must first open and save an older project in Camtasia 2027\.0\.2 "
             r"before the plugin can edit it\.",
         ):
@@ -298,7 +308,9 @@ class NativeRoundtripTests(unittest.TestCase):
                 side_effect=subprocess.TimeoutExpired("osascript", 60),
             ),
         ):
-            with self.assertRaisesRegex(ValueError, "did not complete.*original JSON is at"):
+            with self.assertRaisesRegex(
+                ValueError, "did not complete.*original JSON is at.*kill 731.*open -a"
+            ):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
