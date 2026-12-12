@@ -125,15 +125,17 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
             f"native invocation did not complete: {exc}; original JSON is at {backup}. "
-            "Inspect the candidate in Camtasia before retrying"
+            "Check the candidate with native_health.py and the backup before retrying"
         ) from exc
     if result.returncode:
         raise ValueError(
             f"native roundtrip failed: {result.stderr.strip()}; original JSON is at {backup}. "
-            "Inspect the candidate's Camtasia dialog before retrying"
+            "Check the candidate with native_health.py and the backup before retrying"
         )
     if Path(result.stdout.strip()).resolve() != path:
-        raise ValueError(f"unexpected native response; inspect Camtasia and preserve {backup}")
+        raise ValueError(
+            f"unexpected native response; check native_health.py and preserve {backup}"
+        )
     try:
         health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
         if editor["pid"] not in health_after["editorPids"]:

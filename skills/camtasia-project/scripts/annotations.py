@@ -39,8 +39,9 @@ KEYSTROKE_PARAMETERS admits existing root or Group-contained MacKey keys,
 keyStyle, showKeyBackg and showKeyHint. All clip ancestors must be Groups;
 other containers refuse. Selected child edits preserve every ancestor's bounds,
 transforms, clocks, tracks, effects, audio and metadata. Native Group bounds do
-not automatically grow with the child: use the observed native Resize Group
-workflow when needed, and verify the complete chord in the composite output.
+not automatically grow with the child. This helper does not resize Group bounds;
+record a needed bounds change as a UI-only residual and verify the complete chord
+in the composite output.
 keys is a nonempty printable native key string, copied literally;
 no chord parsing, modifier ordering, event synthesis or text-to-key conversion
 is inferred. keyStyle uses native numeric 0..4 (Clear, Gray, Traditional, Outline,
