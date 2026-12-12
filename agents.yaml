@@ -8,3 +8,5 @@ sharedSkills: true
 dependencies:
     - source: github:jbaruch/coding-policy
       requested: latest
+    - source: github:jbaruch/software-factory
+      requested: latest
