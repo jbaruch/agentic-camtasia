@@ -192,7 +192,8 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
 ```
 
-Use the matching Camtasia Mac 2027 build as the sole editor with no open
+Use Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) on macOS
+as the sole editor with agentic workflows enabled and no open
 documents. Follow the [native Lua setup](native-lua.md#enabling-it).
 `defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2` is
 a probe based on the value observed after **Always Allow**. Its effect on a

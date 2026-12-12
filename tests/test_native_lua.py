@@ -296,6 +296,21 @@ class SessionTests(unittest.TestCase):
                 native_lua.session(self.project, "", True, None, 5)
         self.assertEqual(self.actions, ["empty", "discard"])
 
+    def test_missing_mcp_names_the_supported_build_before_editor_automation(self) -> None:
+        server = self.project.parent / "Camtasia.app/Contents/Resources/CamtasiaMCP"
+        server.unlink()
+        with (
+            patch.object(native_lua, "open_document") as open_document,
+            self.assertRaisesRegex(
+                ValueError,
+                r"no executable CamtasiaMCP; use Camtasia Mac 2027\.0\.2 "
+                r"\(build 2027\.147, project format 10\.0\)",
+            ),
+        ):
+            native_lua.session(self.project, "", True, None, 5)
+        open_document.assert_not_called()
+        self.assertEqual(self.actions, [])
+
     def test_a_successful_script_saves_and_returns_its_result(self) -> None:
         reply = native_lua.SENTINEL + '{"after": 1}'
         with (
