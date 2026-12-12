@@ -13,6 +13,15 @@
 - On 2026-11-07 the operator deferred quizzes (called "puzzles"), Snagit and
   Audiate. Skip their remaining work, including quiz-specific SCORM session
   follow-ups, and exclude it from the 1.0 completion gate.
+- On 2026-12-12 the operator limited plugin support to Camtasia Mac 2027
+  (currently 2027.0.2). Earlier builds are unsupported. Follow-up refactors
+  will remove 2025/2026-only code and evidence.
+- On 2026-12-12 the operator required native operations and completion evidence
+  without UI interaction. Use `native_lua.py`, AppleScript document commands,
+  `native_roundtrip.py` and headless `export.py` (CLExporter). Do not click, drag
+  or type in Camtasia or ask anyone else to. Record operations without a non-UI
+  route as named residuals with their smallest probes. "Native UI/helper parity"
+  means parity with a Lua-authored or Camtasia-saved reference.
 
 ## Temporary review scope
 

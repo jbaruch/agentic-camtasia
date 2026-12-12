@@ -16,15 +16,16 @@ description: Evidence for native Camtasia features beyond a known project templa
 
 - Implement established timeline changes as staged JSON candidates through the project skill.
 - Reuse verified same-build constructors and references before collecting new editor examples.
-- Use editor interaction to resolve unknown serialization, perform operations outside verified file contracts, or verify the changed result.
+- Resolve unknown serialization and perform native operations through `native_lua.py`, AppleScript document commands, `native_roundtrip.py`, and headless `export.py`.
+- Do not click, drag, or type in Camtasia's UI or ask anyone else to.
 - Keep project JSON, source media, installation resources, and Library metadata as distinct dependencies.
-- Do not substitute exhaustive mouse-gesture testing for implementing serialized feature support.
 
 ## Unknown Features
 
 - Preserve unfamiliar clip types and keys during unrelated edits.
-- For a new feature, use a same-version project containing it or a minimal before/after editor save.
+- Use a same-build Camtasia-saved reference or create the smallest before/after pair with Lua in a scratch document saved through AppleScript.
 - Follow `skills/camtasia-feature/SKILL.md` when the required serialized shape is unknown.
+- If no non-UI route exists, record the operation as a named residual with its smallest probe and stop that operation.
 - Record editor build, OS, format version, source, and playback outcome with each finding.
 - Never infer effect category strings, enum values, fonts, or asset dependencies from UI labels.
 

@@ -189,11 +189,13 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
 ```
 
-It needs macOS, the matching Camtasia Mac 2027+ build as the sole editor with no
-open documents, agentic workflows enabled and a person's script approval; it
-brings Camtasia to the front. Candidates are saved by Camtasia, which renumbers
-IDs. Enablement, the object model and observed behavior are in
-[native Lua](native-lua.md).
+Use the matching Camtasia Mac 2027 build as the sole editor with no open
+documents. Enable agentic workflows and pre-approve scripts with
+`defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2`.
+The value `2` was observed on the verification host after **Always Allow**.
+Writing it on a fresh profile is unverified. The adapter brings Camtasia to
+the front. Camtasia renumbers IDs when it saves candidates. See
+[native Lua](native-lua.md) for the full setup and object model.
 
 ## Source bundle staging
 

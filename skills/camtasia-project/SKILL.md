@@ -9,6 +9,8 @@ Process steps in order. Do not skip ahead.
 
 Resolve this loaded skill's directory to absolute `camtasia_skill_root`.
 Use that root for every helper command; project paths belong to the consumer.
+The plugin supports only Camtasia Mac 2027 (currently 2027.0.2).
+Use native commands without UI interaction.
 Python 3.11+ is required. Core helpers use the standard library;
 schema auditing and physical font parsing have optional dependencies in their contracts.
 Use `python3 -B` for helpers and task scripts that import their modules.
@@ -33,7 +35,6 @@ For local video formats, transparency, headless MP4, or batch export, read [deli
 For cleanup, pitch, dynamics, or audio-only delivery, read [audio](references/audio.md).
 For schema compatibility, read [native verification](references/native-verification.md).
 For Camtasia's in-app Lua API, read [native Lua](references/native-lua.md).
-For another Mac build or a conversion prompt, read [Mac versions](references/mac-versions.md).
 Proceed immediately to Step 2.
 
 ## Step 2 — Define the change
@@ -75,10 +76,11 @@ to the change. Proceed immediately to Step 4.
 
 ## Step 4 — Apply the candidate
 
-Establish that the target is saved and closed in Camtasia. If closure requires
-the user, keep the candidate ready and request only that missing action.
-The helper's live process check supports macOS; other platforms can inspect,
-validate, and stage candidates but must use the editor to save final changes.
+Establish that the target is closed in Camtasia. If it is open, get the user's
+consent to save or discard open edits and close it with the matching
+[AppleScript document action](references/native-lua.md#document-commands).
+If saving changes the target, inspect the new baseline and restage the
+candidate before applying.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/project.py" apply "<target-project>" "<candidate.json>" --expected-sha256 "<baseline-hash>" --preserve-track "<scene-index>:<track-index>"
@@ -98,8 +100,8 @@ project copy for the editor checks below. Follow the
 [font workflow](references/font-resources.md#target-editor-verification) for
 authorized activation and relocation checks.
 
-Re-run inspection. Follow the loaded Camtasia Validation rule's editor checks.
-On macOS, start the matching authoring build and close its other documents.
+Re-run inspection. Follow the loaded Camtasia Validation rule's non-UI editor
+checks. Use the matching Camtasia Mac 2027 build with no open documents.
 Run the backed-up native save/reopen adapter:
 
 ```bash
@@ -107,16 +109,13 @@ python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate-proje
 ```
 
 It returns backup/hash evidence and separate `saveReopen` and `renderVerified`
-fields. With agentic workflows enabled, `native_lua.py readback` also confirms
-Camtasia loaded each clip's timing, geometry and effect counts as written. Export MP4 output without the editor window through the
-[headless export](references/helper.md#headless-export) helper.
-Continue through native export and pixel/audio inspection; save success
-does not establish rendering support. Check unsupported-feature dialogs.
-Use app-scoped UI tools or the verified macOS automation procedure in the
-native verification reference. If access is missing, prepare the candidate and
-request the required access while continuing independent checks. Do not treat
-an outstanding verification item as a completed edit. Include project/backup
-paths, changes, schema results, native checks, and rendered evidence. Finish here.
+fields. Use `native_lua.py readback` to check loaded top-level clip timing,
+geometry, effect counts, and animation counts. Use `native_lua.py frame` for
+changed seek points and [headless export](references/helper.md#headless-export)
+for decoded pixel and audio checks. Record refusals and mismatches. If a
+required non-UI route is missing, name the residual and its smallest probe.
+Report the project and backup paths, changes, schema results, native checks,
+rendered evidence, and pending verification. Finish here.
 
 All commands emit JSON on stdout. Operational or validation failures exit 1;
 invalid CLI usage exits 2. Diagnostics go to stderr. The full contract and

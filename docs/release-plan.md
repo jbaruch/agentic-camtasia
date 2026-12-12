@@ -14,6 +14,22 @@ and Audiate. Skip their remaining work, including quiz-specific SCORM session
 follow-ups, and exclude it from the 1.0 gate; retain
 the other gaps in the completion plan.
 
+On 2026-12-12 the operator limited plugin support to Camtasia Mac 2027
+(currently 2027.0.2). Completion evidence uses `native_lua.py`, AppleScript
+document commands, `native_roundtrip.py`, and headless `export.py` (CLExporter)
+without UI interaction. "Native UI/helper parity" now means parity with a
+Lua-authored or Camtasia-saved reference. Earlier release entries describe
+historical observations.
+
+## UI-only residuals
+
+Smart Player/web export, format conversion, Rev/Zoom sign-in, Library drag
+gestures, template packages, licensing, and new TREC recordings stay pending
+outside the 1.0 gate unless a non-UI route is verified. The completion plan
+tracks each operation and its smallest probe. [UI-only residuals and probes](feature-completion-plan.md#ui-only-residuals)
+
+## Earlier releases
+
 Version 0.66.0 adds staged independent source bundles with explicit source
 selection, companion preservation and verified native relocation after earlier
 paths are withheld. Physical fonts, installation assets and other internal
@@ -102,6 +118,6 @@ All fourteen issues are enhancements and explicitly do not block v0.1.
 | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13) | Rev/Zoom/cloud imports remain pending. Audiate and Snagit handoffs are deferred by the operator on 2026-11-07 and excluded from 1.0. |
 | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14) | Remaining Library lifecycle operations |
 
-Use the distributed feature references as the contract for existing support.
+Use the distributed feature references for workflows verified on Camtasia Mac 2027.
 Historical native observations describe their exercised build and specimen;
 they do not require retaining test movies or repeating completed matrices.

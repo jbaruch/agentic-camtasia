@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.75.0 — 2026-12-12
+
+### Changed
+
+- Support only Camtasia Mac 2027 and drop UI clicking.
+
 ## 0.74.0 — 2026-12-11
 
 ### Added

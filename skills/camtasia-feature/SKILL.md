@@ -9,6 +9,7 @@ Process steps in order. Do not skip ahead.
 
 Resolve the loaded `skills/camtasia-project/SKILL.md` directory to absolute
 `camtasia_skill_root`. ACR rebases that package reference to the installed skill.
+Target Camtasia Mac 2027. Use native commands without UI interaction.
 
 ## Step 1 — Locate evidence
 
@@ -17,16 +18,16 @@ Read `skills/camtasia-project/references/features.md` and
 OS, and project format. Prefer official behavior docs plus a project saved by
 that editor. Follow linked community source for serialization clues. Never
 claim that a community schema is the full official format. Read
-`skills/camtasia-project/references/native-verification.md` for the tested
-profile, schema omissions, and native rejection cases. Proceed immediately
-to Step 2.
+`skills/camtasia-project/references/native-verification.md` for schema omissions
+and native rejection cases. Proceed immediately to Step 2.
 
 ## Step 2 — Isolate the feature
 
-Use two copies of a small saved project: before the feature and after one
-feature change. Keep both outside temporary recording storage. Existing sample
-projects can supply this pair; when no sample exists, prepare the probe and ask
-the user to make the specific editor change if UI access is unavailable.
+Use a small same-build Camtasia-saved before/after pair or create one feature
+change with Lua in a scratch copy and save through AppleScript. Read
+`skills/camtasia-project/references/native-lua.md`. Keep both copies outside
+temporary recording storage. If no non-UI route exists, record the named
+residual and its smallest probe. Finish here if no pair can be obtained.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/project.py" diff "<before>" "<after>"
@@ -45,18 +46,19 @@ parameter representation, effect ordering, and asset dependencies supported by
 the probe. Include build, OS, format version, evidence URL or local sample,
 confidence, and unknowns. Do not distribute private sample media or proprietary
 asset definitions. Audit the before/after documents against the pinned community
-schema using the commands in the native verification reference. Record raw
-schema errors separately from the exact-build profile and native compatibility
-errors. Resolve discrepancies through native evidence; retain restrictive checks
+schema using the commands in the native verification reference. Select
+`--profile mac-2027.0.2` for that build. Record raw schema errors separately
+from the exact-build profile and native compatibility errors. Resolve
+discrepancies through native evidence and retain restrictive checks
 for unsupported identifiers. Proceed immediately to Step 4.
 
 ## Step 4 — Verify the feature
 
-Apply the smallest demonstrated transformation to a separate candidate. Use
-the project skill's helper contract for validation and writes. Open it in the
-target Camtasia build, save and reopen it, then check behavior and export when
-the feature affects rendering or interactivity. Record any editor repairs.
-If editor access is unavailable, prepare the probe and request the missing
-access while continuing independent checks. Do not close the investigation
-with its required native verification outstanding. Finish here after the
-observed result is recorded.
+Apply the smallest demonstrated transformation to a separate candidate. Read
+`skills/camtasia-project/references/helper.md` for validation and writes. Run
+`native_roundtrip.py` and `native_lua.py readback` on the candidate. Check
+changed seek points with `native_lua.py frame` and decode the `export.py` render
+for changes affecting picture or audio. Compare with the same-build reference.
+For interactive changes, verify available player output. Record native refusals,
+mismatches, and any pending verification. Name the
+smallest probe for any operation with no non-UI route. Finish here.

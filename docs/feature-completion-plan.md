@@ -9,8 +9,29 @@ the completion audit below passes.
 On 2026-11-07 the operator deferred quizzes (called "puzzles"), Snagit and
 Audiate. Their remaining work, including quiz-specific SCORM session follow-ups,
 is excluded from 1.0 and must be skipped until requested again. Existing shipped
-support remains documented. Rev/Zoom/cloud
-imports retain their pending status.
+support remains documented.
+
+On 2026-12-12 the operator limited support and completion evidence to Camtasia
+Mac 2027 (currently 2027.0.2). Produce evidence without UI interaction using
+`native_lua.py`, AppleScript document commands, `native_roundtrip.py`, and
+headless `export.py` (CLExporter). "Native UI/helper parity" now means parity
+with a Lua-authored or Camtasia-saved reference. Earlier release entries
+describe historical observations.
+
+## UI-only residuals
+
+These operations stay pending outside the 1.0 gate unless a non-UI route is
+verified. Start with the smallest probe below.
+
+| Residual | Smallest probe |
+| --- | --- |
+| Smart Player / web export | Check the 2027 editor and media-library binaries for a Lua or CLI web-export entry point. Confirm any candidate against one scratch hotspot project. |
+| Format conversion | Run CLExporter against one disposable format-9 project and record its exit status. Render acceptance alone leaves conversion pending. |
+| Rev/Zoom sign-in | Check the bundled CamtasiaConnector for a documented non-UI authentication route. A project ZIP handoff tests import only. |
+| Library drag gestures | For the file outcome, stage one disposable `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and multi-selection gestures remain pending. |
+| Template packages | Give one known-good `.camtemplate` to LaunchServices with the matching editor and check for a usable import through AppleScript document state or the resulting template files. |
+| Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
+| New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
 
 ## Remaining capability families
 
@@ -53,9 +74,9 @@ independent style preservation and native root/Group reopen output.
 | Deferred | Linked/audio/placeholder quiz owners, additional scene clocks and feedback destinations. Operator deferred quizzes on 2026-11-07; skip this work for 1.0. | [#10](https://github.com/jbaruch/agentic-camtasia/issues/10), [quiz owners](../skills/camtasia-project/references/quiz-recording-owners.md). |
 | Deferred | Remaining quiz-specific SCORM edition resume and interrupted/rejected-save/restart/cancel paths. Skip with the operator's quiz deferral. | [#11](https://github.com/jbaruch/agentic-camtasia/issues/11), [SCORM runtime](../skills/camtasia-project/references/advanced-features.md#suspending-and-resuming-a-quiz-session). |
 | Pending | Staged source-bundle packing with explicit selection, independent media copies, companion preservation and native relocation ships in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0; native font-present activation/recovery, complete font closure, internal/installation resources and other transport guarantees remain pending. | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12), [media](../skills/camtasia-project/references/media.md), [Lottie](../skills/camtasia-project/references/lottie.md), [SVG](../skills/camtasia-project/references/svg-images.md). |
-| Pending | Local-MP4 Rev import, its populated Effects tab and independent saved-project rerender are verified on 2026.2.5 in 0.62.0. Other Rev/Zoom/cloud import routes and editing contracts remain. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
+| Pending | Local-MP4 Rev import, its populated Effects tab and independent saved-project rerender were verified on 2026.2.5 in 0.62.0. Other Rev/Zoom/cloud import routes and editing contracts remain. Sign-in is a UI-only residual. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
 | Deferred | Audiate and Snagit companion handoffs. Operator deferred both on 2026-11-07; skip this work for 1.0. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
-| Pending | Remaining Library lifecycle operations, including permanent deletion, root/ancestor return and modifier/multiple-selection moves. | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
+| Pending | Remaining Library lifecycle operations, including permanent deletion and root/ancestor return. Modifier and multi-selection drag gestures are UI-only residuals. | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
 
 ## Caption completion tasks
 
@@ -94,20 +115,20 @@ existing native observations and verification limits.
 
 - Expand each remaining family into the concrete operations its source contract
   identifies; keep unknown or unimplemented capabilities pending.
-- Reuse completed native evidence. Verify each new representation or operation
-  in its target build without repeating completed setting matrices.
+- Reuse Camtasia Mac 2027 evidence. Verify each new representation or operation
+  on the target 2027 build without repeating completed setting matrices.
 - Retain deterministic coverage for shipped code and native save/reopen plus
   rendering, player or resource-closure checks appropriate to each operation.
-- Verify required companion applications, licenses and accounts before their
-  handoffs; prepare concrete disposable inputs before requesting missing access.
+- Verify required companion applications, licenses and accounts for supported
+  non-UI handoffs. Record any unavailable non-UI operation and its probe.
 - Keep destructive native operations subject to action-time confirmation and
   independently verified recovery under their existing contracts.
 - Record completion evidence and the published patch/minor release for each gap.
   A guard, an unsupported/unknown label, a closed issue or a passing narrow test
   alone does not complete a capability.
 - Before 1.0.0, audit every active row against the current source, native evidence and
-  actual published/installed behavior. Require all nondeferred work to be complete,
+  actual published/installed behavior. Require all in-scope work to be complete,
   current-head policy approval, passing CI and fresh installed-consumer checks.
-- Retain the operator's explicit deferrals as exclusions, not completed capabilities.
+- Retain explicit deferrals and UI-only residuals as pending exclusions.
 - Publish and verify 1.0.0 only after that audit passes. Preserve its source-bound
   tag, publisher and retrievable-asset checks through final cleanup.
