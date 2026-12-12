@@ -211,8 +211,13 @@ class ReplyTests(unittest.TestCase):
             native_lua.parse_reply("script.lua:3: boom\n\n--- stderr ---\nx")
 
     def test_a_timeout_asks_for_approval(self) -> None:
-        with self.assertRaisesRegex(ValueError, "Script Execution Request"):
+        with self.assertRaises(ValueError) as error:
             native_lua.parse_reply("Timed out. Ensure Camtasia has an open project and retry.")
+        message = str(error.exception)
+        self.assertIn("A Script Execution Request may be unanswered", message)
+        self.assertIn("permission may not be pre-set", message)
+        self.assertIn("Stop and record a residual", message)
+        self.assertIn('The operator may enable "Always allow script execution" once', message)
 
     def test_disabled_workflows_name_the_defaults_fix(self) -> None:
         def read(argv, **_):

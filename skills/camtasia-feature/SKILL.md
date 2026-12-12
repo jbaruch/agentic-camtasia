@@ -55,10 +55,11 @@ for unsupported identifiers. Proceed immediately to Step 4.
 ## Step 4 — Verify the feature
 
 Apply the smallest demonstrated transformation to a separate candidate. Read
-`skills/camtasia-project/references/helper.md` for validation and writes. Run
-`native_roundtrip.py` and `native_lua.py readback` on the candidate. Check
-changed seek points with `native_lua.py frame` and decode the `export.py` render
-for changes affecting picture or audio. Compare with the same-build reference.
+`skills/camtasia-project/references/helper.md` for validation and writes.
+Follow the native adapter procedure in
+`skills/camtasia-project/references/native-verification.md`
+for save/reopen, readback, seek-point frames and local MP4 picture and audio
+checks. Compare with the same-build reference.
 Interactive player behavior is out of scope and unverifiable. State it as
 pending for interactive changes. Record native refusals, mismatches, and any
 pending verification. Name the smallest probe for any operation with no non-UI

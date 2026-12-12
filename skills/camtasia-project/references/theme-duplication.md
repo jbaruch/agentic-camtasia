@@ -1,6 +1,6 @@
 # Independent theme duplication
 
-This native workflow was exercised in the English UI of Camtasia Mac 2026.2.4,
+This non-executable historical workflow was exercised in the English UI of Camtasia Mac 2026.2.4,
 project format `10.0`, with `.tsctheme` version `0.0.1`. It preserves the source
 theme's identity and gives the copy an independent logo resource. It uses Theme
 Manager; no theme-duplication CLI or complete official theme schema is asserted.
@@ -29,35 +29,20 @@ definition initially has an `en-US` name; a native save materializes the empty
 locale entry. The source's locale labels survive the restoration sequence.
 Other editor builds and UI locales need their own identity readback.
 
-## Native procedure
+## Historical sequence
 
-1. Save and close affected projects. Retain the source definition's exact
-   bytes, UUID, locale names and logo bytes/path. Record other installed theme
-   files under `~/Library/Application Support/TechSmith/Camtasia/Themes` before
-   opening Theme Manager; its Save can normalize preexisting files.
-2. In **Camtasia → Manage Themes**, select the source and choose the gear menu's
-   **Duplicate**. Enter a unique temporary label, distinct from the desired
-   copy name, and confirm. Verify the actual saved UUID/label pairing against
-   the table above before continuing.
-3. Select the source's old label, now attached to new UUID B. Choose **Rename**
-   and enter the desired copy name. Read back B's file and ID.
-4. Select the temporary label, attached to original UUID A. **Rename** it back
-   to its original name. Save the manager. Duplicate and Rename already produce
-   filesystem writes before this Save; retain the protected source bytes until
-   the whole operation is verified.
-5. Compare the source's entire definition and logo against the protected
-   originals. Check the copy's UUID, label, resource path, bytes and independent
-   file identity. Investigate any source difference; use the existing theme
-   reference's guarded restoration procedure for demonstrated normalization
-   after normal Quit. Never overwrite an unrelated change.
-6. Select B by its verified name/UUID and edit its colors, fonts or logo. Save
-   and recheck A's definition and resource bytes. Font resources store names;
-   they do not create independent physical font files.
-7. Apply A and B to separate native controls using their explicit Quick Property
-   mappings. Verify `metadata.AppliedThemeId`, concrete values and logo source
-   references. Follow the [native verification procedure](native-verification.md#native-adapter-procedure)
-   through save, close/reopen and independent exports. Keep project styling and
-   dependencies under comparison, including after cleanup of disposable themes.
+The test captured the source definition and logo, then used the Theme Manager
+gear menu's **Duplicate** command with a temporary label. It renamed UUID B to
+the copy label and restored UUID A's original label. Duplicate and Rename
+wrote files before Theme Manager Save. The test checked source bytes and
+copy identity before editing the copy's colors, fonts and logo. A and B were
+applied to separate controls with explicit mappings. Saved theme IDs,
+concrete values, logo source references and renders established the result.
+
+For current work, inspect owned theme definitions and logo resources on disk.
+Record native duplication as pending until a non-UI route is verified.
+Check mapped values and the rendered project with the
+[native adapter procedure](native-verification.md#native-adapter-procedure).
 
 For binding shapes and theme coverage, use the
 [text/color contracts](quick-properties.md) and

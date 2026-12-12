@@ -27,7 +27,7 @@ Relaunch Camtasia after changing preferences. If a **Script Execution Request**
 appears, stop the Lua operation and record the request as a residual. Use
 `native_lua.py readback` on one disposable openable project as the smallest
 probe. The agent must neither click the request nor ask someone to click it.
-The operator may independently select **Always Allow** once as initial setup.
+The operator may independently enable **Always allow script execution** once as initial setup.
 
 Lua requires an open document. A missing document or a pending approval can
 cause a timeout. Treat a timeout alone as an unconfirmed cause and follow the
@@ -47,19 +47,23 @@ to render an MP4.
 ## Document commands
 
 For the sole open project, run `osascript` with the exact project and editor
-paths. Choose `check`, `save` or `discard` according to the operation you
-are authorized to perform.
+paths. Choose `empty`, `check`, `save` or `discard` according to the operation
+you are authorized to perform.
 
 ```bash
 osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<absolute-project-path>" "<absolute-editor-app-path>"
 ```
 
-`check` verifies the open document's path without modifying it. `save` saves
+`empty` checks that there are zero open documents.
+`check` verifies the only open document's path without modifying it. `save` saves
 and closes it. `discard` closes it without saving. A successful call exits 0
 and prints the supplied project path. If the document is still loading,
 `check` exits nonzero and reports `still loading (3)` on stderr. Other
 failures also exit nonzero with a diagnostic, including an unexpected document
-count or a path mismatch. If the command refuses, verify the document state
+count, a path mismatch, invalid arguments or an Apple event error. For a
+loading diagnostic, recheck the path once the document is ready. For other
+refusals, verify the arguments, app and document state with the
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability)
 before retrying. Use
 `open -a "<absolute-editor-app-path>" "<absolute-project-path>"` to open a
 project for direct Lua or AppleScript work.

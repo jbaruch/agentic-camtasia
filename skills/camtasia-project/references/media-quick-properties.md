@@ -59,9 +59,9 @@ arbitrary processing retention requires its own styled-media probe.
 A computer-use drag landed on the canvas and added a separate twelve-second
 clip instead of replacing the property. The retained negative capture was undone
 and strict whole-document comparison confirmed restoration before the guarded
-native drag. Verify the actual property, lane count and duration after a drop;
-selection or a new canvas object is not replacement evidence. Coordinates must
-come from the current window, after any display/window placement change.
+historical drag. This UI probe is non-executable. Verify the saved binding,
+lane count and clip duration for a staged replacement. A new canvas object
+indicates insertion.
 
 ## Clear, restore, remove and re-add
 

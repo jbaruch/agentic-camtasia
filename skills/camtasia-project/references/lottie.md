@@ -1,9 +1,11 @@
 # Lottie animation sources
 
-Use this contract for Mac 2026.2.4, project format `10.0`. TechSmith supports
-[importing Lottie JSON through File → Import → Media](https://support.techsmith.com/hc/en-us/articles/360060035772-Add-Lottie-Animations-to-Camtasia-Editor).
-Import a new animation through the editor to obtain its source tracks and
-dynamic properties; a `.json` extension alone does not identify a Lottie file.
+This Mac 2026.2.4 format-10 evidence is historical. The vendor’s
+[import workflow](https://support.techsmith.com/hc/en-us/articles/360060035772-Add-Lottie-Animations-to-Camtasia-Editor)
+and the UI operations below are non-executable. For current work, obtain a
+saved Camtasia Mac 2027.0.2 specimen with the Lottie source and verify the
+staged edit through the [native adapter procedure](native-verification.md#native-adapter-procedure).
+A `.json` extension alone does not identify a Lottie file.
 
 ## Source and clip ownership
 
@@ -91,7 +93,7 @@ recorded independently from exact equality within each native reopen pair.
 
 ## Automatic group Quick Properties
 
-Selecting the native animation and choosing **Edit → Group** creates a `Group`
+The historical **Edit → Group** probe on a native animation created a `Group`
 with one child track. In this constructor the wrapper takes the former clip's
 ID 7, the child receives ID 8, and the source remains ID 2. Keep those namespaces
 separate: property bindings refer to the child media ID, not the source ID.

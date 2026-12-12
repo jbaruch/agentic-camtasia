@@ -35,16 +35,17 @@ uses the isolated build and does not replace the global CLI.
 
 ## Native evidence
 
-Native findings target Mac 2025.0.3/format 9 or Mac 2026.2.4/format 10, as named
-by each contract. Save/reopen and actual rendering are verified separately.
-Independent reopened exports are compared as decoded picture/audio streams,
-with sampled visual inspection and appropriate audio or player checks.
+Current verification targets Camtasia Mac 2027.0.2, build 2027.147,
+project format 10.0. Earlier Mac 2025/2026 findings and UI procedures are
+non-executable historical evidence. Verify save/reopen and native rendering
+separately by command. Compare decoded local MP4 picture and audio streams
+with a same-build reference.
 
 | Area | Authoritative feature contract |
 | --- | --- |
 | Curves, animation markers, easing and Motion Paths | [Animations](../skills/camtasia-project/references/animations.md) |
 | Transition presets, boundaries and JSON helper | [Transitions](../skills/camtasia-project/references/transitions.md) |
-| Effects, mattes, hotspots and quiz delivery | [Advanced features](../skills/camtasia-project/references/advanced-features.md), [recording effect curves](../skills/camtasia-project/references/effect-recording-curves.md), [recording effect constructors](../skills/camtasia-project/references/effect-recording-constructors.md) |
+| Effects, mattes and interactive JSON | [Advanced features](../skills/camtasia-project/references/advanced-features.md), [recording effect curves](../skills/camtasia-project/references/effect-recording-curves.md), [recording effect constructors](../skills/camtasia-project/references/effect-recording-constructors.md) |
 | Captions and recognition/display clocks | [Captions](../skills/camtasia-project/references/captions.md) |
 | Behavior templates, phase controls and lifecycle | [Behaviors](../skills/camtasia-project/references/behaviors.md), [recording behaviors](../skills/camtasia-project/references/behavior-recordings.md) |
 | Annotation text, typography, property ranges and substring edits | [Annotation controls](../skills/camtasia-project/references/advanced-features.md#reusable-annotation-helper-verification), [mixed rich ranges](../skills/camtasia-project/references/annotation-rich-ranges.md), [text edits](../skills/camtasia-project/references/annotation-text-edits.md) |
@@ -57,8 +58,8 @@ with sampled visual inspection and appropriate audio or player checks.
 
 Use the [native verification procedure](../skills/camtasia-project/references/native-verification.md)
 for exact app selection, health preflight, backed-up save/reopen, serialized
-exports and failure recovery. The proprietary AppleScript invocation has the
-named platform-bound testing carve-out; its Python boundary remains tested.
+exports and failure recovery. The procedure names all four platform-bound layers and their manual pass
+criteria. The Python boundaries remain unit-tested.
 
 ## Interpretation
 

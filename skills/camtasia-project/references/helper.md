@@ -166,8 +166,11 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
-The output path must be new; a partial sibling is renamed only after success.
-`renderVerified` is always false: decode the movie and inspect frames, captions
+Pass a saved format-10.0 project, the exact 2027 app via `--app` if it
+differs from the default, and a new output path. The wrapper publishes the
+temporary MP4 at that path after a successful render. See the
+[export procedure](native-verification.md#native-adapter-procedure) for the
+stdout and exit contract. `renderVerified` is always false: decode the movie and inspect frames, captions
 and audio. Native observations are in [delivery](delivery.md#headless-mp4-export).
 
 ## Native Lua authoring
@@ -195,8 +198,13 @@ documents. Follow the [native Lua setup](native-lua.md#enabling-it).
 a probe based on the value observed after **Always Allow**. Its effect on a
 fresh profile is unverified. If a **Script Execution Request** appears, stop
 and record a residual. The agent must neither click the request nor ask someone
-to click it. The operator may independently select **Always Allow** once as
-initial setup. Camtasia renumbers IDs when it saves candidates.
+to click it. The operator may independently enable **Always allow script execution**
+once as initial setup. `construct` and `captions` save and validate a new
+candidate. Pass a `.tscproj` file and choose a new `.tscproj` beside it. Read IDs again
+after the save. Their JSON report includes the candidate path and
+hash, native result and validation. The
+[Lua verification procedure](native-verification.md#native-adapter-procedure)
+documents readback and frame outputs, exits and recovery.
 
 ## Source bundle staging
 
@@ -233,7 +241,8 @@ Its structured result separates native save acceptance from rendered support.
 The result identifies the selected editor and includes before/after native health.
 Start the matching editor build and close its other documents before invocation;
 the [native verification procedure](native-verification.md#serialized-native-work-and-stability)
-defines editor selection, optional app-path input, preflight use, and recovery.
+and [adapter contract](native-verification.md#native-adapter-procedure) define
+editor selection, inputs, outputs, exits, side effects and recovery.
 
 ## Transition JSON editing
 

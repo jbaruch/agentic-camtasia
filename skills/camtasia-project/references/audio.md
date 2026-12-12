@@ -174,11 +174,11 @@ overlapping Emphasize effects require a separate mix test.
 
 ## Audio-based media alignment
 
-Select the intended timeline clips and use the native context menu **Sync
-Media**. The exercised two-audio case anchors the lower track and moves the
-upper track. At time zero, Camtasia refused a result requiring a negative start
-and instructed moving the lower-track media. Leave enough timeline room for
-the estimated offset; retain a pre-sync copy and inspect which clips moved.
+The native **Sync Media** context-menu probe is non-executable historical
+evidence. The two-audio case anchored the lower track and moved the upper track.
+At time zero, Camtasia refused a result requiring a negative start. For
+current work with a measured offset, stage the intended clip starts and
+check transient alignment in decoded local MP4 audio.
 
 Sync changes ordinary clip `start` values; this specimen added no effect or
 new source. Read the saved ticks rather than reconstructing an offset from

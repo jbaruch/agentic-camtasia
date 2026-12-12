@@ -417,9 +417,8 @@ The earlier non-oriented bypass/re-enable controls change only the selected
 effect's `bypassed` flag; oriented frozen/stitched coupling is recorded below.
 Delete Effect removes `MediaPath` and its Auto Orient rotation companion while
 retaining `effectApplied` and reset metadata. Other effects retain their order
-and tokens; deletion does not renumber them. With multiple effects visible,
-select the menu attached to the Motion Path header; the first generic Effect
-menu may belong to Clip Speed.
+and tokens; deletion does not renumber them. In the non-executable historical UI probe, the generic Effect menu could
+belong to Clip Speed when multiple effects were visible.
 
 The 150%-speed native control starts at timeline one second, uses source one–seven
 seconds and `scalar: "2/3"`. Adding Motion Path at timeline four seconds creates

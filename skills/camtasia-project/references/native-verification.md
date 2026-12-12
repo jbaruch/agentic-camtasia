@@ -1,7 +1,8 @@
 # Native verification and schema compatibility
 
-Target build is **Camtasia Mac 2027.0.2 / build 2027.147 / project format 10.0**.
-Use a disposable project and the exact editor bundle. See the
+Select **Camtasia Mac 2027.0.2, build 2027.147, project format 10.0**.
+Use the sole running editor’s absolute bundle path and a disposable project
+with Mac authoring version `2027.0.2`. See the
 [Mac 2027.0.2 upgrade checks](mac-versions.md#mac-202702-upgrade-checks) for the
 native save, schema and render results on this build.
 
@@ -27,7 +28,8 @@ owns the read-only Group-only ancestry exception. Root Caption metadata stays
 required; present metadata still requires an object. Original documents and raw
 community-schema checks retain their actual saved fields.
 
-Native ordinary AV/audio and moving-recording stitching on Mac 2026.2.4 moves audio-owned closed cues into
+Historical Mac 2026.2.4 saves moved audio-owned closed cues from ordinary
+AV/audio and moving-recording stitches into
 `StitchedMedia.parameters.captions`; see [stitched captions](captions.md#ordinary-av-stitched-caption-clocks).
 The format-10 profile replaces only that clip family's parameter-map reference
 with a map admitting the existing strict caption-point schema at `captions`.
@@ -97,6 +99,7 @@ Inspect that state before scheduling any additional editor work.
 
 ## Native adapter procedure
 
+Resolve `{camtasia_skill_root}` to the loaded skill's absolute directory.
 Use a same-build Camtasia-saved reference or a Lua-authored reference saved
 through AppleScript. Compare the separate candidate at the same seek points
 and with matching export settings.
@@ -106,35 +109,73 @@ and with matching export settings.
    already running. Use the sole editor with no other documents and complete
    the [Lua setup](native-lua.md#enabling-it). Run the
    [health preflight](#serialized-native-work-and-stability).
-   For a directly opened test document, run the
-   [AppleScript document command](native-lua.md#document-commands) with `check`.
-   Require exit 0 and the exact project path on stdout. Use the same command
-   with authorized `save` or `discard` to close it before running the adapters.
-2. Run the save/reopen adapter.
+   Validate the `native_lua.applescript` document layer on the disposable
+   candidate. Use its absolute path and the exact running app bundle.
+
+   ```bash
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" empty "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   open -a "<absolute-editor-app-path>" "<absolute-candidate-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" check "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" discard "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" empty "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   ```
+
+   Require exit 0 and the exact candidate path on stdout from each document
+   command. The first and last commands confirm zero open documents, `check`
+   confirms the only open document, and `discard` closes it without saving.
+   To exercise `save`, repeat open and check on an authorized disposable copy,
+   substitute `save` for `discard`, then verify the saved JSON and the empty
+   document state. Follow the [document command failure contract](native-lua.md#document-commands)
+   before retrying. Pass when the exact 2027 editor completes these operations
+   via commands alone.
+2. Validate `native_roundtrip.applescript` through the backed-up save/reopen adapter.
 
    ```bash
    python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>" --editor-app "<absolute-editor-app-path>"
    ```
 
-   Require `ok: true`, `saveReopen: true`, the original-byte backup, before and
-   after hashes, the expected editor and a passing structural report. Check
-   the saved JSON for repairs, source-path changes or altered feature data.
-   Read clip IDs again after a native save.
-3. Check Camtasia's loaded top-level clips against the saved JSON and render a
-   native frame at each changed seek point. Give each frame a new PNG path.
-   Use seconds or a rational number of seconds for `--time`.
+   The adapter takes a closed project or bundle and the running app path.
+   It backs up the original JSON beside the project file and invokes the
+   AppleScript for two open/save/close cycles. The AppleScript prints the
+   supplied candidate path on success. The adapter prints one JSON report
+   with `ok`, `saveReopen`, `backup`, before/after hashes, editor, health and
+   structural validation. Require exit 0, `ok: true`, `saveReopen: true`, the
+   original-byte backup and the exact 2027 editor, with both cycles completed
+   without UI interaction. Check the saved JSON for repairs, source-path
+   changes or altered feature data. Read clip IDs again after saving.
+   Exit 1 reports a failed validation or invocation. For invocation errors,
+   stdout carries `ok: false` and `error`, and stderr provides diagnostics.
+   Correct structural and editor preflight errors. Preserve any named backup
+   and follow the recovery procedure after a timeout or native failure.
+   Exit 2 indicates invalid CLI arguments.
+3. Validate Lua execution through CamtasiaMCP, which invokes
+   `Camtasia --run-lua SCRIPT`. Use the closed saved candidate and the exact
+   app. Give each frame a new PNG path. Replace the example `--time` value
+   with a seek point inside the timeline, in seconds or rational seconds.
 
    ```bash
    python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<candidate>" --editor-app "<absolute-editor-app-path>"
    python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<candidate>" --time 2.5 --output "<new.png>" --editor-app "<absolute-editor-app-path>"
    ```
 
-   Require exit 0 for both commands, an empty `mismatches` list for readback
-   and a readable PNG at each requested time. Compare the frames at affected
-   boundaries and animation endpoints with the reference. Use the saved JSON
-   and relevant output probes for properties outside top-level readback.
-4. Render the saved candidate to a new local MP4, then inspect its streams and
-   decode all video and audio.
+   Both commands open the project, run Lua, then close without saving.
+   Stdout is one JSON report per completed command, with `ok`, editor and
+   project identity, plus clip count and `mismatches` for readback or output
+   path and ticks for frame. Frame publishes the requested PNG. Exit 1 with
+   a stdout report indicates readback mismatches. Operational failures exit 1
+   with a JSON diagnostic on stderr. Exit 2 indicates invalid CLI arguments.
+   Investigate mismatches against saved JSON, choose a fresh path for output
+   collisions and follow the recovery procedure for native failures. Record
+   an unanswered script request as a residual.
+
+   Pass when both commands exit 0 on the exact 2027 editor without approval
+   prompts or UI interaction, readback has an empty `mismatches` list and each
+   PNG is readable. Compare frames at changed boundaries and animation
+   endpoints with the reference. Use saved JSON and output probes for
+   properties outside top-level readback.
+4. Validate CLExporter through the headless export wrapper. Use a saved
+   format-10.0 candidate, the exact app bundle and a new MP4 path with an
+   existing parent directory. Inspect the streams and decode picture and audio.
 
    ```bash
    python3 -B "{camtasia_skill_root}/scripts/export.py" "<candidate>" --app "<absolute-editor-app-path>" --output "<new.mp4>"
@@ -142,15 +183,25 @@ and with matching export settings.
    ffmpeg -nostdin -v error -xerror -i "<new.mp4>" -map 0:v:0 -map '0:a?' -f null -
    ```
 
-   Require the expected duration, dimensions and streams. Check audio
+   The wrapper renders in a temporary sibling directory and publishes the
+   MP4 on success. It leaves the project, source media and app untouched. Exit 0 prints one JSON report with app identity, settings,
+   project and output hashes, output path and byte count, exporter exit and
+   timing. Exit 1 reports refusal, I/O error or timeout as JSON on stderr.
+   Correct the input, app or output path indicated by the diagnostic and use
+   the recovery procedure after a timeout. Exit 2 reports invalid CLI usage
+   as JSON on stderr.
+
+   Pass when the exact 2027 app's CLExporter completes without UI interaction,
+   the resulting MP4 decodes without errors and stream inspection shows the
+   expected duration, dimensions and streams. Check audio
    presence against the project and compare the decoded frames and affected
    audio with the same-build reference. Record refusals, mismatches and any
    pending verification. Interactive player behavior is out of scope and
    unverifiable.
 
 The platform-bound testing carve-out applies to live Camtasia execution of
-`native_roundtrip.applescript` in step 2, `native_lua.applescript` and
-CamtasiaMCP Lua in steps 1 and 3, and CLExporter rendering in step 4. The
+`native_lua.applescript` (step 1), `native_roundtrip.applescript` (step 2),
+CamtasiaMCP/`Camtasia --run-lua` (step 3) and CLExporter (step 4). The
 Python adapters' boundary behavior is unit-tested. Save/reopen and export
 report `renderVerified: false`. Use the decoded output checks for picture
 and audio evidence.
@@ -158,7 +209,8 @@ and audio evidence.
 ## Historical schema observations
 
 These Mac 2025.0.3 / format-9 results record the origin of earlier compatibility
-corrections. The current profile is `mac-2027.0.2`.
+corrections as non-executable historical evidence. The current profile is
+`mac-2027.0.2`.
 
 | Upstream constraint | Observed native result | Profile correction |
 | --- | --- | --- |
@@ -174,8 +226,9 @@ corrections. The current profile is `mac-2027.0.2`.
 
 ## Findings that structural conformance misses
 
-These earlier Mac 2025/2026 probes explain known failure shapes. Confirm
-feature behavior with the supported build using the commands above.
+These Mac 2025/2026 probes are non-executable historical evidence of known
+failure shapes. Confirm feature behavior on the supported build using the
+commands above.
 
 **Later scene entries can be discarded on save.** The exact-build
 [caption-scene contract](captions.md#sequencing-caption-scenes) records the
@@ -326,8 +379,8 @@ the document path before saving.
 
 ## Probe coverage
 
-The following coverage records earlier Mac 2025/2026 investigations. Use the
-linked feature contracts for their specific serialization and rendering findings.
+The following Mac 2025/2026 investigations are non-executable historical
+evidence. See the linked feature contracts for their specific serialization and rendering findings.
 
 Mac 2026.2.4 Lottie import and per-clip recoloring have two independent native
 pairs with identical complete decoded streams and fifteen inspected native frames

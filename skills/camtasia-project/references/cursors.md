@@ -160,7 +160,8 @@ at the corresponding recorded left/right event. Laptop Click at committed 50%
 has half the RMS amplitude of its 100% baseline, before rounding from AAC.
 The sound names are native logical resources, not evidence of missing files
 beside the project. An accessibility text-field value can differ from saved
-state; commit the native edit and verify JSON plus rendered audio.
+state in the historical UI probe. Verify saved JSON and rendered audio for
+current edits.
 
 ## Inserting and removing clicks
 
@@ -169,10 +170,9 @@ generated-path clicks and recording edits. Its [native helper controls](cursor-c
 cover trim/speed mapping, same-time button replacement and clearing while
 preserving captured deletion entries and TREC data.
 
-Use the intended click-effect panel's **Add cursor click at playhead** control.
-Multiple panels expose identically named controls. Select the effect explicitly
-before adding a left or right event. **View next cursor click** navigates actual
-events; it does not establish an event's meaning from pointer coordinates.
+In the non-executable historical UI probe, several effect panels exposed
+**Add cursor click at playhead**. **View next cursor click** navigated recorded
+events. Use the helper above for current click authoring.
 
 On `ScreenVMFile`, native insertion saves `parameters.cursorAction.edits` entries
 with `time` and `value`. The exercised values are `1` for left and `4` for right;

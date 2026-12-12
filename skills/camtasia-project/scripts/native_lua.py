@@ -279,8 +279,9 @@ def parse_reply(text: str) -> Any:
     """Extract the script's result, or raise with the Lua error Camtasia returned."""
     if "Timed out" in text and SENTINEL not in text:
         raise ValueError(
-            "Camtasia did not run the script: approve its Script Execution Request, "
-            "keep the project open and retry"
+            "Camtasia Lua timed out. A Script Execution Request may be unanswered or "
+            "permission may not be pre-set. Stop and record a residual. The operator may "
+            'enable "Always allow script execution" once during setup.'
         )
     index = text.find(SENTINEL)
     if index < 0:

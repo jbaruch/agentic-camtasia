@@ -1,10 +1,11 @@
 # Mac build and project-format selection
 
-Match the actual installed editor, the JSON format version, and the document's
-authoring client separately. Read the app's Info.plist or About panel; an old
-project's authoring metadata does not identify the running application.
-Native observations in this plugin currently cover Mac 2025.0.3 (format 9)
-and the additional 2026.2.4, 2026.2.5 and 2027.0.2 observations below. Keep evidence scoped to its build.
+Select Camtasia Mac 2027.0.2, build 2027.147, with project format `10.0`.
+Read the app bundle’s `Contents/Info.plist` to verify the installed identity.
+Check the project format and authoring client separately. All observations
+about earlier builds and UI workflows below are non-executable historical
+evidence. Use the [non-UI procedure](native-verification.md#native-adapter-procedure)
+for current validation.
 
 ## Mac 2027.0.2 upgrade checks
 
@@ -57,15 +58,13 @@ definitions, not a rerun of every earlier native feature matrix. The resource
 helpers successfully read all 148 installed transition definitions and 32 LUTs.
 
 A native save of the existing four-second dynamic-caption baseline changes only
-its authoring version to `2026.2.5`; project format stays `10.0`. Open an existing
-project through the editor and save a separate owned copy. Do not emulate that
-save by rewriting its authoring identity. The ordinary helper gates now admit this
-build alongside the earlier format-10 build. Native-template copies still require
+its authoring version to `2026.2.5`; project format stayed `10.0`. The historical helper gates admitted this build
+alongside the earlier format-10 build. Native-template copies still require
 the same authoring build. LUT/transition discovery and the native adapter verify
 the actual version/build pair; unknown builds remain outside those contracts.
 Deferred quiz helpers keep their earlier build restriction.
 
-Use `--profile mac-2026.2.5` with `schema_audit.py`. Its `read_profile` function
+The historical audit selected `mac-2026.2.5`. Its `read_profile` function
 resolves the earlier correction set and the additional native `Border` identifier.
 The new profile keeps its own exact authoring identity, format and pinned upstream
 schema. It retains the Group-caption and captioned-stitch semantic checks. Raw
@@ -92,10 +91,10 @@ Its two native stereo 16-bit, 44.1 kHz Wave exports reproduce all 176,400 sample
 frames. This establishes the exercised cleanup result, not a comparison with the
 earlier build's DSP output or a universal quality guarantee.
 
-For the checked local MP4 route, use **File → Import → Media**, then the media-bin
-item's **Import to Camtasia Rev…**. The Effects tab populates Border, Corner
-Rounding, Drop Shadow and Reflection. Save with the default **Edit as Rev media**
-option. The native result is a Group with background/video/audio descendants and
+The historical Rev probe used **File → Import → Media** and the media-bin
+item's **Import to Camtasia Rev…**. The Effects tab populated Border, Corner
+Rounding, Drop Shadow and Reflection. The test saved with the default
+**Edit as Rev media** option. The native result is a Group with background/video/audio descendants and
 `RevBackground`, `RevEffectSettings`, `RevLayoutID` and `RevLook` metadata. Preserve
 that metadata and the bundled background shader source. It is not an ordinary
 Group constructor contract. Native reopen/save collapses 65 static double
@@ -108,8 +107,8 @@ One initial open stopped responding while constructing the editor window; its
 sample waited on a preview write lock. The preserved caption copy opened and
 completed the checks after stopping only the confirmed unresponsive editor.
 A separate attempt to clear a caption template into an empty project crashed.
-Native **New Project** and Save worked for the Rev control. Use a native-created
-empty project; the cleared-template constructor is unverified. Neither observation
+Native **New Project** and Save worked for the historical Rev control.
+The cleared-template constructor remained unverified. Neither observation
 establishes the cause or a permanent stability fix. Keep the health and recovery
 procedure in [native verification](native-verification.md#serialized-native-work-and-stability).
 
@@ -127,7 +126,7 @@ It then requested **Save Converted Project As**, created a separate `.cmproj`,
 and reported a successful upgrade. The new JSON used version `10.0`. Its
 authoring client initially retained `2025.0.3`; an explicit native save updated
 that field to `2026.2.4`. Never simulate conversion by changing those strings.
-Keep the old project and inspect native repairs before editing the converted one.
+Project format conversion is outside the current scope.
 The [standalone bundle check](media.md#standalone-bundle-verification) additionally
 verifies a two-source conversion with both earlier locations withheld, a fresh
 editor process, and matching decoded rerenders.
@@ -141,9 +140,7 @@ and **Compression type → H.264** produced the intended 640×360 comparison on
 the subsequent recording probe. Check output streams rather than assuming
 that project dimensions or an earlier build's export settings control the movie.
 
-Do not apply the format-9 compatibility profile to format 10. The schema helper's
-`--profile mac-2026.2.4` selects a separate exact-build profile. It currently
-adds the demonstrated `Tiling`, `CursorSmoothing`, five gesture identifiers,
+The historical `mac-2026.2.4` audit used its own exact-build profile. It added the demonstrated `Tiling`, `CursorSmoothing`, five gesture identifiers,
 and native `WinCompression`/`Pitch` identifiers (see [audio](audio.md)). It also
 admits `Vignette` and the spaced native names `CRT Monitor`, `Static Noise`, and `Torn Edge`,
 the gesture category, and the boolean `sourceTrack.transcriptionSet` retained
@@ -315,10 +312,10 @@ inner defaults or multiplying every field whose name contains “Duration.”
 
 TechSmith's [Mac 2025 history](https://support.techsmith.com/hc/en-us/articles/37778934597005-Camtasia-Mac-2025-Version-History)
 and [Mac 2026 history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History)
-identify when later feature families appear. Use them to select an editor for
-the requested operation; release notes do not specify serialized JSON.
+identify when later feature families appeared. Release notes do not specify
+serialized JSON.
 
-| Minimum release | Features to investigate in that build |
+| Minimum release | Features introduced or documented for that build |
 | --- | --- |
 | 2025.1 | CRT Monitor, Static Noise, Torn Edge; cursor isolation and additional shader-based cursor/click presets. |
 | 2025.2 | Single-window recording and Rev media workflows; later fixes add WebM input support. |
@@ -326,9 +323,6 @@ the requested operation; release notes do not specify serialized JSON.
 | 2026.1 | Audio-based media alignment, VTT caption import/export, vertical Rev layouts; later behavior word-order controls. |
 | 2026.2 | WebM export including transparency, curved Remix arrows, customizable Lottie assets, and Snagit Step Capture workflows. |
 
-The current native 2026 palette visibly includes CRT Monitor and Cursor
-Isolation. Presence of a bundled `.tsceffect`, model, or asset file alone does
-not establish that the older editor exposes or renders it. Discover the feature
-in the target UI, capture its actual saved representation, and exercise its
-output. Cloud and companion-app features also need the named service/app;
-do not infer an offline JSON equivalent from a release-note description.
+The observed Mac 2026 palette included CRT Monitor and Cursor Isolation.
+Use a saved 2027.0.2 project or a Lua-authored specimen and verify the relevant
+output through the [native procedure](native-verification.md#native-adapter-procedure).

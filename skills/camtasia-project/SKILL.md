@@ -102,17 +102,9 @@ authorized activation and relocation checks.
 
 Re-run inspection. Follow the loaded Camtasia Validation rule's non-UI editor
 checks. Use the matching Camtasia Mac 2027 build with no open documents.
-Run the backed-up native save/reopen adapter:
-
-```bash
-python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate-project>"
-```
-
-It returns backup/hash evidence and separate `saveReopen` and `renderVerified`
-fields. Use `native_lua.py readback` to check loaded top-level clip timing,
-geometry, effect counts, and animation counts. Use `native_lua.py frame` for
-changed seek points and [headless export](references/helper.md#headless-export)
-for decoded pixel and audio checks. Record refusals and mismatches. If a
+Follow the [native adapter procedure](references/native-verification.md#native-adapter-procedure)
+for backed-up save/reopen, Lua readback, seek-point frames and decoded local
+MP4 picture and audio checks. Record refusals and mismatches. If a
 required non-UI route is missing, name the residual and its smallest probe.
 Report the project and backup paths, changes, schema results, native checks,
 rendered evidence, and pending verification. Finish here.
