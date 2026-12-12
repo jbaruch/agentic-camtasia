@@ -205,8 +205,10 @@ class ReplyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "script.lua:3: boom"):
             native_lua.parse_reply("script.lua:3: boom\n\n--- stderr ---\nx")
 
-    def test_a_timeout_asks_for_approval(self) -> None:
-        with self.assertRaisesRegex(ValueError, "Script Execution Request"):
+    def test_a_timeout_reports_a_modal_as_a_residual(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "Script Execution Request.*report it as a residual"
+        ):
             native_lua.parse_reply("Timed out. Ensure Camtasia has an open project and retry.")
 
     def test_disabled_workflows_name_the_defaults_fix(self) -> None:
@@ -234,7 +236,9 @@ class McpTests(unittest.TestCase):
         self.assertTrue(text.endswith("x.lua]"))
 
     def test_a_server_that_exits_without_answering_refuses(self) -> None:
-        with self.assertRaisesRegex(ValueError, "exited without an answer"):
+        with self.assertRaisesRegex(
+            ValueError, "exited without an answer; repeat the native health check"
+        ):
             self.call(FAKE_MODE="exit", FAKE_TEXT="")
 
 
@@ -398,7 +402,10 @@ class CommandTests(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc))
         code, report = self.run_main("inventory", str(self.project))
         self.assertEqual(code, 1)
-        self.assertIn("format-10", report["error"])
+        self.assertIn(
+            "Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0)", report["error"]
+        )
+        self.assertIn("owner must first open and save an older project", report["error"])
         with self.assertRaises(SystemExit) as raised:
             with contextlib.redirect_stderr(io.StringIO()):
                 native_lua.main(["construct", str(self.project), "--clip-id", "4"])
