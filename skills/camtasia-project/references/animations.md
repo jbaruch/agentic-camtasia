@@ -1,5 +1,7 @@
 # Native animations and canvas geometry
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 These observations cover Camtasia Mac 2026.2.4, format 10.0. All twelve native
 animation presets, five easing choices, Auto Animate, crop, corner pin, a short
 clip, and a trimmed/retimed clip have saved native specimens. Twenty-five

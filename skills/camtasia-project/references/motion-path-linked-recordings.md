@@ -79,11 +79,11 @@ Other containing forms retain their own verification obligations.
 
 Native Mac 2026.2.5 grouping moves the linked pair's start to zero while retaining
 its source in-point at two seconds, inverse speed `"1/2"` and four-second visible
-duration. The outer Group starts at timeline second one. The explicit native
-**Edit → Resize Group → To Canvas Size** workflow supplies 640×360 bounds before
+duration. The outer Group starts at timeline second one. In the historical UI probe, the
+**Edit → Resize Group → To Canvas Size** workflow supplied 640×360 bounds before
 path editing. A second enclosing Group retains those bounds and moves the inner
-Group's start to zero. Apply that native sizing operation when movement needs
-the canvas-sized frame; the helper retains the recipient's existing clipping.
+Group's start to zero. No non-UI Group-bounds route is verified in this reference;
+the helper retains the recipient's existing clipping.
 
 Native path construction in either Group depth retains source points
 2822400000 and 4233600000 for local seconds one–two. Mirrored effects, stable

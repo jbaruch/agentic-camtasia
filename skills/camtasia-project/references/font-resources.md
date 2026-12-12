@@ -1,5 +1,7 @@
 # Physical fonts and licensed handoffs
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Use the [font helper contract](helper.md#font-resource-handoff) to inspect actual
 font files and prepare a separate handoff. A stored family or PostScript name
 does not identify the file Camtasia resolves. Default/reset names can remain in

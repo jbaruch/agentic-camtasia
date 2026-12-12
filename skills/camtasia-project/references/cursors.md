@@ -1,5 +1,7 @@
 # Cursor effects and click editing
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 These contracts were exercised in Camtasia Mac 2026.2.4, format 10.0, on a
 real `ScreenVMFile` with recorded pointer samples. A generated cursor path is
 a separate input workflow; use the [created-path helper controls](created-cursor-paths.md)
@@ -147,7 +149,7 @@ presets use red/blue. Ripple and Warp visibly distort nearby pixels; Scaling
 changes the pointer size. Inspect moving event frames, not a late stationary
 sample. Source radii are reduced by media scaling.
 
-For the exercised Right Click Target, native **Show effect before click** saves
+For the exercised Right Click Target, the historical UI probe's **Show effect before click** checkbox saved
 `postClickPercent: 25`, retaining duration 1.25. Independent editor reopen
 retains the checked control and reproduces identical decoded video/audio.
 The measured changed-frame interval moves from approximately 10.97–12.17 seconds
@@ -186,8 +188,11 @@ Removing the exercised inserted left click saves `edits: []` and
 Native Undo restores the original parameter/effect objects. This is an override
 of recorded metadata; do not rewrite the original TREC.
 
-On ordinary linked video, apply **Cursor Path Creator** first. Native cursor
-effects/click menus were disabled before that step. The generated `CursorPath`
+Historical (non-executable): on ordinary linked video, the UI probe applied
+**Cursor Path Creator** first; native cursor effects/click menus were disabled
+before that step. No verified non-UI route creates that generated `CursorPath`
+effect (`cursor_paths.py` edits existing effects only), so creation is a
+UI-only residual. The generated `CursorPath`
 effect owns `parameters.cursorAction`, a typed `int` with `uiHints` and
 `keyframes`; it is not the recording's `edits` object. The initial keyframe has
 `time: 0`, `endTime: 0`, `duration: 0`, `value: 0`. A click at timeline one second
@@ -195,7 +200,7 @@ adds a zero-duration keyframe at `705600000`, value `1` or `4`. The exercised
 generated clip begins at source zero with scalar one; retimed clips need their
 own clock mapping before editing this parameter.
 
-Native Remove deletes the generated click at one second and retains the initial
+In the historical UI probe, native Remove deleted the generated click at one second and retains the initial
 zero-valued keyframe. For the time-zero click, the exercised Remove control leaves
 value `1` unchanged; native Undo restores `0`. Do not report that initial click
 removed without inspecting the saved value and output. Preserve the path's
@@ -215,12 +220,15 @@ explicit complete overrides and restoration on standalone moving recordings.
 [Native helper controls](recorded-cursor-paths.md) cover source-clock timing,
 point edits, a static hold and rendering on a trimmed 2× recording.
 
-For an actual recording, use Cursor Properties → Edit Cursor Path. The native
-dialog offers Simplify Existing Path and Create New Path. Cursor Path Creator
-in the effect menu is disabled for the exercised `ScreenVMFile`; use the
-recording's path editor instead of forcing the generated-path effect onto it.
+For an actual recording, stage the complete override with
+`cursor_paths.py set-recorded-path` and return to the original with
+`restore-recorded-path`; do not force the generated-path effect onto a
+`ScreenVMFile`. Historical (non-executable): the UI probe used Cursor Properties
+→ Edit Cursor Path, which offered Simplify Existing Path and Create New Path;
+Cursor Path Creator in the effect menu was disabled for the exercised
+`ScreenVMFile`.
 
-Create New Path saved a `parameters.cursorLocation` override with
+Historical (non-executable): the UI Create New Path action saved a `parameters.cursorLocation` override with
 `ignoreSource: true` and an `edits` array. Each edit has a source-clock `time`
 and a three-component `value`. The demonstrated second edit also carries
 `interp.bezier`, containing two three-component control points and the native
@@ -234,6 +242,6 @@ The new path visibly changes pointer positions and independently reopens with
 a decoded-identical native rerender. Restore Original Path exits editing and
 removes the `cursorLocation` override. The restored export reproduces the clean
 control's decoded video exactly; decoded audio matches across all specimens.
-The original TREC stays unchanged. Native point selection exposes curve/angle
-controls and easing; the tested point context menu exposes deletion. That menu
+The original TREC stays unchanged. In the historical UI probe, native point selection exposed curve/angle
+controls and easing; its point context menu exposed deletion. That menu
 does not supply evidence for creating mouse-click events.

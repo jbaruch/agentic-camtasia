@@ -1,5 +1,7 @@
 # Captions and transcripts
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 These structures were observed in the local Mac workflow and are corroborated
 by the speaker-toolkit reference linked in [sources](sources.md). They are not
 a universal caption schema for all Camtasia releases.
@@ -243,7 +245,7 @@ from caption one at zero to caption two at four seconds and cleared at eight.
 Native save and export retained this structure, and inspected frames at two
 and six seconds show the corresponding captions.
 
-The dedicated **File → Import → Captions** SRT importer produced a different
+The dedicated **File → Import → Captions** SRT importer (historical UI observation) produced a different
 native form on the same build: a standalone media node with `_type: "Caption"`
 and `parameters.captionData`, using the same point-value structure. Two SRT
 cues at zero/four seconds produced two points; the clip's eight-second duration
@@ -300,9 +302,12 @@ project text or assume every VTT style survives interchange.
 The zero-trim probe changes cues at four seconds in the native movie. A
 current-build follow-up retains the two-second trim, `scalar: "1/2"`, and
 one-second timeline offset; both the native VTT export and inspected frames
-confirm cues at 1–2 and 2–4 seconds. Exporting captions resets the format menu
-to SRT in this installation. Select VTT explicitly and inspect file contents;
-typing `.vtt` alone produced a `.vtt.srt` containing SRT.
+confirm cues at 1–2 and 2–4 seconds. Historical (non-executable): in the UI probe, caption export reset the format
+menu to SRT, selecting VTT explicitly and inspecting the file contents was
+needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT. No verified
+non-UI caption-sidecar export exists (`captions.py` has no export command, and
+delivery is the local MP4 from `export.py`); record VTT/SRT export as a UI-only
+residual.
 
 When caption
 import fails or text displays incorrectly, TechSmith's

@@ -1,5 +1,7 @@
 # Native audio processing and delivery
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Additional observations target Camtasia Mac 2026.2.4, format 10.0. Retain the
 user's mix and normalization choices. The synthetic comparisons deliberately
 disabled **Project Settings → Auto-normalize loudness** to isolate processing;

@@ -1,5 +1,7 @@
 # Native transitions
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 These observations target Camtasia Mac 2026.2.4, project format 10.0. All
 179 presets in this installation's native palette and a clean control have
 actual native exports

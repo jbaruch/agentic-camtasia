@@ -1,5 +1,7 @@
 # Explicit cursor click authoring
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Use the [click helper](helper.md#cursor-click-json-editing) to replace explicit
 authored left/right click lists on an existing native video cursor path or a
 standalone moving recording. The helper owns selectors, specifications, clocks,

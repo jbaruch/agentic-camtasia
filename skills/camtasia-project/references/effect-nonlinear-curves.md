@@ -1,5 +1,7 @@
 # Nonlinear visual-effect intervals
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Use the [effect-curve helper](helper.md#visual-effect-curve-editing) for existing
 typed native double parameters. Its compiler owns input versions, easing choices,
 clock conversion, interval preservation and refusal rules. This reference records

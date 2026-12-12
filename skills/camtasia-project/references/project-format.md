@@ -1,5 +1,7 @@
 # Project format map
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 This is a working map, not TechSmith's specification. Evidence and upstream
 links are in [sources](sources.md). Match the format and authoring-client build
 before reusing any structure.
