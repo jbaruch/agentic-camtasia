@@ -38,11 +38,11 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 
 ### Comparing clips across ID renumbering
 
-`diff --ignore-ids` matches clips by scene, lane, stored clip order within the
-lane, start, duration, type and source-bin path. Scene, lane and clip order use
-zero-based array positions. Source paths compare as stored strings. For linked
-AV, the comparison includes the video and audio source paths and uses the
-video child's geometry and visual animation count.
+`diff --ignore-ids` compares top-level clips across Camtasia saves. It can
+recognize relocated media by its source-bin metadata. See `source_fingerprint`
+in `project.py` for the basename, dimensions, and normalized stream duration
+identity, and `clip_differences` for the clip matching rules. Linked AV requires
+resolvable video and audio sources. Reports show the stored source paths.
 
 Stdout contains `count`, `changes` and `truncated`. Each change includes
 `path`, a JSON pointer to the clip, and `change` with value `added`,
@@ -50,19 +50,17 @@ Stdout contains `count`, `changes` and `truncated`. Each change includes
 `identity` (start and duration as rational tick strings, `_type`, and
 `sources`), `geometry`, `effects`, `behaviors` and `visualAnimations`.
 `--limit` caps the number of returned entries. `count` gives the total.
-A change in identity, including a move, duration trim or shift in array
-position, reports a removal and an addition. A matched clip reports a
-change when a geometry scalar or count differs. Geometry uses the defaults
-in `project.py` (`CLIP_GEOMETRY_DEFAULTS`) and treats a bare value and an
-equivalent parameter default equally. Effect and behavior counts come from
-the top-level clip.
+A change in clip identity reports a removal and an addition. The geometry
+input accepts bare numbers and descriptors with a numeric `defaultValue`,
+including keyframed descriptors.
 
 The comparison covers Group wrappers. Group descendants, other nested
 clip data, keyframes, effect settings, source in-points and media contents
 are outside its scope. Exit 0 means comparison completed, including when
 it finds changes. Unreadable inputs, invalid JSON, malformed compared fields,
-unresolvable source IDs or incompatible edit rates exit 1 with a diagnostic
-on stderr and `{"ok": false, "error": "..."}` on stdout. Invalid arguments,
+unresolvable source IDs, ambiguous relocations or incompatible edit rates
+exit 1 with a diagnostic on stderr and `{"ok": false, "error": "..."}`
+on stdout. Invalid arguments,
 including a nonpositive `--limit`, exit 2.
 
 ### Track selectors and guarded apply
