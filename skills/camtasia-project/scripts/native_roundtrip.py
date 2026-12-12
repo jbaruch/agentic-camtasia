@@ -55,37 +55,25 @@ def select_editor(
         raise ValueError("cannot verify the running Camtasia identity; inspect its app bundle")
     identity = document.get("authoringClientName")
     app_version = info["CFBundleShortVersionString"]
-    if (
-        app_version in project.NATIVE_FORMAT10_BUILDS
-        and info.get("CFBundleVersion") != project.NATIVE_FORMAT10_BUILDS[app_version]
-    ):
+    if (app_version, info.get("CFBundleVersion")) != ("2027.0.2", "2027.147"):
         raise ValueError(
-            "the running editor is not the verified native build; inspect its app bundle"
+            "the running editor is not the verified native build; "
+            "open Camtasia Mac 2027.0.2 (build 2027.147)"
         )
     if (
         not isinstance(identity, dict)
         or identity.get("name") != "Camtasia"
         or identity.get("platform") != "Mac"
-        or identity.get("version") != info["CFBundleShortVersionString"]
+        or identity.get("version") != app_version
     ):
         raise ValueError(
             "the running editor does not match the project's Mac authoring build; "
             "open the matching version or perform an explicit conversion in the editor"
         )
-    signature = {key: identity[key] for key in ("name", "platform", "version")}
-    matched_profile = False
-    for profile_path in (Path(__file__).resolve().parent.parent / "assets").glob("*-profile.json"):
-        match = json.loads(profile_path.read_text())["appliesTo"]
-        if match["authoringClient"] == signature:
-            matched_profile = True
-            if document.get("version") != match["formatVersion"]:
-                raise ValueError(
-                    "the project format does not match this verified authoring build; "
-                    "use a same-build native template or convert explicitly in the editor"
-                )
-    if not matched_profile:
+    if document.get("version") != "10.0":
         raise ValueError(
-            "the authoring build has no verified profile; capture its native contract first"
+            "the project format does not match this verified authoring build; "
+            "use a same-build native template or convert explicitly in the editor"
         )
     return {"app": str(application), "pid": editor["pid"], "version": identity["version"]}
 
