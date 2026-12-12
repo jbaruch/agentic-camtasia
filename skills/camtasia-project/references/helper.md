@@ -179,8 +179,7 @@ adds a native dynamic-caption display; `readback` compares Camtasia's loaded
 view of every top-level clip with the JSON; `inventory` lists the build's
 effects (with parameter limits and defaults), behaviors, transitions, canned
 animations and caption styles; `frame` renders one PNG. Its module docstring,
-`session`, `construct_body`, `expected`/`compare` and `run` own the inputs,
-preconditions and refusal rules.
+`session`, `EDIT_OPS` and `READ_OPS` own the inputs, preconditions and refusal rules.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --behavior fade --output "<candidate.tscproj>"
