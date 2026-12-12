@@ -1168,14 +1168,31 @@ def ensure_closed(target: Path) -> None:
     resolved_target = target.resolve()
     target_stat = resolved_target.stat()
     bundle = target.parent.resolve() if target.parent.suffix.lower() == ".cmproj" else None
+    candidate_parents = {
+        tuple(part.casefold() for part in parent.parts)
+        for parent in (target.parent.absolute(), bundle or resolved_target.parent)
+    }
     for line in held.stdout.splitlines():
         if not line.startswith("n/"):
             continue
-        opened = Path(line[1:]).resolve()
+        reported = Path(os.path.normpath(line[1:]))
+        parts = tuple(part.casefold() for part in reported.parts)
+        # Filter lexically before resolve or stat can touch unrelated system files.
+        if not any(
+            parts[: len(parent)] == parent if bundle is not None else parts[:-1] == parent
+            for parent in candidate_parents
+        ):
+            continue
+        opened = reported
         try:
+            opened = reported.resolve()
             opened_stat = opened.stat()
         except FileNotFoundError:
             opened_stat = None  # Still check the bundle path for a vanished handle.
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+            ) from exc
         if opened_stat is not None and os.path.samestat(target_stat, opened_stat):
             raise ValueError(
                 f"Camtasia holds the project JSON at {resolved_target}; "
@@ -1189,6 +1206,10 @@ def ensure_closed(target: Path) -> None:
             in_bundle = bundle_prefix == bundle or bundle_prefix.samefile(bundle)
         except FileNotFoundError:
             in_bundle = False
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+            ) from exc
         if in_bundle:
             relative_parts = opened.parts[len(bundle.parts) :]
             if (

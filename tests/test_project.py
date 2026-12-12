@@ -877,16 +877,52 @@ class ProjectTests(unittest.TestCase):
         media.parent.mkdir(parents=True)
         media.touch()
         target.write_bytes(self.raw)
+        unrelated = Path("/private/var/db/analyticsd/events.allowlist")
+        path_stat = Path.stat
+
+        def deny_unrelated(path: Path, *, follow_symlinks: bool = True) -> object:
+            if path == unrelated:
+                raise PermissionError(13, "Permission denied", str(path))
+            return path_stat(path, follow_symlinks=follow_symlinks)
+
         running = subprocess.CompletedProcess([], 0, "123\n", "")
         handles = subprocess.CompletedProcess(
-            [], 0, f"p123\nn{self.root}/vanished.mp4\nn{media}\n", ""
+            [], 0, f"p123\nn{unrelated}\nn{self.root}/vanished.mp4\nn{media}\n", ""
         )
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
             patch.object(project.subprocess, "run", side_effect=[running, handles]),
+            patch.object(Path, "stat", deny_unrelated),
         ):
             project.ensure_closed(target)
+
+    def test_bundle_unreadable_media_handle_refuses(self) -> None:
+        bundle = self.root.resolve() / "cand.cmproj"
+        target = bundle / "project.tscproj"
+        media = bundle / "media/clip.mp4"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        target.write_bytes(self.raw)
+        path_stat = Path.stat
+
+        def deny_media(path: Path, *, follow_symlinks: bool = True) -> object:
+            if path == media:
+                raise PermissionError(13, "Permission denied", str(path))
+            return path_stat(path, follow_symlinks=follow_symlinks)
+
+        running = subprocess.CompletedProcess([], 0, "123\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\nn{media}\n", "")
+        with (
+            patch.object(project.sys, "platform", "darwin"),
+            patch.object(project.shutil, "which", return_value="/bin/tool"),
+            patch.object(project.subprocess, "run", side_effect=[running, handles]),
+            patch.object(Path, "stat", deny_media),
+        ):
+            with self.assertRaisesRegex(
+                ValueError, "Cannot inspect Camtasia handle.*quit Camtasia"
+            ):
+                project.ensure_closed(target)
 
     def test_bundle_project_json_handle_refuses(self) -> None:
         bundle = self.root / "cand.cmproj"
