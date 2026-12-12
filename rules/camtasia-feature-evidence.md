@@ -32,6 +32,6 @@ description: Evidence for native Camtasia features beyond a known project templa
 ## Portability
 
 - Verify platform-specific effects and media in the target Camtasia installation.
-- Keep Smart Player interactions distinct from pixels exported to MP4.
+- Interactive player behavior is out of scope. Never infer it from MP4 pixels.
 - Preserve source-level effects, shader definitions, and referenced assets when cloning a feature.
 - Do not promote a demo's canvas, track layout, inset style, or editorial choices to universal defaults.

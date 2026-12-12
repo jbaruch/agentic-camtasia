@@ -59,6 +59,7 @@ Apply the smallest demonstrated transformation to a separate candidate. Read
 `native_roundtrip.py` and `native_lua.py readback` on the candidate. Check
 changed seek points with `native_lua.py frame` and decode the `export.py` render
 for changes affecting picture or audio. Compare with the same-build reference.
-For interactive changes, verify available player output. Record native refusals,
-mismatches, and any pending verification. Name the
-smallest probe for any operation with no non-UI route. Finish here.
+Interactive player behavior is out of scope and unverifiable. State it as
+pending for interactive changes. Record native refusals, mismatches, and any
+pending verification. Name the smallest probe for any operation with no non-UI
+route. Finish here.

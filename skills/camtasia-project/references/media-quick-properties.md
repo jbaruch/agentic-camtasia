@@ -442,7 +442,7 @@ nonempty `~project.tscproj`. That recovery snapshot contained the native import.
 Its bytes were retained; native Project Recovered → Open reopened the unsaved
 changes, and Save bundled the imported source. No import was repeated and no
 cloud configuration changed. A new exact-build PID and later normal Quit were
-verified. Preserve recovery data and use the [native recovery procedure](native-verification.md);
+verified. Preserve recovery data and use the [native recovery procedure](native-verification.md#serialized-native-work-and-stability);
 never erase a live/recovery file to bypass the closed-project guard.
 
 Three initial native constructors verify Group/add/rename ownership. Seven

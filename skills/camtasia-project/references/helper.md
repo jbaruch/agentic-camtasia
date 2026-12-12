@@ -190,12 +190,13 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --tim
 ```
 
 Use the matching Camtasia Mac 2027 build as the sole editor with no open
-documents. Enable agentic workflows and pre-approve scripts with
-`defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2`.
-The value `2` was observed on the verification host after **Always Allow**.
-Writing it on a fresh profile is unverified. The adapter brings Camtasia to
-the front. Camtasia renumbers IDs when it saves candidates. See
-[native Lua](native-lua.md) for the full setup and object model.
+documents. Follow the [native Lua setup](native-lua.md#enabling-it).
+`defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2` is
+a probe based on the value observed after **Always Allow**. Its effect on a
+fresh profile is unverified. If a **Script Execution Request** appears, stop
+and record a residual. The agent must neither click the request nor ask someone
+to click it. The operator may independently select **Always Allow** once as
+initial setup. Camtasia renumbers IDs when it saves candidates.
 
 ## Source bundle staging
 

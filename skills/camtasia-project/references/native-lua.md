@@ -8,21 +8,30 @@ command contract is in [the helper contract](helper.md#native-lua-authoring).
 
 ## Enabling it
 
-Enable agentic workflows and pre-approve scripts without UI interaction:
+Enable agentic workflows with these preferences.
 
 ```bash
 defaults write com.techsmith.camtasia EnableAgenticWorkflows -bool YES
 defaults write com.techsmith.camtasia CMACFSAgenticWorkflows -bool YES
+```
+
+The verification host stored `ScriptExecutionPermission=2` after **Always
+Allow** and then ran scripts without per-script approval. The following write is
+a probe. Its effect on a fresh profile is unverified.
+
+```bash
 defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2
 ```
 
-Relaunch Camtasia after changing the preferences. The verification host stored
-`ScriptExecutionPermission=2` after **Always Allow** and ran scripts without
-per-script approval. Writing the preference on a fresh profile is unverified.
+Relaunch Camtasia after changing preferences. If a **Script Execution Request**
+appears, stop the Lua operation and record the request as a residual. Use
+`native_lua.py readback` on one disposable openable project as the smallest
+probe. The agent must neither click the request nor ask someone to click it.
+The operator may independently select **Always Allow** once as initial setup.
 
-A script runs only with an open document. Without one, or before approval, the
-tool reports `Timed out. Ensure Camtasia has an open project and retry.` after
-about five minutes.
+Lua requires an open document. A missing document or a pending approval can
+cause a timeout. Treat a timeout alone as an unconfirmed cause and follow the
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
 ## Sandbox
 
@@ -38,15 +47,22 @@ to render an MP4.
 ## Document commands
 
 For the sole open project, run `osascript` with the exact project and editor
-paths. Replace `<save-or-discard>` with the consented action.
+paths. Choose `check`, `save` or `discard` according to the operation you
+are authorized to perform.
 
 ```bash
-osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<save-or-discard>" "<absolute-project-path>" "<absolute-editor-app-path>"
+osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<absolute-project-path>" "<absolute-editor-app-path>"
 ```
 
-`save` saves and closes the document. `discard` closes it without saving.
-The script checks the sole document's path before acting and refuses a mismatch.
-Use `open -a` with the exact editor app path to open a project for Lua.
+`check` verifies the open document's path without modifying it. `save` saves
+and closes it. `discard` closes it without saving. A successful call exits 0
+and prints the supplied project path. If the document is still loading,
+`check` exits nonzero and reports `still loading (3)` on stderr. Other
+failures also exit nonzero with a diagnostic, including an unexpected document
+count or a path mismatch. If the command refuses, verify the document state
+before retrying. Use
+`open -a "<absolute-editor-app-path>" "<absolute-project-path>"` to open a
+project for direct Lua or AppleScript work.
 
 ## Object model
 

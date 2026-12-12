@@ -400,7 +400,7 @@ The ordinary-import route encountered three native import hangs, one per unique
 source, before decoding. Whole saved/recovery bundles were preserved; native
 Activity Monitor quit only each exact hung PID. **Project Recovered → Open →
 Save** retained and bundled each import without repeating it. See the
-[native import recovery procedure](native-verification.md) before responding to
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability) before responding to
 this observed stack; it does not establish cloud-hosted or corrupt sources.
 
 Evidence: `build/native-verification/library-direct-native-checks.json`, immutable

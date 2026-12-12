@@ -111,7 +111,7 @@ A separate attempt to clear a caption template into an empty project crashed.
 Native **New Project** and Save worked for the Rev control. Use a native-created
 empty project; the cleared-template constructor is unverified. Neither observation
 establishes the cause or a permanent stability fix. Keep the health and recovery
-procedure in [native verification](native-verification.md).
+procedure in [native verification](native-verification.md#serialized-native-work-and-stability).
 
 Mac 2026.2.2 adds SVG Tiny 1.2 rendering according to the vendor's
 [release history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History).
