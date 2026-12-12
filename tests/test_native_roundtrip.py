@@ -88,20 +88,28 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
-        result = subprocess.CompletedProcess([], 1, "", "editor rejected candidate")
-        with (
-            patch.object(project, "ensure_closed"),
-            patch.object(native_roundtrip.subprocess, "run", return_value=result),
+        for refusal in (
+            "Save and close other Camtasia documents before running the native adapter",
+            "Expected only the requested candidate; no document was saved",
+            "Camtasia did not open the requested candidate; no document was saved",
         ):
-            with self.assertRaisesRegex(
-                ValueError,
-                r"editor rejected candidate.*original JSON is at .*before-native-.*\.tscproj.*"
-                r"Preserve that backup.*Do not inspect or click dialogs.*kill 731.*"
-                r"open -a .*rerun.*modal blocks automation.*residual",
+            result = subprocess.CompletedProcess([], 1, "", f"execution error: {refusal} (-2700)")
+            with (
+                self.subTest(refusal=refusal),
+                patch.object(project, "ensure_closed"),
+                patch.object(native_roundtrip.subprocess, "run", return_value=result),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"original JSON is at .*before-native-.*\.tscproj.*Preserve that backup.*"
+                    r"Have the owner save and close any other Camtasia documents",
+                ) as raised,
             ):
                 native_roundtrip.roundtrip(self.bundle)
+            self.assertIn(refusal, str(raised.exception))
+            self.assertNotIn("kill ", str(raised.exception))
         self.assertEqual(self.target.read_bytes(), self.raw)
-        self.assertEqual(len(list(self.bundle.glob("*.before-native-*"))), 1)
+        backups = list(self.bundle.glob("*.before-native-*"))
+        self.assertEqual([backup.read_bytes() for backup in backups], [self.raw])
 
     def test_live_project_is_refused_before_backup_or_automation(self) -> None:
         with (
@@ -119,8 +127,11 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", return_value=result),
         ):
-            with self.assertRaisesRegex(ValueError, "unexpected native response"):
+            with self.assertRaisesRegex(
+                ValueError, "unexpected native response.*Have the owner save and close"
+            ) as raised:
                 native_roundtrip.roundtrip(self.bundle)
+        self.assertNotIn("kill ", str(raised.exception))
 
     def test_unhealthy_desktop_is_refused_before_backup_and_automation(self) -> None:
         with (
@@ -309,10 +320,26 @@ class NativeRoundtripTests(unittest.TestCase):
             ),
         ):
             with self.assertRaisesRegex(
-                ValueError, "did not complete.*original JSON is at.*kill 731.*open -a"
+                ValueError,
+                r"did not complete.*original JSON is at.*Only if you started the recorded editor "
+                r"and can confirm that the disposable candidate is its only open document, "
+                r"stop its PID with `kill 731`.*open -a",
             ):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
+
+    def test_apple_event_timeout_gives_conditional_restart_guidance(self) -> None:
+        result = subprocess.CompletedProcess(
+            [], 1, "", "execution error: AppleEvent timed out. (-1712)"
+        )
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run", return_value=result),
+            self.assertRaisesRegex(
+                ValueError, r"AppleEvent timed out.*candidate is its only open document.*kill 731"
+            ),
+        ):
+            native_roundtrip.roundtrip(self.bundle)
 
     def test_unreadable_native_save_names_the_retained_original(self) -> None:
         def native(args, **kwargs):
