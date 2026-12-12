@@ -22,10 +22,9 @@ its source checkout.
 
 ## Headless export
 
-Run `font_resources.py verify` on the staged handoff. For each font record in
-`font-handoff.json`, join its `relativePath` to the handoff directory and pass
-the file's parent directory to [`export.py`](helper.md#headless-export). A
-handoff with two font files typically uses two search directories.
+Run `font_resources.py verify` on the staged handoff. Pass each directory in the
+verification report's `fontFolders` array to
+[`export.py`](helper.md#headless-export) with its own `--font-folder` option.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" \

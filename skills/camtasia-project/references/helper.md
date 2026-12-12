@@ -121,7 +121,7 @@ extra installs that same dependency. Core project inspection needs no font parse
 | --- | --- | --- |
 | `inspect PROJECT [--font FILE ...]` | Saved project; optional selected physical font files | Read-only project hash, font declarations, unresolved RTF paths and physical face/file metadata. |
 | `stage PROJECT --expected-sha256 HASH --spec SPEC --output DIRECTORY` | Closed project and inspection hash; explicit versioned font/license selections and redistribution confirmation | Independent complete font files and copyright/license notices, plus `font-handoff.json`, in a separate new directory. Original project and resources remain unchanged. Identical output is a no-op. |
-| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Read-only. |
+| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Reports absolute `fontFolders` for headless export. Read-only. |
 
 Spec schema 1 carries `redistribution_confirmed`, `fonts` and `licenses`.
 Font selections provide `path`, `sha256`, `postscript_names` and `license_id`;
@@ -167,9 +167,9 @@ python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.
 ```
 
 For a [verified font handoff](font-resources.md#headless-export), pass
-`--font-folder` for each directory containing a staged font file. The exporter
-searches those directories alongside the app's bundled fonts without installing
-the staged faces.
+`--font-folder` for each directory in the verification report's `fontFolders`
+array. The exporter searches those directories alongside the app's bundled fonts
+without installing the staged faces.
 
 Missing source-bin files refuse before rendering. Relative paths resolve from
 the project JSON's parent. A missing-file diagnostic on exporter stderr also

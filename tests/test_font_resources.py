@@ -407,6 +407,17 @@ class FontResourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one physical version"):
             fonts.verify_handoff(self.output)
 
+    def test_verify_reports_search_folders_at_the_relocated_handoff(self):
+        self.stage()
+        relocated = self.output.rename(self.root / "relocated handoff")
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            self.assertEqual(fonts.main(["verify", str(relocated)]), 0)
+        self.assertEqual(
+            json.loads(stdout.getvalue())["fontFolders"],
+            [str(relocated / "fonts/0"), str(relocated / "fonts/1")],
+        )
+
     def test_malformed_font_data_and_cli_errors_remain_visible(self):
         for raw in (b"not a font", b"\0\1\0\0broken"):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
