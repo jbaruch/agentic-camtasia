@@ -50,8 +50,9 @@ and the exact XML string by default. Optional --time OWNER_SECONDS or
 Candidate files never replace originals; identical reruns are no-ops. Stdout
 schema_version 1, owner camtasia-quizzes, hashes/outcome, nativeVerified false.
 Exit 0 success, 1 input/I/O refusal, 2 argument syntax. Apply staged candidates
-through project.py's ordinary guarded workflow, then verify native player/LMS.
-This does not render, export, contact an LMS or certify SCORM conformance.
+through project.py's ordinary guarded workflow. Use native_roundtrip.py to save
+and reopen the project, then confirm the quiz data in the saved project.
+Interactive player behavior is out of scope and unverifiable.
 """
 
 from __future__ import annotations

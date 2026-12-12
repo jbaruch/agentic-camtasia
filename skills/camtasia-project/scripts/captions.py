@@ -176,8 +176,11 @@ Edits require a verified Mac authoring build/format and exact
 caption clock; source-backed dynamic and RTF edits require format 10. JSON stdout schema_version
 1 owner camtasia-captions reports hashes, inventory, changed/written and
 nativeVerified false. Staging is exclusive or an identical no-op. Follow project
-validate/diff/apply, matching native save/reopen and actual caption/highlight or
-Smart Player CC checks. Exit 0 success, 1 input/I/O refusal, 2 CLI syntax (JSON
+validate/diff/apply. Use native_roundtrip.py to save and reopen the project and
+confirm the caption settings in the saved project. For captions and highlights
+rendered into the video, export a headless MP4 with export.py and inspect it.
+Interactive player behavior, including the closed-caption toggle, is out of
+scope and unverifiable. Exit 0 success, 1 input/I/O refusal, 2 CLI syntax (JSON
 stderr). --help emits the versioned JSON owner envelope with a help string.
 Python 3.11+, standard library only.
 """

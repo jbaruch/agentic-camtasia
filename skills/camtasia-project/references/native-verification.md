@@ -70,10 +70,16 @@ preflight before native operations.
 python3 -B "{camtasia_skill_root}/scripts/native_health.py"
 ```
 
-Use the script's module contract for health criteria. The result includes
-`ok`, `problems`, process identities and privacy-service status. Stop native
-work on a failed preflight. Record the owned editor PID and the privacy-service
-PID. Pass the first healthy privacy PID with `--expected-tcc-pid` on later
+Use the script's module contract for health criteria. On success, exit 0 writes
+one JSON object to stdout with `ok` set to true, an empty `problems` list,
+`thumbnailerPids`, `editorPids`, `editorProcesses`, `privacyService` and
+`limits`. On preflight failure, exit 1 writes a `Native health:` diagnostic to
+stderr and a JSON object on stdout with only `ok` set to false and `error`
+containing the same diagnostic. Invalid arguments exit 2 with argparse output
+on stderr.
+
+Stop native work on a failed preflight. From a successful report, record the
+owned editor PID and the privacy-service PID. Pass the first healthy privacy PID with `--expected-tcc-pid` on later
 preflights in the same session. Check health again after each native operation.
 
 If a command times out, check the saved candidate, recovery files and any

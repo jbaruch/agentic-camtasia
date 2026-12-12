@@ -17,8 +17,9 @@ exact rational arithmetic and treating linked child timing as a mirror.
 Held marker points have a local zero origin; mediaStart selects the source frame
 and is not subtracted from that marker time. Stitched parent markers instead
 retain the ordinary source-position clock, including trim and inverse speed.
-Other clock structures require an explicit global time. Smart Player behavior
-requires a separate native web export/runtime check; MP4 is not interactive.
+Other clock structures require an explicit global time. Use native_roundtrip.py
+to save and reopen the project, then confirm the hotspot settings in the saved
+project. Interactive player behavior is out of scope and unverifiable.
 
 CLI: inspect PROJECT; set/remove PROJECT --clip-id ID --output CANDIDATE.
 set requires --action continue|time|url|marker and the corresponding target.

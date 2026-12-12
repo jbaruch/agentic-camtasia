@@ -54,10 +54,11 @@ rather than assuming equality.
 
 ```bash
 ffmpeg -i "<master.mp4>" -vf "fps=15,scale=640:-1:flags=lanczos,palettegen=stats_mode=diff" -y "<palette.png>"
-ffmpeg -i "<master.mp4>" -i "<palette.png>" -lavfi "fps=15,scale=640:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=sierra2_4a" -loop 0 -y "<out.gif>"
+ffmpeg -i "<master.mp4>" -i "<palette.png>" -lavfi "fps=15,scale=640:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=sierra2_4a" -loop -1 -y "<out.gif>"
 ```
 
-`-loop 0` writes the infinite-loop sentinel; omit it for a single play. The
+`-loop -1` disables looping metadata for single playback. The default,
+`-loop 0`, writes the infinite-loop sentinel. The
 test eight-second clip produced 120 frames at 15 fps. Delete the palette
 scratch file once the GIF is written.
 
