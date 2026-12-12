@@ -5,6 +5,12 @@
 ### Changed
 
 - Support only Camtasia Mac 2027 and drop UI clicking.
+- Limit delivery to local export: headless MP4 through `export.py`. Smart
+  Player, web-page export, SCORM/LMS packaging and player checks are out of
+  scope; other formats come from the local MP4 with local ffmpeg.
+- Exclude format conversion, native per-format export variants and Rev/Zoom/cloud
+  integrations from 1.0. Hotspot remaining work (#9) also leaves the gate because
+  it needs Smart Player to verify; existing hotspot JSON authoring stays shipped.
 
 ## 0.74.0 — 2026-12-11
 

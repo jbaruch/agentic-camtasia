@@ -25,13 +25,25 @@ verified. Start with the smallest probe below.
 
 | Residual | Smallest probe |
 | --- | --- |
-| Smart Player / web export | Check the 2027 editor and media-library binaries for a Lua or CLI web-export entry point. Confirm any candidate against one scratch hotspot project. |
-| Format conversion | Run CLExporter against one disposable format-9 project and record its exit status. Render acceptance alone leaves conversion pending. |
-| Rev/Zoom sign-in | Check the bundled CamtasiaConnector for a documented non-UI authentication route. A project ZIP handoff tests import only. |
 | Library drag gestures | For the file outcome, stage one disposable `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and multi-selection gestures remain pending. |
 | Template packages | Give one known-good `.camtemplate` to LaunchServices with the matching editor and check for a usable import through AppleScript document state or the resulting template files. |
 | Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
 | New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
+
+## Out of scope
+
+The operator excluded these on 2026-12-12. They do not block 1.0, and no probe
+is run for them:
+
+- Smart Player, web-page export, SCORM/LMS packaging and player checks. Delivery
+  is a local MP4 from headless `export.py`; other formats come from that MP4 with
+  local ffmpeg.
+- Project format conversion to older Camtasia formats and native per-format
+  export variants.
+- Rev and Zoom/cloud integrations, including Rev/Zoom sign-in.
+- Hotspot family remaining work (#9): it needs Smart Player to function or verify.
+  Existing hotspot JSON authoring stays shipped; hotspot player behavior is
+  unverifiable.
 
 ## Remaining capability families
 
@@ -70,11 +82,11 @@ independent style preservation and native root/Group reopen output.
 | Pending | Global closed-caption styling ships in 0.47.0 and text-only native RTF edits in 0.48.0. Group closed clocks ship in 0.49.0; Group source-word mapping/retiming and parent-clock display bounds ship in 0.50.0. Ordinary-AV stitched parent cues, separate source-word/display clocks and parent retiming ship in 0.51.0. Audio-only stitched clocks, parent cue edits and subframe audio cuts ship in 0.52.0. Root/Group moving recording captions ship in 0.53.0 and same-source moving-recording stitched captions in 0.54.0. Moving/held recording stitch clocks and separate caption layers over silent holds ship in 0.55.0. Mixed/multiple-source caption composition ships in 0.56.0 through native Groups with independent child/source clocks. Nonzero audio-file sample offsets ship in 0.57.0 with separate physical audio and nominal caption clocks. Explicit native Group sequencing for CSML-only caption scenes ships in 0.58.0. Block and active-word backgrounds ship in 0.59.0 with native root/Group preservation and rendering; active-word stroke color and glow ship in 0.60.0 with native UI/helper and root/Group comparisons. Native-template block-transition selection and reversal ship in 0.61.0. Character spacing and positive native ligature shaping ship in 0.63.0; line spacing through the existing annotation route ships in 0.63.1, and alignment with font-dependent vertical placement in 0.63.2. Box reflow, word pagination and explicit font fitting ship in 0.63.3; outline placement with explicit native Group sizing ships in 0.63.4. Automatic fitting and disabling wrapping remain unfinished. Underline/strikethrough editing and clearing ship in 0.64.0 with native root/Group output. Bold/italic edits and Regular reset ship in 0.65.0 with native root/Group output. Other rich-style/RTF forms and remaining dynamic display controls still need completion. | [#5](https://github.com/jbaruch/agentic-camtasia/issues/5), [captions](../skills/camtasia-project/references/captions.md). |
 | Pending | Additional themed/animated Quick Property controls and theme/resource combinations. | [#6](https://github.com/jbaruch/agentic-camtasia/issues/6), [#7](https://github.com/jbaruch/agentic-camtasia/issues/7), [Quick Properties](../skills/camtasia-project/references/quick-properties.md), [theme duplication](../skills/camtasia-project/references/theme-duplication.md). |
 | Pending | Group-contained linked moving recording mattes ship in 0.32.0; native linked-recording stitched parents and unstitched silent holds ship in 0.35.0, including the trimmed-frame picture limitation. Further container forms and any working native point-intensity representation remain. | [#8](https://github.com/jbaruch/agentic-camtasia/issues/8), [recording mattes](../skills/camtasia-project/references/matte-recording-owners.md), [composition](../skills/camtasia-project/references/matte-composition.md). |
-| Pending | Linked/placeholder hotspot owners and additional scene/marker clocks. | [#9](https://github.com/jbaruch/agentic-camtasia/issues/9), [hotspot owners](../skills/camtasia-project/references/hotspot-recording-owners.md). |
+| Out of scope | Linked/placeholder hotspot owners and additional scene/marker clocks. Needs Smart Player to verify; excluded from 1.0 on 2026-12-12. Existing hotspot JSON authoring stays shipped; player behavior is unverifiable. | [#9](https://github.com/jbaruch/agentic-camtasia/issues/9), [hotspot owners](../skills/camtasia-project/references/hotspot-recording-owners.md). |
 | Deferred | Linked/audio/placeholder quiz owners, additional scene clocks and feedback destinations. Operator deferred quizzes on 2026-11-07; skip this work for 1.0. | [#10](https://github.com/jbaruch/agentic-camtasia/issues/10), [quiz owners](../skills/camtasia-project/references/quiz-recording-owners.md). |
 | Deferred | Remaining quiz-specific SCORM edition resume and interrupted/rejected-save/restart/cancel paths. Skip with the operator's quiz deferral. | [#11](https://github.com/jbaruch/agentic-camtasia/issues/11), [SCORM runtime](../skills/camtasia-project/references/advanced-features.md#suspending-and-resuming-a-quiz-session). |
 | Pending | Staged source-bundle packing with explicit selection, independent media copies, companion preservation and native relocation ships in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0; native font-present activation/recovery, complete font closure, internal/installation resources and other transport guarantees remain pending. | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12), [media](../skills/camtasia-project/references/media.md), [Lottie](../skills/camtasia-project/references/lottie.md), [SVG](../skills/camtasia-project/references/svg-images.md). |
-| Pending | Local-MP4 Rev import, its populated Effects tab and independent saved-project rerender were verified on 2026.2.5 in 0.62.0. Other Rev/Zoom/cloud import routes and editing contracts remain. Sign-in is a UI-only residual. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
+| Out of scope | Rev/Zoom/cloud integrations, excluded on 2026-12-12. The local-MP4 Rev import, populated Effects tab and saved-project rerender verified on 2026.2.5 in 0.62.0 stay as historical evidence. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
 | Deferred | Audiate and Snagit companion handoffs. Operator deferred both on 2026-11-07; skip this work for 1.0. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
 | Pending | Remaining Library lifecycle operations, including permanent deletion and root/ancestor return. Modifier and multi-selection drag gestures are UI-only residuals. | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
 

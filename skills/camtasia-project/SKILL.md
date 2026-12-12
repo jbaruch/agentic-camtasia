@@ -31,7 +31,7 @@ For Lottie image dependencies or explicit PNG embedding, read [Lottie images](re
 For SVG image references or explicit PNG embedding, read [SVG images](references/svg-images.md).
 For physical font files or licensed font handoffs, read [font resources](references/font-resources.md).
 For recorded cursors, keystrokes, or window highlighting, read [cursors](references/cursors.md).
-For local video formats, transparency, headless MP4, or batch export, read [delivery](references/delivery.md).
+For headless MP4 export or local-MP4 derivatives, read [delivery](references/delivery.md). Smart Player, web-page export, and format conversion are out of scope.
 For cleanup, pitch, dynamics, or audio-only delivery, read [audio](references/audio.md).
 For schema compatibility, read [native verification](references/native-verification.md).
 For Camtasia's in-app Lua API, read [native Lua](references/native-lua.md).

@@ -20,11 +20,10 @@ description: Structural checks and editor playback evidence for Camtasia work
 - Measure and listen to changed audio in the decoded stream. Verify that visual edits preserve narration effects.
 - Compare helper output with a Lua-authored or Camtasia-saved reference.
 - A source-frame preview does not prove Camtasia compositing, cursor rendering, or audio processing.
-- For interactive changes, verify existing player or LMS output where available.
 
 ## Handoff
 
-- Export through headless `export.py` when native effects must appear in the deliverable. Report unavailable web or player output as pending.
+- Export a local MP4 through headless `export.py` when native effects must appear in the deliverable. Smart Player, web-page and LMS output are out of scope; do not verify or report them.
 - Identify the edited project, backup, changed seek points, and checks performed.
 - State editor playback or export as pending when it has not been observed.
 - Never describe JSON validation as proof of full format compatibility.

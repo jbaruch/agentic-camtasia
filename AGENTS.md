@@ -22,6 +22,18 @@
   or type in Camtasia or ask anyone else to. Record operations without a non-UI
   route as named residuals with their smallest probes. "Native UI/helper parity"
   means parity with a Lua-authored or Camtasia-saved reference.
+- On 2026-12-12 the operator limited delivery to local export: headless MP4
+  through `export.py` (CLExporter). Smart Player, web-page export, SCORM/LMS
+  packaging and player checks are out of scope. Other output formats (WebM, GIF,
+  MOV, audio-only) are produced from the local MP4 with local ffmpeg, not by
+  native export.
+- On 2026-12-12 the operator excluded format conversion from scope: no project
+  conversion to older Camtasia formats and no native per-format export variants.
+- On 2026-12-12 the operator excluded Rev and Zoom/cloud integrations from scope.
+  Issue #13's remaining work leaves the 1.0 gate; Audiate and Snagit stay deferred.
+- Consequence of the Smart Player exclusion: the hotspot family's remaining work
+  (#9) leaves the 1.0 gate. Existing hotspot JSON authoring stays shipped, but
+  hotspot player behavior is unverifiable and must be stated as such.
 
 ## Temporary review scope
 
