@@ -1,0 +1,10 @@
+schemaVersion: 4
+agents:
+    - claude-code
+    - codex
+    - cursor
+freshness: outdated
+sharedSkills: true
+dependencies:
+    - source: github:jbaruch/coding-policy
+      requested: latest
