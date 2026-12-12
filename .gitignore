@@ -1,5 +1,7 @@
 .DS_Store
 # ACR realizes agent context locally; agents.yaml is the tracked manifest.
+# .agents/ includes registry.lock: `freshness: install` rewrites it at every
+# session start, so it is per-checkout state.
 /.agents/
 /.claude/
 /.codex/

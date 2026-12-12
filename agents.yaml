@@ -3,7 +3,7 @@ agents:
     - claude-code
     - codex
     - cursor
-freshness: outdated
+freshness: install
 sharedSkills: true
 dependencies:
     - source: github:jbaruch/coding-policy
