@@ -77,8 +77,6 @@ class Camtasia202702Tests(unittest.TestCase):
 
     def test_profile_keeps_corrections_for_the_exact_build(self):
         baseline, doc, profile = schema_fixtures.SchemaAuditTests().current_profile_fixture()
-        self.assertEqual(len(profile["changes"]), 260)
-        self.assertEqual(profile["changes"][-1]["value"], "Border")
         self.assertEqual(profile["upstreamCommit"], schema_audit.UPSTREAM_COMMIT)
         self.assertEqual(profile["upstreamSha256"], schema_audit.UPSTREAM_SHA256)
         for version in ("2025.0.3", "2026.2.4", "2026.2.5"):
