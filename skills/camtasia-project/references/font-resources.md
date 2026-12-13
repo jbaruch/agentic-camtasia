@@ -20,6 +20,21 @@ helper path and its command arguments. This keeps optional parser packages out o
 the installed skill tree. Use the repository's `fonts` extra when working from
 its source checkout.
 
+## Headless export
+
+Run `font_resources.py verify` on the staged handoff. Pass each directory in the
+verification report's `fontFolders` array to
+[`export.py`](helper.md#headless-export) with its own `--font-folder` option.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" \
+  --font-folder "<handoff>/fonts/0" --font-folder "<handoff>/fonts/1"
+```
+
+Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face
+from a search directory. The decoded callout frame matched the installed-face
+control. Verify the rendered appearance for the selected faces and styles.
+
 ## Target-editor verification
 
 Record the exact editor build, project hash and selected physical font hashes.

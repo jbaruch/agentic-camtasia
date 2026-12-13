@@ -291,6 +291,18 @@ def clip_paths(doc: dict[str, Any]) -> set[str]:
     return result
 
 
+def source_reference_error(path: str, node: dict[str, Any], source_ids: set[int]) -> str | None:
+    if "src" not in node:
+        kind = node.get("_type")
+        if isinstance(kind, str) and kind in FILE_CLIPS:
+            return f"{path}/src: {kind} needs a source-bin reference"
+        return None
+    source_id = node["src"]
+    if type(source_id) is not int or source_id not in source_ids:
+        return f"{path}/src: dangling source ID {source_id!r}"
+    return None
+
+
 def native_lane_collisions(doc: dict[str, Any]) -> list[str]:
     """Reject overlapping known clips on format-10 Mac 2026.2.4 scene lanes.
 
@@ -648,8 +660,6 @@ def validate(
                 warnings.append(
                     f"{path}: unrecognized clip type {kind!r}; preserved, semantics unchecked"
                 )
-            if isinstance(kind, str) and kind in FILE_CLIPS and "src" not in node:
-                errors.append(f"{path}/src: {kind} needs a source-bin reference")
             for key in ("start", "duration", "mediaStart", "mediaDuration", "scalar"):
                 try:
                     value = number(node.get(key))
@@ -657,8 +667,9 @@ def validate(
                         raise ValueError("must be positive")
                 except ValueError as exc:
                     errors.append(f"{path}/{key}: {exc}")
-            if "src" in node and (type(node["src"]) is not int or node["src"] not in source_ids):
-                errors.append(f"{path}/src: dangling source ID {node['src']!r}")
+            error = source_reference_error(path, node, source_ids)
+            if error is not None:
+                errors.append(error)
             if kind == "Group" and not isinstance(node.get("tracks"), list):
                 errors.append(f"{path}/tracks: Group needs child tracks")
             if kind == "UnifiedMedia" and not all(

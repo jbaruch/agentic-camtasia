@@ -154,7 +154,7 @@ extra installs that same dependency. Core project inspection needs no font parse
 | --- | --- | --- |
 | `inspect PROJECT [--font FILE ...]` | Saved project; optional selected physical font files | Read-only project hash, font declarations, unresolved RTF paths and physical face/file metadata. |
 | `stage PROJECT --expected-sha256 HASH --spec SPEC --output DIRECTORY` | Closed project and inspection hash; explicit versioned font/license selections and redistribution confirmation | Independent complete font files and copyright/license notices, plus `font-handoff.json`, in a separate new directory. Original project and resources remain unchanged. Identical output is a no-op. |
-| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Read-only. |
+| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Reports absolute `fontFolders` for headless export. Read-only. |
 
 Spec schema 1 carries `redistribution_confirmed`, `fonts` and `licenses`.
 Font selections provide `path`, `sha256`, `postscript_names` and `license_id`;
@@ -196,12 +196,27 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 `export` own the inputs, defaults, success detection and refusal rules.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--start 12.5 --duration 30] [--width 1080 --height 1920]
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
-The output path must be new; a partial sibling is renamed only after success.
-`renderVerified` is always false: decode the movie and inspect frames, captions
-and audio. Native observations are in [delivery](delivery.md#headless-mp4-export).
+For a [verified font handoff](font-resources.md#headless-export), pass
+`--font-folder` for each directory in the verification report's `fontFolders`
+array. The exporter searches those directories alongside the app's bundled fonts
+without installing the staged faces.
+
+Dangling timeline source IDs and missing media referenced by timeline clips
+refuse before rendering. Relative paths resolve from the project JSON's parent.
+A missing-file diagnostic on exporter stderr also refuses. The requested output
+must be new.
+
+Exit 3 occurs on both successful and failed native renders. The wrapper checks
+the status, production summary, stderr and nonempty output before publishing
+the file. It reports `renderVerified: false`. Before delivery, decode the movie
+and inspect frames, captions and audio for the expected content. Run
+`project.py validate` for structural checks and compare the effect names from
+`project.py inspect` with the matching build's
+[`native_lua.py inventory`](#native-lua-authoring) before export. The renderer
+silently drops unknown effect identifiers.
 
 ## Native Lua authoring
 
