@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.77.0 — 2026-12-13
+
+### Added
+
+- `native_lua.py ripple` removes a frame-aligned range from one track or the
+  whole scene-0 timeline and shifts later media; `--stitch` joins same-source
+  survivors into `StitchedMedia`. Audio-only scopes accept whole-tick cuts (#119).
+- `native_lua.py audio-range` silences, sets or restores audio volume over a
+  range on one track with a required positive ramp placed outside the range.
+  It reports the saved volume keyframes (#121).
+- `bundles.py stage` embeds PNGs referenced by absolute paths or local `file:`
+  URIs inside SVG sources, bound to the reviewed hashes via
+  `--expected-svg-sha256`. `export.py` refuses to render when such a PNG is
+  missing (#123).
+
+### Changed
+
+- `project.py apply` and `native_roundtrip.py` refuse projects not saved by
+  Camtasia Mac 2027.0.2 (format 10.0) before any backup or replacement.
+  Read-only `inspect`, `validate` and `diff` still accept older projects with
+  structural checks only. Format-9-only validators were removed (#120).
+- Shared test fixtures now target 2027.0.2, and the 2026 upgrade suite is
+  retired (#117).
+- Skill references no longer contain UI procedures or obsolete compatibility,
+  conversion, Smart Player and SCORM guidance. Remaining UI-only operations
+  are named residuals with their smallest non-UI probes (#122).
+
 ## 0.76.0 — 2026-12-13
 
 ### Added
