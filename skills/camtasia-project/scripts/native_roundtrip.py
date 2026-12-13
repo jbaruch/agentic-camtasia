@@ -205,10 +205,10 @@ def roundtrip(
     after_report = project.validate(after, target.parent)
     readback = {"clips": None, "mismatches": []}
     if after_report["ok"]:
-        try:
-            # Lua sessions use select_editor from this module.
-            import native_lua
+        # Lua sessions use select_editor from this module.
+        import native_lua
 
+        try:
             # Preserve the original clip expectations across Camtasia's save.
             loaded = native_lua.readback(
                 path,
@@ -223,7 +223,7 @@ def roundtrip(
             if editor["pid"] not in health_after["editorPids"]:
                 raise ValueError("the editor instance changed during native verification")
             readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
-        except Exception as exc:
+        except (OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError) as exc:
             recovery = editor_recovery(str(exc))
             detail = str(exc).removesuffix(recovery).rstrip()
             raise ValueError(
@@ -232,19 +232,20 @@ def roundtrip(
             ) from exc
     schema_result = None
     if schema is not None:
-        try:
-            import schema_audit
+        import schema_audit
+        from jsonschema.exceptions import SchemaError
 
+        try:
             audited = schema_audit.audit(after, schema, profile)
-            errors = audited["errors"] + [
-                {"message": message} for message in audited["nativeCompatibilityErrors"]
-            ]
-            schema_result = {"ok": audited["ok"], "errors": errors[:SCHEMA_ERROR_LIMIT]}
-        except Exception as exc:
+        except (KeyError, ValueError, SchemaError) as exc:
             raise ValueError(
                 f"native save succeeded but the schema audit could not complete: {exc}. "
                 f"{backup_notice}"
             ) from exc
+        errors = audited["errors"] + [
+            {"message": message} for message in audited["nativeCompatibilityErrors"]
+        ]
+        schema_result = {"ok": audited["ok"], "errors": errors[:SCHEMA_ERROR_LIMIT]}
     return {
         "ok": after_report["ok"]
         and not readback["mismatches"]

@@ -143,7 +143,7 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertIn(str(backup.resolve()), error)
         self.assertIn(error, stderr.getvalue())
 
-    def test_readback_exception_names_retained_original_backup(self) -> None:
+    def test_readback_os_error_names_retained_original_backup(self) -> None:
         stdout, stderr = StringIO(), StringIO()
         with (
             patch.object(project, "ensure_closed"),
@@ -152,7 +152,7 @@ class NativeRoundtripTests(unittest.TestCase):
                 "run",
                 return_value=subprocess.CompletedProcess([], 0, str(self.bundle), ""),
             ),
-            patch.object(native_lua, "readback", side_effect=RuntimeError("readback exception")),
+            patch.object(native_lua, "readback", side_effect=OSError("readback I/O failed")),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
@@ -160,14 +160,14 @@ class NativeRoundtripTests(unittest.TestCase):
 
         self.assertEqual(status, 1)
         error = json.loads(stdout.getvalue())["error"]
-        self.assertIn("loaded-state readback failed: readback exception", error)
+        self.assertIn("loaded-state readback failed: readback I/O failed", error)
         (backup,) = self.bundle.glob("*.before-native-*")
         self.assertEqual(backup.read_bytes(), self.raw)
         self.assertIn(str(backup.resolve()), error)
         self.assertIn(error, stderr.getvalue())
 
     def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
-        for case in ("matches", "retimed clip", "invalid reply"):
+        for case in ("matches", "retimed clip", "invalid reply row", "missing reply field"):
             with self.subTest(case=case):
                 clip = {
                     "id": 5,
@@ -200,8 +200,10 @@ class NativeRoundtripTests(unittest.TestCase):
                 def reopen(*args):
                     saved, _ = project.load(self.target)
                     self.assertEqual(native_lua.top_clips(saved)[0]["id"], 6)
-                    if case == "invalid reply":
+                    if case == "invalid reply row":
                         return [None], self.editor
+                    if case == "missing reply field":
+                        return [{"lane": 1}], self.editor
                     return native_lua.expected(saved), self.editor
 
                 stdout, stderr = StringIO(), StringIO()
@@ -216,7 +218,7 @@ class NativeRoundtripTests(unittest.TestCase):
                 result = json.loads(stdout.getvalue())
                 self.assertEqual(status, 0 if case == "matches" else 1)
                 self.assertEqual(result["ok"], case == "matches")
-                if case == "invalid reply":
+                if case in ("invalid reply row", "missing reply field"):
                     self.assertIn("loaded-state readback failed", result["error"])
                     self.assertIn(result["error"], stderr.getvalue())
                     backup = self.target.with_name(
@@ -370,7 +372,7 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), raw)
         self.assertFalse(list(self.bundle.glob("*.before-native-*")))
 
-    def test_post_save_schema_audit_exception_names_retained_original_backup(self) -> None:
+    def test_missing_schema_profile_path_names_retained_original_backup(self) -> None:
         schema_path = Path(self.temp.name) / "schema.json"
         schema_path.write_text("{}")
         saved = json.dumps(dict(self.doc, title="Native save")).encode()
@@ -385,7 +387,6 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(subprocess, "run", side_effect=save),
             patch.object(native_lua, "session", return_value=([], self.editor)),
             patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
-            patch.object(schema_audit, "audit", side_effect=RuntimeError("audit exception")),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
@@ -393,7 +394,7 @@ class NativeRoundtripTests(unittest.TestCase):
 
         self.assertEqual(status, 1)
         error = json.loads(stdout.getvalue())["error"]
-        self.assertIn("schema audit could not complete: audit exception", error)
+        self.assertIn("schema audit could not complete: 'definitions'", error)
         (backup,) = self.bundle.glob("*.before-native-*")
         self.assertEqual(backup.read_bytes(), self.raw)
         self.assertEqual(self.target.read_bytes(), saved)
