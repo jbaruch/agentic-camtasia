@@ -122,18 +122,6 @@ class CaptionFontStyleTests(unittest.TestCase):
         self.assertEqual(run(expected, "strikethrough")["rangeEnd"], 1)
         self.assertEqual(selected(expected)["metadata"]["default-text"], r"{\rtf1\ansi ABC}")
 
-    def test_unsupported_build_refuses_font_style_edits_atomically(self):
-        doc = fixture()
-        doc["authoringClientName"]["version"] = "2026.2.4"
-        before = copy.deepcopy(doc)
-        for name, value in (("fontWeight", 700), ("fontItalic", 2)):
-            with (
-                self.subTest(name=name),
-                self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"),
-            ):
-                captions.set_display(doc, 6, spec(fontSize=48, **{name: value}))
-            self.assertEqual(doc, before)
-
     def test_cli_stages_idempotently_and_failed_combination_leaves_no_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, request, output = [

@@ -115,14 +115,12 @@ parents retain exact subframe audio ticks.
 set-display PROJECT --clip-id ID --spec SPEC edits an existing native dynamic
 display. Spec schema_version 1 accepts start/duration seconds, definition (existing
 supported numeric controls), and rich (existing fields in DISPLAY_RICH_FIELDS).
-Native horizontal spacing uses the existing full-placeholder kerning property
-on DISPLAY_KERNING_VERSIONS. Values retain the native UI's raw signed units.
-Font weight/italic on DISPLAY_FONT_STYLE_VERSIONS use integer 400/700 and 0/2.
+Horizontal spacing uses the full-placeholder kerning property's raw signed units.
+Font weight and italic use integer codes 400/700 and 0/2.
 Each requested field needs one existing static full-placeholder int property,
 a nonempty placeholder and an observed existing code. Independent font styles,
 font family, unrelated partial ranges and owner reset RTF survive unchanged.
-Underline/strikethrough on DISPLAY_DECORATION_VERSIONS use native integer 0/1
-flags, including strikethrough (not the ordinary annotation's signed code).
+Underline and strikethrough use native integer 0/1 flags.
 Each requested decoration requires a nonempty placeholder and one existing
 static int property. A range covering the full placeholder can be edited directly;
 an inactive zero-valued [0,1] prefix covering one complete character expands only
@@ -172,9 +170,9 @@ globally to closed captions across the project, including later cue edits.
 Global style edits use the verified Mac format-10 style contract. Native font
 availability, text fitting and transparency still require rendered checks.
 
-Edits require a verified Mac authoring build/format and exact
-caption clock; source-backed dynamic and RTF edits require format 10. JSON stdout schema_version
-1 owner camtasia-captions reports hashes, inventory, changed/written and
+Edits require Camtasia Mac 2027.0.2 format 10 and the exact caption clock.
+JSON stdout uses schema_version 1. The camtasia-captions owner reports hashes,
+inventory, changed/written and
 nativeVerified false. Staging is exclusive or an identical no-op. Follow project
 validate/diff/apply. Use native_roundtrip.py to save and reopen the project and
 confirm the caption settings in the saved project. For captions and highlights
@@ -239,9 +237,6 @@ DISPLAY_RICH_FIELDS = (
     | DISPLAY_DECORATIONS
     | DISPLAY_FONT_STYLES
 )
-DISPLAY_KERNING_VERSIONS = frozenset({"2026.2.5", "2027.0.2"})
-DISPLAY_DECORATION_VERSIONS = frozenset({"2026.2.5", "2027.0.2"})
-DISPLAY_FONT_STYLE_VERSIONS = frozenset({"2026.2.5", "2027.0.2"})
 
 
 class JsonHelpParser(annotations.JsonArgumentParser):
@@ -257,14 +252,12 @@ class JsonHelpParser(annotations.JsonArgumentParser):
         )
 
 
-def require_native(doc: dict[str, Any], *, dynamic: bool = False) -> None:
+def require_native(doc: dict[str, Any]) -> None:
     effects.require_native(doc)
     if project.number(doc.get("editRate")) != RATE:
         raise ValueError(
             "capture the caption clock for this edit rate; verified clock is 705600000"
         )
-    if dynamic and not project.is_native_format10(doc):
-        raise ValueError("use a verified Mac format-10 source-backed dynamic caption contract")
 
 
 def spec_keys(spec: dict[str, Any], allowed: set[str], required: set[str]) -> None:
@@ -420,7 +413,7 @@ def validate_caption_clock(
                 "select ordinary AV or a verified linked moving recording; capture holds separately"
             )
         if video["_type"] == "ScreenVMFile":
-            require_native(doc, dynamic=True)
+            require_native(doc)
             if (
                 audio["_type"] != "AMFile"
                 or type(video.get("src")) is not int
@@ -446,7 +439,7 @@ def validate_caption_clock(
 
 def stitched_children(doc: dict[str, Any], owner: dict[str, Any]) -> list[dict[str, Any]]:
     """Validate ordinary AV/audio or same-source moving/held recording stitches."""
-    require_native(doc, dynamic=True)
+    require_native(doc)
     children = owner.get("medias")
     if (
         project.number(owner.get("minMediaStart")) != 0
@@ -545,8 +538,6 @@ def caption_context(doc: dict[str, Any], path: str) -> tuple[dict[str, Any], lis
         key=lambda item: len(item[0]),
         reverse=True,
     )
-    if ancestors and not project.is_native_format10(doc):
-        raise ValueError("use a verified Mac format-10 Group closed-caption clock contract")
     if any(n.get("_type") != "Group" for _, n in ancestors):
         raise ValueError(
             "select Group-only ancestry or the stitched parent itself; capture other containers first"
@@ -667,7 +658,7 @@ def audio_offset(doc: dict[str, Any], owner: dict[str, Any]) -> Fraction:
     samples = project.number(attributes.get("sourceFileOffset", 0))
     if samples == 0:
         return Fraction(0)
-    require_native(doc, dynamic=True)
+    require_native(doc)
     if owner.get("_type") != "AMFile" or samples < 0 or samples.denominator != 1:
         raise ValueError("retain a nonnegative whole-sample AMFile sourceFileOffset")
     _, stream = audio_stream(doc, owner)
@@ -690,7 +681,7 @@ def capacity(doc: dict[str, Any], owner: dict[str, Any]) -> Fraction:
         if owner.get("_type") not in ("AMFile", "VMFile", "ScreenVMFile", "ScreenIMFile"):
             raise ValueError("select a Caption or verified audio/video/recording source for bounds")
         if owner["_type"] in ("ScreenVMFile", "ScreenIMFile"):
-            require_native(doc, dynamic=True)
+            require_native(doc)
         _, stream = source_stream(doc, owner, 2 if owner["_type"] == "AMFile" else 0)
         span, rate = stream.get("range"), project.number(stream.get("editRate"))
         if (
@@ -732,7 +723,7 @@ def transcription(doc: dict[str, Any], source_id: int, index: int) -> dict[str, 
 
 def sequence_scenes(doc: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     """Retain explicit scene intervals through native scalar-one Group clocks."""
-    require_native(doc, dynamic=True)
+    require_native(doc)
     spec_keys(spec, {"durations"}, {"durations"})
     collisions = project.native_lane_collisions(doc)
     if collisions:
@@ -1161,7 +1152,7 @@ def replace_rtf(text: str, expected: str, replacements: Any) -> str:
 
 
 def correct_rtf(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict[str, Any]:
-    require_native(doc, dynamic=True)
+    require_native(doc)
     spec_keys(spec, {"edits"}, {"edits"})
     edits, seen = spec["edits"], set()
     if not isinstance(edits, list) or not edits:
@@ -1185,7 +1176,7 @@ def correct_rtf(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
 
 
 def inspect_rtf(doc: dict[str, Any], clip_id: int) -> list[dict[str, Any]]:
-    require_native(doc, dynamic=True)
+    require_native(doc)
     frames = point_frames(closed_target(doc, clip_id)[2], "caption")
     return [
         dict(index=i, text="".join(c for c, _ in rtf_characters(frame["value"]["text"])))
@@ -1197,7 +1188,7 @@ def inspect_rtf(doc: dict[str, Any], clip_id: int) -> list[dict[str, Any]]:
 def correct_words(
     doc: dict[str, Any], source_id: int, index: int, spec: dict[str, Any]
 ) -> dict[str, Any]:
-    require_native(doc, dynamic=True)
+    require_native(doc)
     result = copy.deepcopy(doc)
     correction_edits(
         spec, point_frames(transcription(result, source_id, index), "string"), words=True
@@ -1209,7 +1200,7 @@ def set_transcription(
     doc: dict[str, Any], source_id: int, index: int, spec: dict[str, Any]
 ) -> dict[str, Any]:
     """Store externally recognized words as native source transcription points."""
-    require_native(doc, dynamic=True)
+    require_native(doc)
     spec_keys(spec, {"words", "replace"}, {"words"})
     if type(source_id) is not int or type(index) is not int:
         raise ValueError("select numeric source ID and zero-based source-track index")
@@ -1280,8 +1271,6 @@ def closed_style_value(name: str, value: Any, *, requested: bool) -> None:
 
 def set_style(doc: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     require_native(doc)
-    if not project.is_native_format10(doc):
-        raise ValueError("use a verified Mac format-10 global closed-caption style contract")
     spec_keys(spec, {"style"}, {"style"})
     requested = spec["style"]
     if not isinstance(requested, dict) or not requested or requested.keys() - CLOSED_STYLE_FIELDS:
@@ -1460,7 +1449,7 @@ def retime(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict[str,
 def dynamic_display(
     doc: dict[str, Any], clip_id: int
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
-    require_native(doc, dynamic=True)
+    require_native(doc)
     path, owner = selected(doc, clip_id)
     definition = owner.get("def")
     if (
@@ -1489,7 +1478,7 @@ def copy_block_transition(
 
 
 def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict[str, Any]:
-    require_native(doc, dynamic=True)
+    require_native(doc)
     keys = {"start", "duration", "definition", "rich", "clock"}
     spec_keys(spec, keys, set())
     if not spec.keys() - {"schema_version", "clock"}:
@@ -1550,21 +1539,6 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
         changes = spec["rich"]
         if not isinstance(changes, dict) or not changes or changes.keys() - DISPLAY_RICH_FIELDS:
             raise ValueError("name supported existing rich display controls")
-        if (
-            "kerning" in changes
-            and result["authoringClientName"]["version"] not in DISPLAY_KERNING_VERSIONS
-        ):
-            raise ValueError("use the verified Mac 2027.0.2 horizontal-spacing contract")
-        if (
-            changes.keys() & DISPLAY_DECORATIONS
-            and result["authoringClientName"]["version"] not in DISPLAY_DECORATION_VERSIONS
-        ):
-            raise ValueError("use the verified Mac 2027.0.2 caption-decoration contract")
-        if (
-            changes.keys() & DISPLAY_FONT_STYLES
-            and result["authoringClientName"]["version"] not in DISPLAY_FONT_STYLE_VERSIONS
-        ):
-            raise ValueError("use the verified Mac 2027.0.2 caption-font-style contract")
         attributes, text = definition.get("textAttributes"), definition.get("text")
         if (
             not isinstance(attributes, dict)
@@ -1724,7 +1698,7 @@ def map_captions(doc: dict[str, Any], clip_id: int, *, closed_only: bool = False
     elif audio["_type"] == "AMFile":
         source, stream = audio_stream(doc, audio)
         if stream.get("transcriptionSet") is True:
-            require_native(doc, dynamic=True)
+            require_native(doc)
             result["words"] = mapped_holds(
                 point_frames(transcription(doc, source["id"], audio["trackNumber"]), "string"),
                 owner,

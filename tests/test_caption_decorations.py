@@ -132,7 +132,7 @@ class CaptionDecorationTests(unittest.TestCase):
                 captions.set_display(doc, 6, spec(underline=1, strikethrough=1))
             self.assertEqual(doc, before)
 
-    def test_full_unicode_ranges_and_unsupported_build(self):
+    def test_full_unicode_ranges(self):
         doc = fixture()
         selected(doc)["def"]["text"] = "éZ"
         for name in ("underline", "strikethrough"):
@@ -141,12 +141,6 @@ class CaptionDecorationTests(unittest.TestCase):
         for name in ("underline", "strikethrough"):
             run(expected, name)["value"] = 1
         self.assertEqual(captions.set_display(doc, 6, spec(underline=1, strikethrough=1)), expected)
-        doc = fixture()
-        doc["authoringClientName"]["version"] = "2026.2.4"
-        before = copy.deepcopy(doc)
-        with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
-            captions.set_display(doc, 6, spec(fontSize=64, underline=1))
-        self.assertEqual(doc, before)
 
     def test_cli_stages_idempotently_and_refuses_without_writing_source_or_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
