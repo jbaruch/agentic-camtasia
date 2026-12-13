@@ -59,10 +59,7 @@ range semantics. On the exercised Mac 2025.0.3 format-9 text callout,
 byte offsets. The string `Unicode: café — 日本語` has 19 Python characters and
 28 UTF-8 bytes. A whole-string `rangeEnd` of 19 omitted the Japanese suffix;
 28 rendered the complete string. A CJK-capable font alone did not repair the
-incorrect ranges. The helper warns when a rich-text frame's maximum range end
-falls short of the UTF-8 byte length for this exact editor identity. It does
-not repair styling ranges or prove font coverage. Other versions and text
-representations require their own indexing probe.
+incorrect ranges. Check the byte range against the text and verify glyph coverage in decoded output.
 
 ## Native generation, source edits, and styling
 
@@ -286,20 +283,16 @@ The tested community `timeline.add_caption` convenience method produced ordinary
 text `Callout` overlays without a caption modifier. Its method name does not
 establish native closed-caption or dynamic-caption serialization.
 
-## Current interchange support
+## Historical VTT interchange
 
-TechSmith's [Mac 2026 version history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History)
-introduces basic VTT import/export in 2026.1. This is vendor-documented support;
-the native SRT probes above target 2025.0.3. A separate 2026.2.4 probe now
-exercises VTT import, native save/reopen, export, reimport, and burned-in output.
-It also creates standalone `Caption`/`captionData` point values. The format-10
-profile admits this observed branch independently of the format-9 corrections.
-Accents and quotation marks survive; native VTT escapes `&` as `&amp;`, and
+The non-executable Mac 2026.2.4 VTT import, export and reimport probe
+produced standalone `Caption` clips with `captionData` points. The 2027.0.2
+profile includes this observed branch. Accents and quotation marks survive; native VTT escapes `&` as `&amp;`, and
 native reimport restores identical cue texts and times. Do not double-escape
 project text or assume every VTT style survives interchange.
 
 The zero-trim probe changes cues at four seconds in the native movie. A
-current-build follow-up retains the two-second trim, `scalar: "1/2"`, and
+Mac 2026.2.4 follow-up retains the two-second trim, `scalar: "1/2"`, and
 one-second timeline offset; both the native VTT export and inspected frames
 confirm cues at 1–2 and 2–4 seconds. Historical (non-executable): in the UI probe, caption export reset the format
 menu to SRT, selecting VTT explicitly and inspecting the file contents was
@@ -307,11 +300,11 @@ needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT.
 Sidecar export is derivable from project JSON and outside local-MP4 scope.
 It remains a backlog candidate.
 
-For historical import failures and text display problems, TechSmith's
-[caption troubleshooting procedure](https://support.techsmith.com/hc/en-us/articles/43374924720397-Captions-Troubleshooting-for-Camtasia-Editor)
-recommends saving a separate SRT/VTT copy as UTF-8 with BOM and importing that
-copy. Preserve the original. Record a residual if no verified non-UI importer
-is available. Check saved cue text and timing against the source.
+For SRT/VTT cue authoring, translate the parsed cue times and text to the
+[caption JSON helper input](helper.md#caption-json-editing) and compare the
+saved cues with the source. A native sidecar importer remains a residual.
+Its smallest probe is to check the Lua inventory for an import entry point
+and try one disposable two-cue SRT if a matching operation is exposed.
 
 ## SAMI and native RTF strings
 
@@ -1394,13 +1387,15 @@ colored highlighting. Stroke changes also alter line wrapping and word-page
 capacity in this specimen. Inspect legibility and layout with the intended font,
 weight and box rather than assuming placement alone preserves them.
 
-A native 600×160 Group around the thin inside control matches its root render.
+In the historical Mac 2026.2.5 UI probe, a native 600×160 Group around the thin inside control matched its root render.
 Changing only the child's placement/weight to outside/8 retains those parent
 bounds and clips the rounded block background. **Edit → Resize Group → To Visible
 Size** changes the parent bounds to 616×176, plus UI bookkeeping, and restores
 complete root-equivalent output. Child payload, parent translation, source clocks
-and audio remain unchanged. Resize the parent explicitly when the new extent
-requires it; the annotation helper preserves independent Group bounds.
+and audio remain unchanged. For explicit sizing, stage Group `widthAttr` and `heightAttr` in the
+candidate JSON and verify the save and render. Automatic visible-size
+calculation is a residual. Probe `setGroupWidthAndHeight` on one scratch
+Group and compare the saved bounds with the 616×176 reference.
 
 Fourteen four-second exports verify 1,680 active-word frames and eight complete
 decoded RGB/PCM pairs across native UI/helper parity, root/Group inside parity,

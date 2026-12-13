@@ -9,7 +9,7 @@ Process steps in order. Do not skip ahead.
 
 Resolve the loaded `skills/camtasia-project/SKILL.md` directory to absolute
 `camtasia_skill_root`. ACR rebases that package reference to the installed skill.
-Target Camtasia Mac 2027. Use native commands without UI interaction.
+Target Camtasia Mac 2027.0.2, build 2027.147, with project format 10.0. Use native commands without UI interaction.
 
 ## Step 1 — Locate evidence
 

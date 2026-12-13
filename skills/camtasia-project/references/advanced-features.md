@@ -884,12 +884,10 @@ hotspot objects without copying those expected objects into the transformation.
 Native **Export as Web Page** produced local Smart Player HTML, JavaScript,
 CSS, MP4, and XMP configuration. Its XMP converts the destination to
 `tscHS:jumpTime="6000"` with a millisecond track rate. Browser playback confirmed
-that clicking the hotspot near the beginning seeks to six seconds. Serve the
-package through HTTP with byte-range support: the first test server without
-ranges could play but could not seek correctly. Keep the complete package;
-a plain MP4 does not carry the clickable player interaction.
+that clicking the hotspot near the beginning seeks to six seconds. The historical test server needed HTTP byte-range support for seeking.
+A local MP4 carries no interactive hotspot behavior.
 
-A JSON-authored format-10 sequence adds current-build runtime proof: six visual
+A JSON-authored format-10 sequence recorded Mac 2026.2.4 runtime evidence: six visual
 clips exercise end pause/Continue, time seek, both URL window choices, timeline
 marker and media-marker targets. After normal Quit, a fresh editor process
 reopens, saves and exports the project again. Both 48-second native movies have
@@ -938,8 +936,7 @@ question objects.
 
 The editor refused insertion on a 640×360 canvas and offered to enlarge it;
 the native adjustment preserved the aspect ratio at 853.333×480. Quizzes require
-at least 640×480 according to that native dialog. Verify dimensions after the
-editor's adjustment rather than assuming a fixed replacement size.
+at least 640×480 according to that native dialog. The observed replacement size was specific to that aspect ratio.
 
 The native local web export paused at the quiz and presented all four question
 types. Correct answers scored **3 correct, 100%**; the short-answer response
@@ -947,8 +944,7 @@ was recorded with a neutral result and excluded from grading. A local mock LMS
 received SCORM 1.2 `LMSInitialize`, question interactions, `cmi.core.score.raw`
 100, `cmi.core.lesson_status` passed, `LMSCommit`, and `LMSFinish`. The exported
 ZIP passed integrity checking and contained `imsmanifest.xml` and local player
-resources. This proves the tested package's local API behavior; verify import,
-resume, completion policy, and reporting in the destination LMS before delivery.
+resources. The historical results cover the tested local API behavior.
 
 The current Mac 2026.2.4/format-10 contract also has a standalone
 [JSON quiz editor](helper.md#quiz-json-editing). A three-quiz, six-question
@@ -1398,7 +1394,9 @@ and inspect new output before delivering a graded project.
 ## Template package roundtrip
 
 The UI-based package probe is non-executable historical evidence. Template
-package operations remain pending a non-UI route.
+package operations remain a residual. Give one owned `.camtemplate` to
+LaunchServices and inspect the resulting document state or template files.
+The recorded specimen used Camtasia Mac 2026.2.4, format 10.
 
 Native **File → Export → Template** produced a ZIP-format `.camtemplate` with
 `templateInfo.json`, a GUID-named `.tsctemplate` JSON document, a preview PNG,

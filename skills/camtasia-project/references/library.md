@@ -14,7 +14,7 @@ without a verified non-UI route there as pending.
 [Mac Library overview](https://support.techsmith.com/hc/en-us/articles/229859268-Using-Camtasia-Editor-Media-Assets-on-Mac)
 describes the user-facing Library. The serialization below is locally observed
 through native creation, export, isolated import, insertion and ungrouping.
-It is not an official complete asset schema or a Windows compatibility claim.
+The observed files establish only the asset fields and companions listed below.
 
 ## Create and export an editable asset
 

@@ -58,7 +58,7 @@ with a same-build reference.
 
 Use the [native verification procedure](../skills/camtasia-project/references/native-verification.md)
 for exact app selection, health preflight, backed-up save/reopen, serialized
-exports and failure recovery. The procedure names all four platform-bound layers and their manual pass
+exports and failure recovery. The procedure names all four platform-bound layers and their pass
 criteria. The Python boundaries remain unit-tested.
 
 ## Interpretation

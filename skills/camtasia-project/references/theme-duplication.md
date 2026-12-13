@@ -40,7 +40,9 @@ applied to separate controls with explicit mappings. Saved theme IDs,
 concrete values, logo source references and renders established the result.
 
 For current work, inspect owned theme definitions and logo resources on disk.
-Record native duplication as pending until a non-UI route is verified.
+Native theme duplication is a residual. Stage a disposable definition with a
+new UUID and an independent copied logo, restart the editor, and probe applying
+the copy with `quick_properties.py`. Compare the saved mapping and logo path.
 Check mapped values and the rendered project with the
 [native adapter procedure](native-verification.md#native-adapter-procedure).
 

@@ -35,21 +35,9 @@ coverage and other render resources unresolved.
 
 ## Standalone bundle verification
 
-A copied two-source native format-9 bundle was converted by Mac 2026.2.4 using
-**Save Converted Project As**. Both source files kept their relative references
-and content hashes inside the new bundle. An explicit native save updated the
-authoring version, as described in [Mac versions](mac-versions.md). The only JSON
-changes were format 9.0→10.0, authoring version 2025.0.3→2026.2.4, and four
-added zero-valued source-track `tag` fields; every other field was preserved.
-
-The editor can retain a previous bundle's media handles during conversion.
-Source existence and the first export do not establish independent resolution.
-The test quit the editor normally, confirmed its process exited, temporarily
-withheld both earlier disposable bundle locations, and reopened the converted
-bundle in a fresh editor process. A positive selected-source handle pointed
-inside that bundle. Its native rerender matched the first export's decoded
-video/audio, and inspected frames showed the expected replacement source.
-Both earlier bundles and their source hashes were restored unchanged afterward.
+A folder move can retain earlier source references in a running editor.
+Verify resolution from the new bundle in a fresh process with the earlier
+locations withheld.
 
 For a disposable relocation probe, preserve the original bytes and source
 manifest, wait for the editor to exit before withholding earlier locations, and verify

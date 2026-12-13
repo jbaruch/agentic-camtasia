@@ -30,6 +30,15 @@ verified. Start with the smallest probe below.
 | Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
 | New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
 | Cursor Path Creator | Probe whether a Lua or AppleScript document command can add a `CursorPath` effect to a disposable `ScreenVMFile`; `cursor_paths.py` edits only existing effects. |
+| Library asset lifecycle | With the editor closed, stage one complete owned `.asset` under a fresh Library name. Restart and probe Lua `createGroupFromAssetProj`. For archive intake, repeat with one uniquely named `.libzip` and inspect its companions and IDs. |
+| Theme duplication | Stage one disposable `.tsctheme` with a new UUID and independent logo. Restart, apply it through `quick_properties.py`, and verify the mapped values and source path. |
+| Blocking document prompts | Withhold one scratch source, then check whether AppleScript document inspection and Lua readback return or time out. Compare the headless export result. Preserve the backup and record any unresolved prompt. |
+| Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
+| Frame extension and unstitch | Probe `media:createExtendedFrame` on one short scratch clip and inspect the saved parent and hold. For unstitching, inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
+| SVG/Lottie native import | Probe `P:canLoadSource` on one self-contained file of each type. If accepted, use `P:createMedia` and compare saved source tracks and headless frames. |
+| Placeholder creation | Probe `P:createPlaceholder` on one scratch clip and compare the saved owner, dimensions and timing. |
+| Template-free caption transition and media clearing | Probe the `mediaAsCallout` transition setters on one caption and the `setQuickProperty*` family on one bound media property. Compare each save with a same-build specimen. |
+
 ## Backlog candidate
 
 Caption SRT/VTT export is derivable from project JSON (`captionData` and

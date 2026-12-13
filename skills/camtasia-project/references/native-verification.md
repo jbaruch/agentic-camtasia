@@ -3,7 +3,7 @@
 Select **Camtasia Mac 2027.0.2, build 2027.147, project format 10.0**.
 Use the sole running editor’s absolute bundle path and a disposable project
 with Mac authoring version `2027.0.2`. See the
-[Mac 2027.0.2 upgrade checks](mac-versions.md#mac-202702-upgrade-checks) for the
+[Mac 2027.0.2 native checks](mac-versions.md#mac-202702-native-checks) for the
 native save, schema and render results on this build.
 
 ## Schema baseline
@@ -88,8 +88,8 @@ For a stalled editor, collect a read-only process sample if available.
 Run `native_health.py` to check editor and privacy-service health. Confirm
 one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
 to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
-open-documents state as a residual (no non-UI route closes another person's documents). Record any blocking prompt as a residual with its
-smallest probe.
+open-documents state as a residual (no non-UI route closes another person's documents). Record a blocking prompt and use the
+[blocking document prompts probe](https://github.com/jbaruch/agentic-camtasia/blob/main/docs/feature-completion-plan.md#ui-only-residuals).
 
 Once stable, use `project.py validate` on the candidate and `project.py diff`
 with the backup first and candidate second. If the saved JSON is unreadable,
@@ -246,8 +246,8 @@ corrections as non-executable historical evidence. The current profile is
 
 | Upstream constraint | Observed native result | Profile correction |
 | --- | --- | --- |
-| Root requires `sourceBin` | A new empty project saves without that key. | Make that key optional; source references still require semantic validation. |
-| Timeline rejects `metadata` | Existing format-9 projects carry recording-dimension metadata. | Admit an object-valued timeline metadata property. |
+| Root requires `sourceBin` | A saved empty project omits that key. | Make that key optional; source references still require semantic validation. |
+| Timeline rejects `metadata` | Historical saves carry recording-dimension metadata. | Admit an object-valued timeline metadata property. |
 | Ordinary-effect enum omits `Border` | Native saves retain `Border`; export accepts the project. The full-canvas probe does not expose an outer outline. | Add the saved identifier to that enum; test visible border geometry separately. |
 | Ordinary-effect enum omits `Colorize` | Native saves retain `Colorize`; an export renders the color change. | Add the identifier to that enum. |
 | Media union omits `Caption` | Dedicated SRT import creates a standalone `Caption` node with `parameters.captionData`; saved output renders both cues. | Add a strict branch for the observed unstyled point-caption clip. |

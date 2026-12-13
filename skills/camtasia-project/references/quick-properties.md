@@ -3,7 +3,8 @@
 For reusable binding, value and media commands, read the
 [helper contract](helper.md#quick-property-json-editing).
 
-These native contracts apply to Camtasia Mac 2026.2.4, format `10.0`, with a
+The UI probes below are non-executable historical evidence from Camtasia Mac
+2026.2.4, format `10.0`, with a
 grouped [Lottie source](lottie.md) and a native Basic text box. TechSmith describes
 [Quick Property assets](https://support.techsmith.com/hc/en-us/articles/360032837791-Customize-the-Intros-Lower-thirds-and-Outros-in-Camtasia-Editor-Video)
 as reusable assets with editable text, colors, fonts, and other controls. These

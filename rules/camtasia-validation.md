@@ -33,4 +33,4 @@ description: Structural checks and editor playback evidence for Camtasia work
 - The Platform-Bound Untestable Carve-Out covers live Camtasia execution of `native_roundtrip.applescript`, `native_lua.applescript`, and Lua through CamtasiaMCP.
 - The carve-out also covers CLExporter rendering.
 - Deterministic Python code remains subject to unit testing.
-- Follow the manual adapter procedure in `skills/camtasia-project/references/native-verification.md`.
+- Follow the non-UI adapter procedure in `skills/camtasia-project/references/native-verification.md`.
