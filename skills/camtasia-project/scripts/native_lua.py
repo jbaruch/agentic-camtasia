@@ -564,8 +564,22 @@ def timing_target(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     )
 
 
-def require_cut_frame(doc: dict[str, Any], media_type: str, seconds: Fraction, label: str) -> None:
-    if media_type == "AMFile":
+def audio_only(media: object) -> bool:
+    if not isinstance(media, dict):
+        return False
+    kind = media.get("_type")
+    if kind == "StitchedMedia":
+        children = media.get("medias")
+        return isinstance(children, list) and bool(children) and all(map(audio_only, children))
+    if kind == "UnifiedMedia":
+        return audio_only(media.get("video")) and audio_only(media.get("audio"))
+    return kind == "AMFile"
+
+
+def require_cut_frame(
+    doc: dict[str, Any], media: dict[str, Any], seconds: Fraction, label: str
+) -> None:
+    if audio_only(media):
         return
     fps = project.number(doc.get("videoFormatFrameRate"))
     if fps <= 0 or (seconds * fps).denominator != 1:
@@ -581,7 +595,7 @@ def split(doc: dict[str, Any], args: argparse.Namespace) -> str:
     ticks = whole_ticks(seconds, project.number(doc.get("editRate")), "--at")
     if not start < ticks < start + duration:
         raise ValueError("--at must be strictly inside the clip on the timeline")
-    require_cut_frame(doc, c["type"], seconds, "--at")
+    require_cut_frame(doc, c["media"], seconds, "--at")
     lane, position = c["lane"], c["position"]
     return (
         CUT_TIMING
@@ -612,10 +626,10 @@ def trim(doc: dict[str, Any], args: argparse.Namespace) -> str:
     if start + end == 0 or start + end >= m["duration"]:
         raise ValueError("trim must remove some time and leave a positive clip duration")
     if start:
-        require_cut_frame(doc, c["type"], (m["start"] + start) / edit_rate, "new --start edge")
+        require_cut_frame(doc, m, (m["start"] + start) / edit_rate, "new --start edge")
     if end:
         new_end = m["start"] + m["duration"] - end
-        require_cut_frame(doc, c["type"], new_end / edit_rate, "new --end edge")
+        require_cut_frame(doc, m, new_end / edit_rate, "new --end edge")
     actions = "".join(
         f"m:trim{edge}({amount})\n" for edge, amount in (("Start", start), ("End", end)) if amount
     )
