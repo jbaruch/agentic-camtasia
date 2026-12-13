@@ -280,7 +280,7 @@ def local_png_references(source: Path, document: Document) -> list[tuple[int, Pa
         paths: set[Path] = set()
         for href in references(node):
             value = href.value
-            if value.startswith("file:///"):
+            if value[:8].lower() == "file:///":
                 uri = urlsplit(value)
                 if uri.query or uri.fragment:
                     continue

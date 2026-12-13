@@ -16,7 +16,10 @@ folder. SVGs with local absolute PNG references receive a copy in the same
 layout with PNG bytes embedded. Inspect reports these dependencies on the SVG
 source row as svgPngs (imageIndex, path, resolvedPath, sizeBytes, sha256). Review
 the PNGs and their redistribution rights when selecting the SVG source.
-Missing PNGs or SVGs that cannot be inspected or safely rewritten refuse.
+When the report has a non-null svgDependenciesSha256, pass it to stage as
+--expected-svg-sha256. It binds the SVG hashes and the PNG dependency records
+to the caller's inspection. Stage verifies the exact bytes it embeds against
+those records. Missing or changed dependencies and unsafe rewrites refuse.
 Ordinary internal paths survive. Bundle symlinks/special files refuse;
 external source symlinks are snapshotted as regular independent copies. All hard
 links are broken. Empty directories and file modes survive; no xattr, resource
@@ -27,9 +30,10 @@ project hash and stable source/companion content. Work happens in
 a disposable sibling directory before publication. An identical complete output
 is a no-op; aliases, nested outputs and different occupied outputs refuse.
 There is no continuity-state file. Stdout schema_version 1 owner camtasia-bundles
-contains projectSha256, the live source manifest, companion hashes and limits;
+contains projectSha256, svgDependenciesSha256, the live source manifest,
+companion hashes and limits;
 stage adds output, candidateSha256, written and a destination source manifest.
-Readers recheck the live files; retained reports authorize no future mutation.
+Stage rechecks the live files and document ownership.
 allSourcesBundled is source-bin containment, not full dependency closure. Fonts,
 other SVG/Lottie resources, installation assets and licenses require their own checks.
 No input is changed. nativeVerified is always false; save/reopen, relocate with
@@ -97,6 +101,7 @@ def inspect_bundle(source: Path) -> tuple[dict[str, Any], bytes, dict[str, Any]]
     directories, companions = tree(source)
     doc, raw = project.load(source)
     manifest = project.source_manifest(doc, raw, source)
+    svg_dependencies = []
     for row in manifest["sources"]:
         stored = Path(row["storedPath"])
         row["referenceKind"] = "absolute" if stored.is_absolute() else "relative"
@@ -135,6 +140,8 @@ def inspect_bundle(source: Path) -> tuple[dict[str, Any], bytes, dict[str, Any]]
                         )
                     )
                 row["svgPngs"] = pngs
+                if pngs:
+                    svg_dependencies.append((row["sourceId"], row["sha256"], pngs))
         else:
             row["referenceKind"] = "unresolved"
     return (
@@ -145,6 +152,11 @@ def inspect_bundle(source: Path) -> tuple[dict[str, Any], bytes, dict[str, Any]]
             owner="camtasia-bundles",
             ok=manifest["ok"],
             projectSha256=project.digest(raw),
+            svgDependenciesSha256=(
+                project.digest(json.dumps(svg_dependencies, sort_keys=True).encode())
+                if svg_dependencies
+                else None
+            ),
             sources=manifest,
             directories=sorted(directories),
             companions=companions,
@@ -180,7 +192,14 @@ def copy_snapshot(source: Path, output: Path, expected: dict[str, Any]) -> None:
     output.chmod(expected.get("mode", stat.S_IMODE(before.st_mode)))
 
 
-def stage_bundle(source: Path, output: Path, expected: str, selected: list[int]) -> dict[str, Any]:
+def stage_bundle(
+    source: Path,
+    output: Path,
+    expected: str,
+    selected: list[int],
+    *,
+    expected_svg: str | None = None,
+) -> dict[str, Any]:
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("supply the inspected project SHA-256")
     doc, raw, report = inspect_bundle(source)
@@ -198,6 +217,12 @@ def stage_bundle(source: Path, output: Path, expected: str, selected: list[int])
         raise ValueError("choose an output outside the input bundle and its ancestors")
     if project.digest(raw) != expected:
         raise ValueError("project changed; inspect the saved bundle and supply its current SHA-256")
+    if report["svgDependenciesSha256"] != expected_svg:
+        raise ValueError(
+            "SVG dependency hash missing or changed; rerun inspection, review the SVG and PNG "
+            "dependencies, and pass the reported svgDependenciesSha256 as --expected-svg-sha256 "
+            "when present"
+        )
     if not project.is_native_format10(doc):
         raise ValueError(
             "use a verified Mac format-10 project saved by Camtasia 2027.0.2 or record a residual"
@@ -331,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     stage = commands.add_parser("stage")
     stage.add_argument("project", type=Path)
     stage.add_argument("--expected-sha256", required=True)
+    stage.add_argument("--expected-svg-sha256")
     stage.add_argument("--copy-source", type=int, action="append", default=[])
     stage.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -338,7 +364,13 @@ def main(argv: list[str] | None = None) -> int:
         result = (
             inspect_bundle(args.project)[2]
             if args.command == "inspect"
-            else stage_bundle(args.project, args.output, args.expected_sha256, args.copy_source)
+            else stage_bundle(
+                args.project,
+                args.output,
+                args.expected_sha256,
+                args.copy_source,
+                expected_svg=args.expected_svg_sha256,
+            )
         )
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1

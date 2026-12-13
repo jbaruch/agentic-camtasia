@@ -50,6 +50,7 @@ class BundleTests(unittest.TestCase):
             changes.get("output", self.output),
             changes.get("expected", self.expected),
             changes.get("selected", [1]),
+            expected_svg=changes.get("expected_svg"),
         )
 
     def external(self, folder="outside", content=b"external bytes"):
@@ -138,13 +139,31 @@ class BundleTests(unittest.TestCase):
         file_uri = self.root / "encoded space.PNG"
         for image in (absolute, file_uri):
             image.write_bytes(png())
-        href = file_uri.as_uri().encode()
+        href = file_uri.as_uri().replace("file:", "FILE:", 1).encode()
         raw = svg(os.fsencode(absolute)).replace(
             b"</s:svg>", b'<s:image href="' + href + b'" width="2" height="2"/></s:svg>'
         )
         original = self.use_svg(raw)
-        report = self.stage()
-        self.assertFalse(self.stage()["written"])
+        reviewed = bundles.inspect_bundle(self.source)[2]
+        expected_svg = reviewed["svgDependenciesSha256"]
+        args = [
+            "stage",
+            str(self.source),
+            "--expected-sha256",
+            self.expected,
+            "--copy-source",
+            "1",
+            "--output",
+            str(self.output),
+        ]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(bundles.main(args), 1)
+            self.assertIn("--expected-svg-sha256", json.loads(err.getvalue())["error"])
+            self.assertFalse(self.output.exists())
+            self.assertEqual(bundles.main(args + ["--expected-svg-sha256", expected_svg]), 0)
+        report = json.loads(out.getvalue())
+        self.assertFalse(self.stage(expected_svg=expected_svg)["written"])
         pngs = report["sources"]["sources"][0]["svgPngs"]
         self.assertEqual([row["path"] for row in pngs], [str(absolute), str(file_uri)])
         self.assertEqual([row["sha256"] for row in pngs], [project.digest(png())] * 2)
@@ -175,12 +194,14 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"art.svg: SVG image 0 missing PNG.*photo.png"):
             self.stage()
         image.write_bytes(b"invalid PNG")
+        reviewed = bundles.inspect_bundle(self.source)[2]
         with self.assertRaisesRegex(ValueError, r"art.svg: cannot embed SVG PNGs: .*PNG signature"):
-            self.stage()
+            self.stage(expected_svg=reviewed["svgDependenciesSha256"])
         image.write_bytes(png())
         self.use_svg(svg(href, attributes=b'href="other.png"'))
+        reviewed = bundles.inspect_bundle(self.source)[2]
         with self.assertRaisesRegex(ValueError, r"art.svg: cannot embed SVG PNGs: .*unambiguous"):
-            self.stage()
+            self.stage(expected_svg=reviewed["svgDependenciesSha256"])
         self.assertFalse(self.output.exists())
         self.assertFalse(list(self.root.glob(".camtasia-bundle-*")))
 
@@ -188,6 +209,7 @@ class BundleTests(unittest.TestCase):
         image = self.root / "photo.png"
         image.write_bytes(png())
         self.use_svg(svg(os.fsencode(image)))
+        reviewed = bundles.inspect_bundle(self.source)[2]
         copy_snapshot = bundles.copy_snapshot
 
         def change_image(source, output, expected):
@@ -197,7 +219,28 @@ class BundleTests(unittest.TestCase):
 
         with patch.object(bundles, "copy_snapshot", side_effect=change_image):
             with self.assertRaisesRegex(ValueError, "PNG.*changed before staging"):
-                self.stage()
+                self.stage(expected_svg=reviewed["svgDependenciesSha256"])
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".camtasia-bundle-*")))
+
+    def test_svg_png_symlink_retargeted_after_inspection_refuses_staging(self):
+        original = self.root / "original.png"
+        replacement = self.root / "replacement.png"
+        original.write_bytes(png())
+        replacement.write_bytes(png(7, 11))
+        link = self.root / "photo.png"
+        link.symlink_to(original)
+        self.use_svg(svg(os.fsencode(link)))
+        reviewed = bundles.inspect_bundle(self.source)[2]
+
+        link.unlink()
+        link.symlink_to(replacement)
+
+        with self.assertRaisesRegex(ValueError, "SVG dependency hash missing or changed"):
+            self.stage(
+                expected=reviewed["projectSha256"],
+                expected_svg=reviewed["svgDependenciesSha256"],
+            )
         self.assertFalse(self.output.exists())
         self.assertFalse(list(self.root.glob(".camtasia-bundle-*")))
 

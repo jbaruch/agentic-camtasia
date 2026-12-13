@@ -226,7 +226,8 @@ class ExportTests(unittest.TestCase):
         self.project.write_text(json.dumps(doc))
         svg_path = self.root / "media/art.svg"
         image = self.root / "outside PNG.png"
-        for href in (os.fsencode(image), image.absolute().as_uri().encode()):
+        file_uri = image.absolute().as_uri().encode()
+        for href in (os.fsencode(image), file_uri, file_uri.replace(b"file:", b"FiLe:", 1)):
             with self.subTest(href=href):
                 svg_path.write_bytes(svg(href))
                 with self.assertRaisesRegex(

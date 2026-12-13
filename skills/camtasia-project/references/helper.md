@@ -284,8 +284,11 @@ python3 -B "{camtasia_skill_root}/scripts/bundles.py" inspect "<saved.cmproj>"
 python3 -B "{camtasia_skill_root}/scripts/bundles.py" stage "<saved.cmproj>" --expected-sha256 "<inspected hash>" --copy-source 1 --copy-source 2 --output "<new.cmproj>"
 ```
 
-Select the actual inspected source IDs after reviewing their reported SVG PNG
-dependencies. The destination parent must exist.
+Use the inspection's `projectSha256` for `--expected-sha256`. Select the actual
+inspected source IDs after reviewing their reported SVG PNG dependencies. When
+`svgDependenciesSha256` is non-null, also pass that value from the same inspection
+as `--expected-svg-sha256`. If staging reports a mismatch, inspect and review the
+dependencies again before retrying. The destination parent must exist.
 Successful staging returns `nativeVerified: false`. Run the structural helper
 and matching-editor save/reopen/relocation/export checks before delivery.
 
