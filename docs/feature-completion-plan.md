@@ -36,7 +36,6 @@ verified. Start with the smallest probe below.
 | Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
 | Frame extension and unstitch | Probe `media:createExtendedFrame` on one short scratch clip and inspect the saved parent and hold. For unstitching, inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
 | SVG/Lottie native import | Probe `P:canLoadSource` on one self-contained file of each type. If accepted, use `P:createMedia` and compare saved source tracks and headless frames. |
-| Placeholder creation | Probe `P:createPlaceholder` on one scratch clip and compare the saved owner, dimensions and timing. |
 | Template-free caption transition and media clearing | Probe the `mediaAsCallout` transition setters on one caption and the `setQuickProperty*` family on one bound media property. Compare each save with a same-build specimen. |
 
 ## Caption sidecar delivery
