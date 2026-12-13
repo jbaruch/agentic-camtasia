@@ -1138,8 +1138,22 @@ def clip_differences(
             yield {"path": path, "change": "added", "after": clip_report(right)}
 
 
+def _lsof_file_fields(output: str) -> Iterator[dict[str, str]]:
+    fields: dict[str, str] | None = None
+    for line in output.split("\n"):
+        field = line[:1]
+        if field in ("p", "f"):
+            if fields is not None:
+                yield fields
+            fields = {} if field == "f" else None
+        elif fields is not None and field in ("D", "i", "n"):
+            fields[field] = line[1:]
+    if fields is not None:
+        yield fields
+
+
 def ensure_closed(target: Path) -> None:
-    """Check marker plus macOS process handles; uncertainty refuses writes."""
+    """Refuse recovery data and project handles except cached bundle media."""
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
         raise ValueError(f"{marker} has recovery/live data; save and close the project in Camtasia")
@@ -1158,24 +1172,74 @@ def ensure_closed(target: Path) -> None:
     if running.returncode != 0:
         raise ValueError(f"cannot check Camtasia processes: {running.stderr.strip()}")
     held = subprocess.run(
-        ["lsof", "-Fn", "-p", ",".join(running.stdout.split())],
+        ["lsof", "-FDfin", "-p", ",".join(running.stdout.split())],
         capture_output=True,
         text=True,
         check=False,
     )
     if held.returncode != 0 or not held.stdout:
         raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
-    bundle = target.parent if target.parent.suffix.lower() == ".cmproj" else None
-    for line in held.stdout.splitlines():
-        if line.startswith("n/"):
-            opened = Path(line[1:]).resolve()
-            if opened == target.resolve() or (
-                bundle is not None and opened.is_relative_to(bundle.resolve())
+    resolved_target = target.resolve()
+    target_stat = resolved_target.stat()
+    target_identity = (target_stat.st_dev, target_stat.st_ino)
+    bundle = target.parent.resolve() if target.parent.suffix.lower() == ".cmproj" else None
+    candidate_parents = {
+        tuple(part.casefold() for part in parent.parts)
+        for parent in ((target.parent.absolute(), bundle) if bundle is not None else ())
+    }
+    for fields in _lsof_file_fields(held.stdout):
+        try:
+            identity = (int(fields.get("D", ""), 16), int(fields.get("i", "")))
+        except ValueError:
+            identity = None
+        if identity == target_identity:
+            raise ValueError(
+                f"Camtasia holds the project JSON at {resolved_target}; "
+                "save and close the project in Camtasia before retrying"
+            )
+        name = fields.get("n", "")
+        if bundle is None or not name.startswith("/"):
+            continue
+        reported = Path(os.path.normpath(name))
+        parts = tuple(part.casefold() for part in reported.parts)
+        # Only bundle companions need path inspection.
+        if not any(parts[: len(parent)] == parent for parent in candidate_parents):
+            continue
+        opened = reported
+        try:
+            opened = reported.resolve()
+            opened_stat = opened.stat()
+        except FileNotFoundError:
+            opened_stat = None  # Still check the bundle path for a vanished handle.
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+            ) from exc
+        # lsof can spell the bundle directory with different casing too.
+        bundle_prefix = Path(*opened.parts[: len(bundle.parts)])
+        try:
+            in_bundle = bundle_prefix == bundle or bundle_prefix.samefile(bundle)
+        except FileNotFoundError:
+            in_bundle = False
+        except OSError as exc:
+            raise ValueError(
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+            ) from exc
+        if in_bundle:
+            relative_parts = opened.parts[len(bundle.parts) :]
+            if (
+                len(relative_parts) > 1
+                and relative_parts[0] == "media"
+                and identity is not None
+                and opened_stat is not None
+                and stat.S_ISREG(opened_stat.st_mode)
             ):
-                raise ValueError(
-                    f"Camtasia holds {opened}; save and close the target before applying. "
-                    "If it is already closed, quit Camtasia normally to release cached handles"
-                )
+                continue
+            raise ValueError(
+                f"Camtasia holds {opened} inside the project bundle; "
+                "save and close the project in Camtasia before retrying. "
+                "If it is already closed, quit Camtasia normally to release the handle"
+            )
 
 
 def protected(doc: dict[str, Any], selector: str) -> dict[str, Any]:
