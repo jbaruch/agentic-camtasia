@@ -9,7 +9,9 @@ prefixes, whitespace, quoting, numeric precision, comments, geometry, unknown
 elements, other references and font declarations remain byte-for-byte intact.
 Equivalent href/xlink:href pairs change together; conflicting pairs, missing
 references, duplicate IDs, dynamic hrefs, active content and incompatible MIME
-hints refuse embedding. No stored URL/file reference is opened or executed.
+hints refuse embedding. CLI commands read the supplied SVG and any explicitly
+selected PNG only. Bundle inspection/staging and export preflight also use
+local_png_references to check stored absolute local PNG paths.
 
 SVG parsing requires namespace-qualified SVG and UTF-8/ASCII source bytes;
 DTDs/custom entities and other encodings refuse. This is not a full SVG validator.
@@ -40,6 +42,7 @@ import os
 from pathlib import Path
 import sys
 from typing import Any
+from urllib.parse import unquote, urlsplit
 from xml.parsers import expat
 
 import lottie_images
@@ -265,6 +268,47 @@ def reference_kind(value: str) -> str:
     return "fragment" if value.startswith("#") else lottie_images.reference_kind(value, "")
 
 
+def read_document(source: Path) -> Document:
+    try:
+        return Document(lottie_images.read_file(source, "SVG"))
+    except ValueError as exc:
+        raise ValueError(f"{source}: {exc}") from exc
+
+
+def local_png_references(source: Path, document: Document) -> list[tuple[int, Path]]:
+    """Stat stored absolute paths and case-insensitive local file URIs for PNGs.
+
+    Follow symlinks to check for regular files. Missing or nonregular targets
+    refuse, and malformed references or filesystem errors can propagate.
+    Export preflight uses this check without reading PNG contents. Bundle
+    inspection resolves and hashes the PNG files, and staging rereads the
+    reviewed resolved paths for embedding.
+    """
+    result = []
+    for index, node in enumerate(document.images):
+        paths: set[Path] = set()
+        for href in references(node):
+            value = href.value
+            if value[:8].lower() == "file:///":
+                uri = urlsplit(value)
+                if uri.query or uri.fragment:
+                    continue
+                value = unquote(uri.path, errors="strict")
+            if not value.startswith("/") or value.startswith("//"):
+                continue
+            path = Path(value)
+            if path.suffix.lower() != ".png" or path in paths:
+                continue
+            if "\0" in value or not path.is_file():
+                raise ValueError(
+                    f"{source}: SVG image {index} missing PNG {value!r}; restore the file or "
+                    "embed a valid replacement before staging or exporting"
+                )
+            paths.add(path)
+            result.append((index, path))
+    return result
+
+
 def eligible(document: Document, node: Element) -> list[Attribute]:
     if document.active:
         raise ValueError(
@@ -371,7 +415,6 @@ def inventory(document: Document) -> dict[str, Any]:
 def embed_png(
     document: Document, raw: bytes, *, image_id: str | None = None, image_index: int | None = None
 ) -> tuple[bytes, int]:
-    lottie_images.png_size(raw)
     if (image_id is None) == (image_index is None):
         raise ValueError("select exactly one image ID or zero-based image index from inspection")
     if image_id is not None:
@@ -386,15 +429,21 @@ def embed_png(
         if type(image_index) is not int or not 0 <= image_index < len(document.images):
             raise ValueError("select an existing zero-based SVG image index from inspection")
         index, node = image_index, document.images[image_index]
-    refs = eligible(document, node)
-    replacement = (lottie_images.PNG_DATA_PREFIX + base64.b64encode(raw).decode("ascii")).encode(
-        "ascii"
-    )
+    return embed_pngs(document, {index: raw}), index
+
+
+def embed_pngs(document: Document, images: dict[int, bytes]) -> bytes:
+    edits = []
+    for index, raw in images.items():
+        lottie_images.png_size(raw)
+        refs = eligible(document, document.images[index])
+        replacement = lottie_images.PNG_DATA_PREFIX.encode("ascii") + base64.b64encode(raw)
+        edits.extend((ref.start, ref.end, replacement) for ref in refs)
     candidate = document.raw
-    for attribute in sorted(refs, key=lambda item: item.start, reverse=True):
-        candidate = candidate[: attribute.start] + replacement + candidate[attribute.end :]
+    for start, end, replacement in sorted(edits, reverse=True):
+        candidate = candidate[:start] + replacement + candidate[end:]
     Document(candidate)
-    return candidate, index
+    return candidate
 
 
 def stage(source: Path, output: Path, raw: bytes) -> bool:

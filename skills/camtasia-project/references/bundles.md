@@ -8,12 +8,22 @@ opaque companion files and empty directories, and changes external source paths
 to relative paths in the new bundle. It preserves project identity, source IDs,
 streams, timing, effects, captions, reset data and unknown project values.
 
-The result establishes source-bin file containment. Physical fonts and
-application resources require separate licensed delivery; logical installation
-selectors are retained unresolved. SVG/Lottie internal references retain their
-[image](svg-images.md) and [animation](lottie-images.md) contracts. Bookmarks,
-font resolution, installation assets and native rendering require target-editor
-checks. A successful source report alone does not establish complete portability.
+For SVG sources, `inspect` reports absolute local PNG dependencies in
+`svgPngs` on the source row. Review those paths, hashes and redistribution
+rights before selecting the SVG's source ID. Inspection follows the stored
+local PNG path, resolves symlinks and reads the resolved file to record its
+size and hash. Pass the inspection's `svgDependenciesSha256` as
+`--expected-svg-sha256` when present. Staging repeats inspection, then reads the
+reviewed resolved paths and verifies the bytes it embeds. A symlink retargeted
+since inspection or a changed dependency requires fresh inspection and review.
+The staged project points to an embedded SVG copy with the source SVG's mode.
+The input and existing bundle companions keep their original bytes. Missing or
+unreadable dependencies and unsafe or invalid replacements return exit 1 with
+a diagnostic. See the [SVG project workflow](svg-images.md#project-workflow).
+
+The result establishes source-bin file containment and stages the supported SVG
+PNGs. Other SVG and [Lottie](lottie-images.md) dependencies, bookmarks, fonts,
+installation assets and native rendering require separate checks.
 
 ## Native relocation verification
 

@@ -9,9 +9,11 @@ internal raster, font or stylesheet closure.
 
 `skills/camtasia-project/scripts/svg_images.py` owns parsing, selection,
 byte preservation and refusal behavior in its module docstring, `Document`,
-`eligible`, `embed_png` and `stage` contracts. It reads a standalone SVG,
-not a Camtasia project. It never follows stored references, fetches remote
-resources, executes SVG content or copies fonts/installation resources.
+`eligible`, `embed_png` and `stage` contracts. The standalone CLI reads the
+supplied SVG and, for embedding, the explicitly selected PNG. The CLI leaves
+stored references untouched during inspection and replaces only the selected
+reference during embedding. It performs no filesystem lookup of stored
+references, remote fetches or SVG execution.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/svg_images.py" inspect "<source.svg>"
@@ -68,6 +70,15 @@ and action guidance on stderr. An unmet gate retains its stdout inventory.
 Staging may succeed while other images remain external; inspect the report.
 
 ## Project workflow
+
+For a complete project, [bundle staging](bundles.md) can embed PNGs already
+named by supported absolute local references. Bundle inspection and export
+preflight read the SVG and stat the referenced PNG paths, following symlinks.
+`local_png_references` in `skills/camtasia-project/scripts/svg_images.py` owns
+the supported reference forms, including case-insensitive `file:` schemes.
+Missing or nonregular PNG targets and lookup errors fail the project operation.
+Export preflight checks these paths before rendering and leaves PNG contents
+unread. Use the standalone workflow below to embed an explicit replacement.
 
 1. Preserve the source SVG, intended PNG and original project. Inspect and hash
    each selected image reference, then stage a separate SVG candidate.
