@@ -74,6 +74,7 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -94,6 +95,9 @@ OPEN_WAIT = 120
 CAMTASIA_AUTOSAVE_DIR = Path(
     "~/Library/Application Support/TechSmith/Camtasia/AutoSave"
 ).expanduser()
+AUTOSAVE_FILENAME = re.compile(
+    r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}-([1-9][0-9]*)-[0-9a-fA-F]+\.tscproj"
+)
 PREFERENCES = "com.techsmith.camtasia"
 WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
 CONSTRUCTORS = {
@@ -942,11 +946,12 @@ end
 finish({{before = before, after = after}})
 """
     )
-    autosaves = autosave_names()
+    has_media = bool(sources["sources"])
+    autosaves = autosave_names() if has_media else set()
     fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
-    candidate = Path(fields["candidate"])
-    saved, _ = project.load(candidate)
-    fields |= retire_library_autosaves(autosaves, candidate, saved, fields["editor"])
+    fields.update(autosaveRemoved=[], autosaveRetained=[])
+    if has_media:
+        fields |= retire_library_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     return fields
 
 
@@ -956,72 +961,87 @@ def autosave_names() -> set[str]:
         return {entry.name for entry in CAMTASIA_AUTOSAVE_DIR.iterdir()}
     except FileNotFoundError:
         return set()
+    except OSError as exc:
+        raise ValueError(
+            f"Cannot list {CAMTASIA_AUTOSAVE_DIR}: {exc}. Check access to the AutoSave directory."
+        ) from exc
 
 
 def snapshot_sources(doc: dict[str, Any]) -> list[str]:
-    return sorted(
-        str(entry.get("src")) for entry in doc.get("sourceBin", []) if isinstance(entry, dict)
-    )
+    source_bin = doc.get("sourceBin")
+    if not isinstance(source_bin, list):
+        raise ValueError("expected a sourceBin array")
+    sources: list[str] = []
+    for entry in source_bin:
+        src = entry.get("src") if isinstance(entry, dict) else None
+        if not isinstance(src, str) or not src:
+            raise ValueError("expected a nonempty sourceBin entry src")
+        sources.append(src)
+    return sorted(sources)
 
 
 def retire_library_autosaves(
-    before: set[str], candidate: Path, saved: dict[str, Any], editor: dict[str, Any]
+    before: set[str], candidate: Path, editor: dict[str, Any]
 ) -> dict[str, Any]:
-    """Remove the autosave snapshots this insert made, after a confirmed save and close.
-
-    Creating a Group from an asset makes Camtasia write a crash-recovery copy of the
-    edited project. The copy survives save and close, and reopening the candidate in
-    the same editor process stalls on it. Remove only snapshots that are new since
-    `before`, carry this session's editor PID and parse as the saved project. Leave
-    everything else for recovery and report it.
+    """After confirmed save and close, remove new snapshots with the editor PID
+    in the filename's PID field and sorted sourceBin[].src equal to the candidate's.
     """
     new: list[str] = []
+    removed: list[str] = []
     try:
         new = sorted(autosave_names() - before)
         if not new:
             return dict(autosaveRemoved=[], autosaveRetained=[])
         pid = editor.get("pid")
-        if not isinstance(pid, int):
-            raise ValueError("the editor PID is unverified, so no snapshot can be matched")
-        owned = [name for name in new if f"-{pid}-" in name and name.endswith(".tscproj")]
-        retained = [name for name in new if name not in owned]
-        removed: list[str] = []
-        error = ""
-        if owned:
+        if type(pid) is not int or pid <= 0:
+            raise ValueError("the editor PID is unverified")
+        matching_pid = [
+            name
+            for name in new
+            if (match := AUTOSAVE_FILENAME.fullmatch(name)) and match[1] == str(pid)
+        ]
+        matches: list[Path] = []
+        if matching_pid:
             # The save and close are confirmed only once no document remains open.
-            applescript("empty", candidate, editor)
+            if applescript("empty", candidate, editor) is not True:
+                raise ValueError("Camtasia did not confirm that all documents are closed")
+            saved, _ = project.load(candidate)
             expected = snapshot_sources(saved)
-            for name in owned:
+            for name in matching_pid:
                 snapshot = CAMTASIA_AUTOSAVE_DIR / name
                 if snapshot.is_symlink() or not snapshot.is_file():
-                    retained.append(name)
                     continue
                 try:
                     doc, _ = project.load(snapshot)
-                except (OSError, ValueError):
-                    retained.append(name)
-                    continue
-                if snapshot_sources(doc) != expected:
-                    retained.append(name)
-                    continue
-                try:
-                    snapshot.unlink()
-                except OSError as exc:
-                    retained.append(name)
-                    error = f"{error} {name}: {exc}.".strip()
-                else:
-                    removed.append(name)
-        return dict(
-            autosaveRemoved=removed,
-            autosaveRetained=sorted(retained),
-            **({"autosaveError": error} if error else {}),
-        )
+                    if snapshot_sources(doc) == expected:
+                        matches.append(snapshot)
+                except (ValueError, RecursionError):
+                    continue  # Malformed snapshots cannot be attributed to this session.
+        for snapshot in matches:
+            snapshot.unlink()
+            removed.append(snapshot.name)
     except (OSError, ValueError) as exc:
-        return dict(
-            autosaveRemoved=[],
-            autosaveRetained=new,
-            autosaveError=f"Left Camtasia autosave snapshots in place: {exc}",
+        retained = [name for name in new if name not in removed]
+        locations = ", ".join(str(CAMTASIA_AUTOSAVE_DIR / name) for name in retained)
+        location_detail = (
+            f"Retained AutoSave paths: {locations}."
+            if locations
+            else f"Check {CAMTASIA_AUTOSAVE_DIR} for retained snapshots."
         )
+        error = (
+            f"AutoSave cleanup failed: {exc}. Preserve the saved candidate at {candidate}. "
+            f"{location_detail} Follow the native recovery procedure before reopening the candidate."
+        )
+        return dict(
+            ok=False,
+            error=error,
+            autosaveRemoved=removed,
+            autosaveRetained=retained,
+            autosaveError=error,
+        )
+    return dict(
+        autosaveRemoved=removed, autosaveRetained=[name for name in new if name not in removed]
+    )
 
 
 def library_media_copies(
@@ -1606,7 +1626,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
-    print(json.dumps(result))
+    print(json.dumps(result), file=sys.stdout if result["ok"] else sys.stderr)
     return 0 if result["ok"] else 1
 
 

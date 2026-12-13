@@ -1077,6 +1077,7 @@ class CommandTests(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc))
         # The commands drive the macOS editor; CI exercises them with session mocked.
         self.enterContext(patch.object(native_lua.sys, "platform", "darwin"))
+        self.enterContext(patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", self.root / "AutoSave"))
 
     def run_main(self, *argv: str) -> tuple[int, dict]:
         out, err = io.StringIO(), io.StringIO()
@@ -1453,15 +1454,20 @@ class CommandTests(unittest.TestCase):
         autosaves = self.root / "AutoSave"
         autosaves.mkdir()
         timing = {"start": TICKS, "duration": 2 * TICKS}
-        sources = [{"id": 20, "src": "picture.png"}]
+        (self.root / "existing.png").write_bytes(b"existing image")
+        sources = [{"id": 20, "src": "picture.png"}, {"id": 30, "src": "existing.png"}]
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        owned = f"{uuid}-7-0001.tscproj"
+        other_sources = f"{uuid}-7-0002.tscproj"
+        other_pid = f"{uuid}-70-0003.tscproj"
+        bad_name = f"{uuid}-8-7-0004.tscproj"
+        bad_json = f"{uuid}-7-0005.tscproj"
+        bad_bin = f"{uuid}-7-0006.tscproj"
+        bad_entry = f"{uuid}-7-0007.tscproj"
+        preexisting = f"{uuid}-7-0000.tscproj"
 
-        def snapshot(name: str, *, src: str = "picture.png", text: str | None = None) -> None:
-            body = (
-                text
-                if text is not None
-                else json.dumps(dict(document([]), sourceBin=[{"id": 20, "src": src}]))
-            )
-            (autosaves / name).write_text(body)
+        def snapshot(name: str, source_bin: object) -> None:
+            (autosaves / name).write_text(json.dumps(dict(document([]), sourceBin=source_bin)))
 
         def fake_save(path, body, should_save, _editor, _timeout):
             saved, _ = project.load(path)
@@ -1472,16 +1478,19 @@ class CommandTests(unittest.TestCase):
                 saved_media(9, _type="Group", tracks=children, **timing)
             )
             path.write_text(json.dumps(saved))
-            snapshot("6F0C-7-ab12.tscproj")  # this insert's snapshot
-            snapshot("9A1D-7-cd34.tscproj", src="other.png")  # sources differ
-            snapshot("3B2E-8-ef56.tscproj")  # another editor process
-            snapshot("5C4F-7-0a1b.tscproj", text="{not json")  # unreadable
+            snapshot(owned, sources[::-1])
+            snapshot(other_sources, [{"id": 20, "src": "other.png"}])
+            snapshot(other_pid, sources)
+            snapshot(bad_name, sources)
+            (autosaves / bad_json).write_text("{not json")
+            snapshot(bad_bin, None)
+            snapshot(bad_entry, [*sources, "invalid row"])
             return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
 
-        snapshot("0E9B-7-0000.tscproj", src="before.png")  # present before the session
-        before = {entry.name for entry in autosaves.iterdir()}
-        self.assertEqual(before, {"0E9B-7-0000.tscproj"})
-        expected_retained = ["3B2E-8-ef56.tscproj", "5C4F-7-0a1b.tscproj", "9A1D-7-cd34.tscproj"]
+        snapshot(preexisting, sources)
+        expected_retained = sorted(
+            [other_sources, other_pid, bad_name, bad_json, bad_bin, bad_entry]
+        )
 
         output = self.root / "candidate.tscproj"
         empty_calls: list[str] = []
@@ -1498,39 +1507,94 @@ class CommandTests(unittest.TestCase):
             code, report = self.insert_library(asset.parent, output)
         self.assertEqual(code, 0, report)
         self.assertEqual(empty_calls, ["empty"])
-        self.assertEqual(report["autosaveRemoved"], ["6F0C-7-ab12.tscproj"])
+        self.assertEqual(report["autosaveRemoved"], [owned])
         self.assertEqual(report["autosaveRetained"], expected_retained)
         self.assertEqual(
             {entry.name for entry in autosaves.iterdir()},
-            {"0E9B-7-0000.tscproj", *expected_retained},
+            {preexisting, *expected_retained},
         )
 
-        # An unconfirmed close keeps every new snapshot and says why.
-        for entry in autosaves.iterdir():
-            entry.unlink()
-        output.unlink()
-        with (
-            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
-            patch.object(
-                native_lua, "applescript", side_effect=ValueError("Other documents are open")
-            ),
-            patch.object(native_lua, "session", side_effect=fake_save),
-        ):
-            code, report = self.insert_library(asset.parent, output)
-        self.assertEqual(code, 0, report)
-        self.assertEqual(report["autosaveRemoved"], [])
-        self.assertIn("Other documents are open", report["autosaveError"])
-        self.assertIn("6F0C-7-ab12.tscproj", report["autosaveRetained"])
-        self.assertTrue((autosaves / "6F0C-7-ab12.tscproj").exists())
+    def test_library_insert_reports_autosave_cleanup_failures_and_keeps_candidate(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        iterdir = Path.iterdir
+        unlink = Path.unlink
+        names = [
+            "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj",
+            "01234567-89AB-CDEF-0123-456789ABCDEF-7-0002.tscproj",
+        ]
+
+        for failure in ("Other documents are open", "Directory unreadable", "Unlink refused"):
+            with self.subTest(failure=failure):
+                autosaves = self.root / failure
+                autosaves.mkdir()
+                output = autosaves.parent / f"{failure}.tscproj"
+
+                def fake_save(path, body, should_save, _editor, _timeout):
+                    saved, _ = project.load(path)
+                    saved["sourceBin"] = [{"id": 20, "src": "picture.png"}]
+                    staged, _ = project.load(asset)
+                    group = saved_media(
+                        9, _type="Group", tracks=project.scene_tracks(staged)[0], **timing
+                    )
+                    project.scene_tracks(saved)[0][0]["medias"].append(group)
+                    path.write_text(json.dumps(saved))
+                    for name in names:
+                        (autosaves / name).write_text(json.dumps(saved))
+                    return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+                def list_directory(path):
+                    if path == autosaves and output.exists() and failure == "Directory unreadable":
+                        raise PermissionError(failure)
+                    return iterdir(path)
+
+                def unlink_snapshot(path, *args, **kwargs):
+                    if path == autosaves / names[0] and failure == "Unlink refused":
+                        raise PermissionError(failure)
+                    return unlink(path, *args, **kwargs)
+
+                with (
+                    patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+                    patch.object(native_lua, "session", side_effect=fake_save),
+                    patch.object(
+                        native_lua,
+                        "applescript",
+                        return_value=True,
+                        side_effect=(
+                            ValueError(failure) if failure == "Other documents are open" else None
+                        ),
+                    ),
+                    patch.object(Path, "iterdir", list_directory),
+                    patch.object(Path, "unlink", unlink_snapshot),
+                ):
+                    code, report = self.insert_library(asset, output)
+                self.assertEqual(code, 1, report)
+                self.assertIs(report["ok"], False)
+                self.assertEqual(report["candidate"], str(output))
+                self.assertEqual(report["autosaveRemoved"], [])
+                self.assertIn(failure, report["error"])
+                self.assertIn(str(output), report["error"])
+                self.assertTrue(output.exists())
+                self.assertTrue((self.root / "picture.png").exists())
+                if failure == "Directory unreadable":
+                    self.assertEqual(report["autosaveRetained"], [])
+                    self.assertIn(str(autosaves), report["error"])
+                else:
+                    self.assertEqual(report["autosaveRetained"], names)
+                    for name in names:
+                        self.assertIn(str(autosaves / name), report["error"])
+                self.assertEqual(sorted(entry.name for entry in autosaves.iterdir()), names)
 
     def test_library_insert_keeps_autosave_snapshots_after_a_failed_session(self) -> None:
         asset = self.staged_library_asset("./picture.png")
         (asset.parent / "picture.png").write_bytes(b"staged image")
         autosaves = self.root / "AutoSave"
         autosaves.mkdir()
-        (autosaves / "6F0C-7-ab12.tscproj").write_text(json.dumps(document([])))
+        snapshot = autosaves / "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj"
 
         def fail(*_):
+            snapshot.write_text(json.dumps(dict(document([]), sourceBin=[{"src": "picture.png"}])))
             raise ValueError("Save failed")
 
         with (
@@ -1542,7 +1606,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 1, report)
         self.assertIn("Save failed", report["error"])
         applescript.assert_not_called()
-        self.assertTrue((autosaves / "6F0C-7-ab12.tscproj").exists())
+        self.assertTrue(snapshot.exists())
 
     def test_library_insert_removes_a_partial_copy(self) -> None:
         asset = self.staged_library_asset("./picture.png")

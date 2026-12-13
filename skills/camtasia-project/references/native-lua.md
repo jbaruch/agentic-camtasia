@@ -346,16 +346,20 @@ relative to the target bundle. On failure, the command retains the staged
 media with any candidate it keeps for recovery. If the command leaves no
 candidate of its own, it removes its copies and reports the rollback. The
 [timing edit exit codes](#timing-edits) and candidate retention rules apply.
-Camtasia also writes an autosave snapshot of the edited project to
-`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when it creates the
-Group, and that snapshot persists after save and close. Inputs: the asset and
-the editor PID from the session. Side effects: after a confirmed save and close
-with no document open, the command deletes only the snapshot files new since
-the run began, named with the editor PID, and whose sources match the saved
-candidate. It creates no other files there. Outputs: `autosaveRemoved` and
-`autosaveRetained` list file names, and `autosaveError` appears only when a
-removal was refused or could not be confirmed. A failed run deletes nothing
-and leaves any snapshot in place.
+Camtasia 2027.0.2 writes a crash-recovery snapshot to
+`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when an inserted
+asset carries media. The snapshot survives save and close. The
+[AutoSave cleanup contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope)
+authorizes cleanup after a confirmed save and close with no documents open.
+The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name
+has a PID field equal to the verified editor PID and whose sorted
+`sourceBin[].src` values equal the saved candidate's sorted values.
+`autosaveRemoved` and `autosaveRetained` list removed and retained new file
+names. Malformed snapshots stay in place. A cleanup failure returns
+`ok: false` and exit 1, keeps the candidate and staged media, and reports
+retained snapshot paths in `error` and `autosaveError`. If the directory
+cannot be listed, the error names the directory. A failed unlink stops
+further removals and the report lists any removals already completed.
 Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
 headless export to verify the Group and any source-backed child. See
 [staged asset requirements](library.md#insert-a-staged-asset-by-path).

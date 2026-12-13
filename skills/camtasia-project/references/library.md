@@ -33,21 +33,18 @@ roundtrip and render checks.
 [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677560860) ·
 [Automatic staging record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677738770)
 
-Creating a Group from a staged asset makes Camtasia write a crash-recovery
+Creating a Group from a staged asset with media makes Camtasia write a crash-recovery
 snapshot of the edited project to
 `~/Library/Application Support/TechSmith/Camtasia/AutoSave/<UUID>-<editorPID>-<hex>.tscproj`.
 The snapshot survives save and close. Reopening the candidate in the same
 editor process stalled in the Opening window three times, with both AppleScript
 and LaunchServices opens. After a relaunch Camtasia showed a blocking
-`Project Recovered` modal for the candidate. After a confirmed save and close,
-`library-insert` removes the snapshots that its own session created: new since
-the run began, named with the verified editor PID, and parsing as a project with
-the candidate's source-bin sources. It reports them in `autosaveRemoved`.
-Other snapshots stay where they are and appear in `autosaveRetained`, with any
-cause in `autosaveError`. The fix is not yet verified natively; the foreman's
-roundtrip run on a candidate from this command is the check. If a reopen still
-stalls, follow the native recovery procedure, and leave any Project Recovered
-modal for the operator.
+`Project Recovered` modal for the candidate. See the
+[native Library insert contract](native-lua.md#library-insertion) for the
+snapshot cleanup and its report fields. Native verification of cleanup
+requires a roundtrip run on a candidate from this command. If a reopen stalls,
+follow the native recovery procedure and leave any Project Recovered modal
+for the operator.
 
 Stage any source-bin files beside the asset or in a subdirectory, using their
 stored relative paths. The command requires the asset project and its source
