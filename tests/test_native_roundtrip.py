@@ -167,6 +167,9 @@ class NativeRoundtripTests(unittest.TestCase):
                         if case == "retimed clip"
                         else [],
                     )
+                    if case == "retimed clip":
+                        self.assertIn(result["readback"]["mismatches"][0], stderr.getvalue())
+                        self.assertIn(result["backup"], stderr.getvalue())
 
     def test_schema_audit_checks_saved_effect_id_when_loaded_counts_match(self) -> None:
         app = self.make_editor("Camtasia 2027.app", "2027.0.2")
@@ -238,7 +241,7 @@ class NativeRoundtripTests(unittest.TestCase):
                     saved, _ = project.load(self.target)
                     return native_lua.expected(saved), editor
 
-                stdout = StringIO()
+                stdout, stderr = StringIO(), StringIO()
                 with (
                     patch.object(project, "ensure_closed"),
                     patch.object(
@@ -249,6 +252,7 @@ class NativeRoundtripTests(unittest.TestCase):
                     patch.object(schema_audit, "PROFILE_FILES", {"mac-2027.0.2": profile_path}),
                     patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(schema_bytes)),
                     redirect_stdout(stdout),
+                    redirect_stderr(stderr),
                 ):
                     status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
                 result = json.loads(stdout.getvalue())
@@ -260,6 +264,8 @@ class NativeRoundtripTests(unittest.TestCase):
                 audit = result["schemaAudit"]
                 self.assertEqual(audit["ok"], expected_status == 0)
                 if expected_status:
+                    self.assertIn("schema audit failed", stderr.getvalue())
+                    self.assertIn(result["backup"], stderr.getvalue())
                     self.assertEqual(len(audit["errors"]), 1)
                     self.assertTrue(audit["errors"][0]["path"].endswith("/effects/0/effectName"))
                     self.assertIn(effect_name, audit["errors"][0]["message"])

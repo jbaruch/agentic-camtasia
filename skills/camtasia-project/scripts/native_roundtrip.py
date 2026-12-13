@@ -267,7 +267,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = roundtrip(args.candidate, args.editor_app, schema_path=args.schema)
         print(json.dumps(result))
-        return 0 if result["ok"] else 1
+        if result["ok"]:
+            return 0
+        mismatches = result["readback"]["mismatches"]
+        if mismatches:
+            failure = f"loaded-state mismatch ({mismatches[0]}); inspect readback.mismatches"
+        elif result["schemaAudit"] is not None and not result["schemaAudit"]["ok"]:
+            failure = "schema audit failed; inspect schemaAudit.errors"
+        else:
+            failure = "saved project validation failed; inspect validation"
+        print(
+            f"Native roundtrip: {failure}. Preserve the backup at {result['backup']}",
+            file=sys.stderr,
+        )
+        return 1
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Native roundtrip: {exc}", file=sys.stderr)
         print(json.dumps({"ok": False, "error": str(exc)}))
