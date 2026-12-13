@@ -27,10 +27,18 @@ asset saved as a Group from 3 to 5 s, passed the schema roundtrip and rendered
 the callout at 3.5 s. For the relative-media asset, the initial candidate
 failed validation with a missing `green.png`. After the foreman copied the
 PNG into the target bundle, validation and the schema roundtrip passed, and
-the headless MP4 showed the image beside the callout at 3.5 s. Native
-verification of automatic media staging at the current PR head is pending
-the foreman's rerun.
-[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677560860)
+the headless MP4 showed the image beside the callout at 3.5 s. At `abdb866`
+the command itself staged `green.png` and the candidate passed the same
+roundtrip and render checks.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677560860) ·
+[Automatic staging record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677738770)
+
+Reopening a candidate with staged media in the same Camtasia process that ran
+`library-insert` stalled in the editor's Opening window three times. That
+happened with both AppleScript and LaunchServices opens. After a relaunch the
+same candidate roundtripped cleanly. Relaunch Camtasia before passing such a
+candidate to `native_roundtrip.py`. If the stall happens anyway, follow the
+native recovery procedure. Leave any Project Recovered modal for the operator.
 
 Stage any source-bin files beside the asset or in a subdirectory, using their
 stored relative paths. The command requires the asset project and its source
