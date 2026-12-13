@@ -165,6 +165,8 @@ reports, the isolation/relocation receipts and tested `svg_dependency_*` contrac
 
 ## Replacement assets
 
+The [native donor command](native-lua.md#native-donor-projects) creates bundled callouts. `media_replacement.py clear` requires a saved transparent Quick Property clear template.
+
 Probe resolution, duration, frame/sample rates, channels, and color metadata
 before replacement. Keep original detail when a close-up needs it. A
 higher-resolution source also needs adjusted scale defaults and keyframes to

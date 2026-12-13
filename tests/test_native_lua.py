@@ -772,6 +772,50 @@ class SessionTests(unittest.TestCase):
         self.assertEqual((result, editor["pid"]), ({"after": 1}, 7))
         self.assertEqual(self.actions, ["empty", "save"])
 
+    def test_fresh_donor_saves_the_only_new_document_without_opening_a_project(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        body = "finish({before = 0, after = 1})"
+
+        def reply(_server: Path, script: Path, _timeout: float) -> str:
+            self.assertTrue(script.read_text().endswith(body))
+            return native_lua.SENTINEL + '{"before": 0, "after": 1}'
+
+        with (
+            patch.object(native_lua, "open_document") as opener,
+            patch.object(native_lua, "call_mcp", side_effect=reply),
+        ):
+            result, _ = native_lua.session(output, lambda _app: body, True, None, 5)
+        self.assertEqual(result["after"], 1)
+        self.assertEqual(self.actions, ["empty", "new", "save-new"])
+        opener.assert_not_called()
+
+    def test_fresh_donor_discards_a_confirmed_noop_and_preserves_uncertain_state(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        for reply, actions in (
+            (native_lua.SENTINEL + '{"before": 0, "after": 0}', ["discard-new"]),
+            ("Timed out", []),
+        ):
+            with (
+                self.subTest(reply=reply),
+                patch.object(native_lua, "call_mcp", return_value=reply),
+                self.assertRaisesRegex(ValueError, "Preserve"),
+            ):
+                self.actions.clear()
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            self.assertEqual(self.actions, ["empty", "new", *actions])
+
+    def test_fresh_document_applescript_uses_save_as_and_checks_document_state(self) -> None:
+        script = Path(native_lua.__file__).with_suffix(".applescript").read_text()
+        for statement in (
+            'if action is "new" then make new document',
+            "if documentCount is not 1",
+            'if documentURL is not missing value and documentURL is not ""',
+            "fileExistsAtPath:requestedPath",
+            "save document 1 in (POSIX file requestedPath)",
+            "close document 1 saving no",
+        ):
+            self.assertIn(statement, script)
+
 
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -787,6 +831,74 @@ class CommandTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
+
+    def test_donor_generates_native_lua_and_reports_the_saved_bundle(self) -> None:
+        app = self.root / "Camtasia.app"
+        callouts = app / "Contents/Resources/AnnotationsBin/Callout"
+        callouts.mkdir(parents=True)
+        for stem in (native_lua.DONOR_ANCHOR, "custom"):
+            (callouts / f"{stem}.json").write_text('{"text":"bubble"}')
+        for kind, name, statement in (
+            (
+                "effect",
+                "ColorAdjustment",
+                f"P:createEffect({native_lua.lua_string('ColorAdjustment')})",
+            ),
+            ("behavior", "fade", f"P:createBehaviorEffect({native_lua.lua_string('fade')})"),
+            (
+                "transition",
+                "FourColorWipe",
+                f"P:createTransition({native_lua.lua_string('FourColorWipe')}, P.editFPS)",
+            ),
+            ("callout", "custom", "finish({before = 0, after = 1})"),
+        ):
+
+            def fake_save(path, body, save, _editor, _timeout):
+                script = body(app)
+                self.assertIn("P:createCalloutFromJsonWithDuration(", script)
+                self.assertIn(statement, script)
+                self.assertNotIn("createMedia", script)
+                self.assertTrue(save)
+                path.mkdir()
+                (path / "project.tscproj").write_bytes(self.project.read_bytes())
+                return {"before": 0, "after": 1}, {"app": str(app)}
+
+            output = self.root / f"{kind}.cmproj"
+            with (
+                self.subTest(kind=kind),
+                patch.object(native_lua, "session", side_effect=fake_save),
+                patch.object(native_lua.project, "validate", return_value={"ok": True}),
+            ):
+                code, report = self.run_main("donor", "--output", str(output), f"--{kind}", name)
+                self.assertEqual((code, report["kind"], report["name"]), (0, kind, name))
+                self.assertEqual(report["candidate"], str(output))
+                self.assertFalse(report["renderVerified"])
+
+    def test_donor_refuses_bad_arguments_before_native_work(self) -> None:
+        output = self.root / "existing.cmproj"
+        output.mkdir()
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main("donor", "--output", str(output), "--effect", "Sepia")
+            self.assertEqual(code, 1)
+            self.assertIn("choose a new", report["error"])
+            fresh = self.root / "fresh.cmproj"
+            code, report = self.run_main("donor", "--output", str(fresh), "--effect", "")
+            self.assertEqual(code, 1)
+            self.assertIn("supply a native name", report["error"])
+            for flags in (("--effect",), ("--animation", "missing"), ()):
+                with (
+                    self.subTest(flags=flags),
+                    self.assertRaises(SystemExit) as raised,
+                    contextlib.redirect_stderr(io.StringIO()),
+                ):
+                    native_lua.main(["donor", "--output", str(fresh), *flags])
+                self.assertEqual(raised.exception.code, 2)
+            session.assert_not_called()
+
+    def test_donor_refuses_an_unknown_or_path_based_callout_name(self) -> None:
+        for name in ("missing", "../custom"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
+                native_lua.donor_body("callout", name, self.root)
 
     def test_readback_fails_on_a_mismatch(self) -> None:
         with patch.object(native_lua, "session", return_value=([], {"app": "x"})):

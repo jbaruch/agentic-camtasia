@@ -3,6 +3,8 @@
 
 native_lua.py construct PROJECT --clip-id ID (--effect NAME | --behavior NAME |
     --transition NAME --side left|right --duration SECONDS) --output CANDIDATE
+native_lua.py donor --output NEW.cmproj (--effect NAME | --behavior NAME |
+    --transition NAME | --callout NAME)
 native_lua.py captions PROJECT --clip-id ID [--style block|scrolling] --output CANDIDATE
 native_lua.py split PROJECT --clip-id ID --at SECONDS --output CANDIDATE
 native_lua.py trim PROJECT --clip-id ID [--start SECONDS] [--end SECONDS] --output CANDIDATE
@@ -63,6 +65,7 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from fractions import Fraction
 from functools import partial
 import json
@@ -86,6 +89,12 @@ DEFAULT_TIMEOUT = 330
 OPEN_WAIT = 120
 PREFERENCES = "com.techsmith.camtasia"
 WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
+CONSTRUCTORS = {
+    "effect": ("effectLibrary.visualEffectNames", "Effect"),
+    "behavior": ("behaviorLibrary.behaviorNames", "BehaviorEffect"),
+}
+DONOR_KINDS = (*CONSTRUCTORS, "transition", "callout")
+DONOR_ANCHOR = "32-basic-speech-bubble"
 CAPTION_STYLES = ("block", "scrolling")
 GEOMETRY = {
     "translation0": "xPosition",
@@ -434,16 +443,20 @@ class PreflightError(ValueError):
     """The session failed before attempting to open the document."""
 
 
-def preflight(path: Path, editor_app: Path | None) -> tuple[dict[str, Any], dict[str, Any], Path]:
-    target = project.project_file(path)
-    doc, _ = project.load(target)
-    validation = project.validate(doc, target.parent)
-    if not validation["ok"]:
-        raise ValueError(
-            "the project has structural or native compatibility errors; run project.py "
-            f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
-        )
-    project.ensure_closed(target)
+def preflight(
+    path: Path, editor_app: Path | None, *, fresh: bool = False
+) -> tuple[dict[str, Any], dict[str, Any], Path]:
+    doc = None
+    if not fresh:
+        target = project.project_file(path)
+        doc, _ = project.load(target)
+        validation = project.validate(doc, target.parent)
+        if not validation["ok"]:
+            raise ValueError(
+                "the project has structural or native compatibility errors; run project.py "
+                f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
+            )
+        project.ensure_closed(target)
     workflows_enabled()
     health = native_health.require_healthy()
     editor = native_roundtrip.select_editor(doc, health, editor_app)
@@ -459,20 +472,38 @@ def preflight(path: Path, editor_app: Path | None) -> tuple[dict[str, Any], dict
 
 
 def session(
-    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
+    path: Path,
+    body: str | Callable[[Path], str],
+    save: bool,
+    editor_app: Path | None,
+    timeout: float,
 ) -> tuple[Any, dict[str, Any]]:
-    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+    """Run Lua in the sole document, then save or discard it."""
+    fresh = callable(body)
     try:
-        health, editor, server = preflight(path, editor_app)
+        if callable(body):
+            health, editor, server = preflight(path, editor_app, fresh=True)
+            body = body(Path(editor["app"]))
+        else:
+            health, editor, server = preflight(path, editor_app)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise PreflightError(str(exc)) from exc
     try:
-        open_document(path, editor)
+        if fresh:
+            applescript("new", path, editor)
+        else:
+            open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
             script = Path(directory) / "command.lua"
             script.write_text(PRELUDE + body, encoding="utf-8")
             result = parse_reply(call_mcp(server, script, timeout))
-        applescript("save" if save else "discard", path, editor)
+        if fresh:
+            if not isinstance(result, dict) or result.get("before") == result.get("after"):
+                applescript("discard-new", path, editor)
+                raise ValueError("the donor object was not inserted; inspect the native inventory")
+            applescript("save-new", path, editor)
+        else:
+            applescript("save" if save else "discard", path, editor)
         after = native_health.require_healthy(health["privacyService"]["pid"])
         if editor["pid"] not in after["editorPids"]:
             raise ValueError(
@@ -518,13 +549,19 @@ def named_insert(name: str, names: str, action: str, count: str) -> str:
     )
 
 
-def add_effect(
-    kind: str, names: str, method: str, doc: dict[str, Any], args: argparse.Namespace
-) -> str:
-    target = clip_target(doc, args.clip_id)
-    name = getattr(args, kind)
+def effect_insert(kind: str, name: str) -> str:
+    names, method = CONSTRUCTORS[kind]
     action = f"m:add{method}(P:create{method}({lua_string(name)}))"
-    return target + named_insert(name, names, action, "m.getNumberOfEffects")
+    return named_insert(name, names, action, "m.getNumberOfEffects")
+
+
+def add_effect(kind: str, doc: dict[str, Any], args: argparse.Namespace) -> str:
+    return clip_target(doc, args.clip_id) + effect_insert(kind, getattr(args, kind))
+
+
+def transition_insert(name: str, side: str, ticks: int | str) -> str:
+    action = f"m:add{side}Transition(P:createTransition({lua_string(name)}, {ticks}))"
+    return named_insert(name, "transitionLibrary.transitionNames", action, f"m.has{side}Transition")
 
 
 def transition(doc: dict[str, Any], args: argparse.Namespace) -> str:
@@ -534,10 +571,68 @@ def transition(doc: dict[str, Any], args: argparse.Namespace) -> str:
     ticks = whole_ticks(rational(args.duration), int(doc["editRate"]), "--duration")
     if ticks == 0:
         raise ValueError("a transition needs a positive --duration")
-    side = args.side.capitalize()
-    action = f"m:add{side}Transition(P:createTransition({lua_string(args.transition)}, {ticks}))"
-    return target + named_insert(
-        args.transition, "transitionLibrary.transitionNames", action, f"m.has{side}Transition"
+    return target + transition_insert(args.transition, args.side.capitalize(), ticks)
+
+
+def donor_body(kind: str, name: str, app: Path) -> str:
+    resources = app / "Contents/Resources/AnnotationsBin/Callout"
+    stem = name if kind == "callout" else DONOR_ANCHOR
+    definition = resources / f"{stem}.json"
+    if not stem or Path(stem).name != stem or not definition.is_file():
+        raise ValueError(f"select a bundled callout by filename stem in {resources}")
+    body = (
+        "local t = P:createNewTrack()\n"
+        f"t:addMediaAtTime(0, P:createCalloutFromJsonWithDuration("
+        f"{lua_string(definition.read_text(encoding='utf-8'))}, 2 * P.editFPS))\n"
+        "local m = t.mediaVector[1]\n"
+        "if not m then error('Camtasia did not insert the donor callout', 0) end\n"
+    )
+    if kind == "callout":
+        return body + "finish({before = 0, after = 1})\n"
+    if kind == "transition":
+        return body + transition_insert(name, "Left", "P.editFPS")
+    return body + effect_insert(kind, name)
+
+
+def donor(args: argparse.Namespace) -> dict[str, Any]:
+    output = args.output.expanduser()
+    if output.suffix != ".cmproj":
+        raise ValueError("choose a new .cmproj bundle for --output")
+    output = output.parent.resolve(strict=True) / output.name
+    if not output.parent.is_dir() or os.path.lexists(output):
+        raise ValueError(f"choose a new .cmproj bundle in an existing directory: {output}")
+    kind = next(kind for kind in DONOR_KINDS if getattr(args, kind) is not None)
+    name = getattr(args, kind)
+    if not name.strip():
+        raise ValueError(f"supply a native name for --{kind}")
+    result, editor = session(
+        output, partial(donor_body, kind, name), True, args.editor_app, args.timeout
+    )
+    if not output.is_dir() or output.is_symlink():
+        raise ValueError(f"Camtasia did not save a donor bundle at {output}; inspect editor state")
+    target = project.project_file(output)
+    try:
+        saved, raw = project.load(target)
+        validation = project.validate(saved, target.parent)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Preserve {output}. Cannot read the saved donor: {exc}") from exc
+    if not project.is_native_format10(saved):
+        raise ValueError(f"Preserve {output}. {native_roundtrip.SUPPORTED_PROJECT}")
+    if not validation["ok"]:
+        raise ValueError(f"Preserve {output}. Invalid native donor: {validation['errors'][:3]}")
+    return dict(
+        schema_version=1,
+        owner=OWNER,
+        ok=True,
+        command="donor",
+        kind=kind,
+        name=name,
+        candidate=str(output),
+        candidateSha256=project.digest(raw),
+        editor=editor,
+        result=result,
+        validation=validation,
+        renderVerified=False,
     )
 
 
@@ -1038,8 +1133,8 @@ def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str
 
 CUT_OPS = {"split": split, "trim": trim, "stretch": stretch, "ripple": ripple}
 EDIT_OPS = {
-    "effect": partial(add_effect, "effect", "effectLibrary.visualEffectNames", "Effect"),
-    "behavior": partial(add_effect, "behavior", "behaviorLibrary.behaviorNames", "BehaviorEffect"),
+    "effect": partial(add_effect, "effect"),
+    "behavior": partial(add_effect, "behavior"),
     "transition": transition,
     "captions": captions,
     "audio-range": audio_range,
@@ -1049,6 +1144,8 @@ READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    if args.command == "donor":
+        return donor(args)
     path = Path(args.project)
     doc, _ = project.load(project.project_file(path))
     if not project.is_native_format10(doc):
@@ -1082,19 +1179,21 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("construct", "captions", *CUT_OPS, "audio-range", *READ_OPS):
+    for name in ("construct", "donor", "captions", *CUT_OPS, "audio-range", *READ_OPS):
         command = commands.add_parser(name)
-        command.add_argument("project", type=Path)
+        if name != "donor":
+            command.add_argument("project", type=Path)
         command.add_argument("--editor-app", type=Path)
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
-        if name in ("construct", "frame") or name in EDIT_OPS:
+        if name in ("construct", "donor", "frame") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
         if name in ("construct", "captions", "split", "trim", "stretch"):
             command.add_argument("--clip-id", type=int, required=True)
-        if name == "construct":
+        if name in ("construct", "donor"):
             kind = command.add_mutually_exclusive_group(required=True)
-            for op in ("effect", "behavior", "transition"):
+            for op in DONOR_KINDS if name == "donor" else DONOR_KINDS[:-1]:
                 kind.add_argument(f"--{op}")
+        if name == "construct":
             command.add_argument("--side", choices=("left", "right"))
             command.add_argument("--duration")
         if name == "captions":
