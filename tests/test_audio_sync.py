@@ -150,6 +150,19 @@ class AudioSyncTests(unittest.TestCase):
         self.assertIn("score 1.000", result["error"])
         self.assertFalse(self.output.exists())
 
+    def test_either_clip_exceeding_its_audio_source_range_refuses_before_decoding(self) -> None:
+        for clip in (self.ref, self.clip):
+            with (
+                self.subTest(clip=clip["id"]),
+                patch.object(timeline.subprocess, "run") as decoder,
+                patch.dict(clip, mediaStart=RATE // SAMPLE_RATE),
+            ):
+                code, result = self.run_sync(apply=True)
+                self.assertEqual(code, 1)
+                self.assertIn(f"clip {clip['id']} exceeds its audio source range", result["error"])
+                decoder.assert_not_called()
+                self.assertFalse(self.output.exists())
+
     def test_negative_start_refuses_apply(self) -> None:
         self.ref["start"] = 0
         code, result = self.run_sync(apply=True)

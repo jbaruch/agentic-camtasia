@@ -416,7 +416,9 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
     return result, added
 
 
-def sync_audio_path(doc: dict[str, Any], target: Path, members: list[dict[str, Any]]) -> Path:
+def sync_audio_path(
+    doc: dict[str, Any], target: Path, members: list[dict[str, Any]], rate: Fraction
+) -> Path:
     audio = members[-1]
     if not isinstance(audio.get("attributes", {}), dict) or project.number(
         audio.get("attributes", {}).get("sourceFileOffset", 0)
@@ -437,6 +439,12 @@ def sync_audio_path(doc: dict[str, Any], target: Path, members: list[dict[str, A
         raise ValueError(
             f"clip {audio['id']} must select audio with a source range starting at zero"
         )
+    stream_rate = project.number(stream.get("editRate"))
+    if stream_rate <= 0:
+        raise ValueError(f"clip {audio['id']} must select audio with a positive stream editRate")
+    media_end = project.number(audio["mediaStart"]) + project.number(audio["duration"])
+    if media_end * stream_rate / rate > project.number(bounds[1]):
+        raise ValueError(f"clip {audio['id']} exceeds its audio source range; trim the clip")
     path = (target.parent / source["src"]).resolve()
     if not path.is_file():
         raise ValueError(f"clip {audio['id']} needs a readable local media file at {path}")
@@ -569,13 +577,16 @@ def sync(
     rate = project.number(doc["editRate"])
     if rate <= 0 or rate.denominator != 1:
         raise ValueError("sync needs a positive whole project editRate")
+    paths = [
+        sync_audio_path(doc, target, members, rate) for members in (ref_members, moving_members)
+    ]
     ref_audio, moving_audio = (
         audio_envelope(
-            sync_audio_path(doc, target, members),
-            project.number(members[0]["mediaStart"]) / rate,
-            project.number(members[0]["duration"]) / rate,
+            path,
+            project.number(clip["mediaStart"]) / rate,
+            project.number(clip["duration"]) / rate,
         )
-        for members in (ref_members, moving_members)
+        for path, clip in zip(paths, (reference, moving))
     )
     lag, score = audio_lag(ref_audio, moving_audio, int(max_lag * SYNC_ENVELOPE_RATE))
     delay = Fraction(lag, SYNC_ENVELOPE_RATE)
