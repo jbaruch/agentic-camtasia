@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.79.0 — 2026-12-13
+
+### Added
+
+- `native_lua.py audio-split --mode separate|remove` separates a linked clip's
+  audio onto its own lane with identical timing, or removes it, verifying the
+  selected entry was the one changed (#133).
+- `native_lua.py place --kind placeholder|group` places a placeholder or an
+  empty Group on a lane. A placeholder must match the native shape (canvas
+  size, empty ident, no source). Unreplaced placeholders render as Camtasia's
+  "Drag and drop media" card in exports (#135).
+- `native_lua.py hold` holds a top-level video frame for a set time on a higher
+  lane without rippling or interrupting the audio (#136).
+- The Library reference documents moving an owned asset to its parent or root
+  by path, with collision handling and verification (#134).
+
+### Fixed
+
+- Native edit commands validate the project before building their Lua, so
+  malformed input yields a JSON refusal instead of a traceback (#137).
+
 ## 0.78.0 — 2026-12-13
 
 ### Added
