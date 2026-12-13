@@ -331,9 +331,10 @@ Pass a single-scene Camtasia Mac 2027.0.2 `.tscproj` and a new sibling
 `--track` and an absolute whole-frame time with `--at`. Pass a staged
 `.assetproj` or a `.asset` directory with exactly one internal project.
 The runner checks that the asset fits the lane and that relative source-bin
-files resolve inside the staged asset directory. Before the Lua session it
-copies missing media to the same normalized relative paths in the target bundle.
-It reuses files with identical bytes and refuses conflicts before writing.
+files resolve inside the staged asset directory. It validates the original
+project before copying media to the same normalized relative paths in the
+target bundle. It preserves existing source references, reuses files with
+identical bytes, and refuses conflicts before writing.
 Keep the asset and the target bundle media available through native verification.
 
 The editor creates a Group from the asset path and inserts it on the requested
@@ -341,9 +342,10 @@ lane. The command reports the original lane clip count as `result.before`
 and the inserted Group's `start` and `duration` in ticks as `result.after`.
 The saved Group must match the Lua timing. The report includes `diffIgnoreIds`
 from the saved candidate and `stagedFiles` listing the newly copied paths
-relative to the target bundle. On failure the command removes its copies and
-reports the rollback. The [timing edit exit codes](#timing-edits) and candidate
-retention rules apply.
+relative to the target bundle. On failure, the command retains the staged
+media with any candidate it keeps for recovery. If the command leaves no
+candidate of its own, it removes its copies and reports the rollback. The
+[timing edit exit codes](#timing-edits) and candidate retention rules apply.
 Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
 headless export to verify the Group and any source-backed child. See
 [staged asset requirements](library.md#insert-a-staged-asset-by-path).

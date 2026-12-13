@@ -72,7 +72,7 @@ from fractions import Fraction
 from functools import partial
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import queue
 import shutil
 import subprocess
@@ -471,6 +471,15 @@ class PreflightError(ValueError):
     """The session failed before attempting to open the document."""
 
 
+def require_valid_project(doc: dict[str, Any], media_root: Path) -> None:
+    validation = project.validate(doc, media_root)
+    if not validation["ok"]:
+        raise ValueError(
+            "the project has structural or native compatibility errors; run project.py "
+            f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
+        )
+
+
 def preflight(
     path: Path, editor_app: Path | None, *, fresh: bool = False
 ) -> tuple[dict[str, Any], dict[str, Any], Path]:
@@ -478,12 +487,7 @@ def preflight(
     if not fresh:
         target = project.project_file(path)
         doc, _ = project.load(target)
-        validation = project.validate(doc, target.parent)
-        if not validation["ok"]:
-            raise ValueError(
-                "the project has structural or native compatibility errors; run project.py "
-                f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
-            )
+        require_valid_project(doc, target.parent)
         project.ensure_closed(target)
     workflows_enabled()
     health = native_health.require_healthy()
@@ -938,7 +942,7 @@ finish({{before = before, after = after}})
 
 
 def library_media_copies(
-    candidate: Path, rows: list[dict[str, Any]]
+    candidate: Path, rows: list[dict[str, Any]], target_sources: set[Path]
 ) -> dict[Path, tuple[Path, Path]]:
     """Plan missing media using the stored paths and preflight every destination."""
     root = candidate.parent
@@ -960,6 +964,11 @@ def library_media_copies(
                     "bytes or a free media path"
                 )
             continue
+        if destination in target_sources:
+            raise ValueError(
+                f"Library media conflicts with {target}; restore the target project's "
+                "referenced media before inserting"
+            )
         if target.is_symlink() or any(
             parent.exists() and not parent.is_dir() for parent in destination.parents
         ):
@@ -984,7 +993,13 @@ def edit_with_staged_media(
 ) -> dict[str, Any]:
     source = source.resolve()
     candidate = candidate_path(source, args.output)
-    copies = library_media_copies(candidate, rows)
+    require_valid_project(doc, source.parent)
+    target_sources = {
+        (source.parent / stored).resolve()
+        for stored in (entry["src"] for entry in doc.get("sourceBin", []))
+        if "://" not in stored and not PureWindowsPath(stored).is_absolute()
+    }
+    copies = library_media_copies(candidate, rows, target_sources)
     removed: list[str] = []
     cleanup_errors: list[str] = []
 
@@ -1012,9 +1027,13 @@ def edit_with_staged_media(
                 with media.open("rb") as input_stream, destination.open("xb") as output_stream:
                     rollback.callback(remove, destination)
                     shutil.copyfileobj(input_stream, output_stream)
-            fields = edit(source, body, args, doc)
+            candidate = new_candidate(source, candidate)
+            try:
+                fields = edit_candidate(candidate, body, args, doc)
+            finally:
+                if candidate.exists():
+                    rollback.pop_all()
             fields["stagedFiles"] = [str(relative) for _, relative in copies.values()]
-            rollback.pop_all()
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         if removed or cleanup_errors:
             detail = f" Removed staged files: {', '.join(removed)}." if removed else ""
@@ -1269,7 +1288,12 @@ finish({
 def edit(
     path: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    candidate = new_candidate(path, Path(args.output))
+    return edit_candidate(new_candidate(path, args.output), body, args, before)
+
+
+def edit_candidate(
+    candidate: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None
+) -> dict[str, Any]:
     try:
         result, editor = session(candidate, body, True, args.editor_app, args.timeout)
     except PreflightError:

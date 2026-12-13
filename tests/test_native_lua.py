@@ -1072,7 +1072,8 @@ class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.project = self.root / "talk.tscproj"
-        self.doc = document([media(4, 0, TICKS)])
+        self.doc = document([saved_media(4, 0, TICKS)])
+        self.doc.update(width=1920, height=1080)
         self.project.write_text(json.dumps(self.doc))
         # The commands drive the macOS editor; CI exercises them with session mocked.
         self.enterContext(patch.object(native_lua.sys, "platform", "darwin"))
@@ -1243,24 +1244,21 @@ class CommandTests(unittest.TestCase):
                 bundle = self.root / f"{case}.cmproj"
                 bundle.mkdir()
                 self.project = bundle / "project.tscproj"
-                self.project.write_text(
-                    json.dumps(
-                        dict(
-                            document([saved_media(4, 0, TICKS), saved_media(5, 3 * TICKS, TICKS)]),
-                            width=1920,
-                            height=1080,
-                        )
-                    )
-                )
-                source_bytes = self.project.read_bytes()
+                first = saved_media(4, 0, TICKS)
+                doc = document([first, saved_media(5, 3 * TICKS, TICKS)])
+                doc.update(width=1920, height=1080)
                 with_media = case != "callout"
                 asset = picture if with_media else callout
                 asset_bytes = asset.read_bytes()
                 target_media = bundle / "media/picture.png"
                 if case == "reuse":
+                    first.update(_type="IMFile", src=20)
+                    doc["sourceBin"] = [{"id": 20, "src": "./media/picture.png"}]
                     target_media.parent.mkdir()
                     target_media.write_bytes(b"staged image")
                     existing_inode = target_media.stat().st_ino
+                self.project.write_text(json.dumps(doc))
+                source_bytes = self.project.read_bytes()
                 output = bundle / "candidate.tscproj"
                 timing = {"start": TICKS, "duration": 2 * TICKS}
 
@@ -1331,6 +1329,48 @@ class CommandTests(unittest.TestCase):
         self.assertFalse(output.exists())
         native.assert_not_called()
 
+    def test_library_insert_cannot_fill_a_missing_target_source(self) -> None:
+        asset = self.staged_library_asset("./green.png")
+        (asset.parent / "green.png").write_bytes(b"unrelated asset image")
+        doc = dict(
+            document([saved_media(4, 0, TICKS, _type="IMFile", src=10)]),
+            width=1920,
+            height=1080,
+            sourceBin=[{"id": 10, "src": "./green.png"}],
+        )
+        self.project.write_text(json.dumps(doc))
+        original = self.project.read_bytes()
+        output = self.root / "candidate.tscproj"
+        target = self.root / "green.png"
+        validate = project.validate
+
+        def remove_after_validation(doc, root):
+            result = validate(doc, root)
+            target.unlink()
+            return result
+
+        for disappears in (False, True):
+            with self.subTest(disappears=disappears):
+                check = validate
+                error = (
+                    "run project.py validate and fix them first: /sourceBin/0/src: missing media"
+                )
+                if disappears:
+                    target.write_bytes(b"original image")
+                    check = remove_after_validation
+                    error = "restore the target project's referenced media before inserting"
+                with (
+                    patch.object(project, "validate", side_effect=check),
+                    patch.object(native_lua, "session") as native,
+                ):
+                    code, report = self.insert_library(asset, output)
+                self.assertEqual(code, 1, report)
+                self.assertIn(error, report["error"])
+                self.assertFalse(target.exists())
+                self.assertFalse(output.exists())
+                self.assertEqual(self.project.read_bytes(), original)
+                native.assert_not_called()
+
     def test_library_insert_refuses_an_asset_project_symlink_outside_staging(self) -> None:
         external = self.staged_library_asset("./picture.png")
         (external.parent / "picture.png").write_bytes(b"external image")
@@ -1373,7 +1413,7 @@ class CommandTests(unittest.TestCase):
         self.assertFalse(output.exists())
         native.assert_not_called()
 
-    def test_library_insert_rolls_back_new_media_after_session_failure(self) -> None:
+    def test_library_insert_keeps_media_with_candidate_after_session_failure(self) -> None:
         asset = self.staged_library_asset("./new/picture.png")
         media = asset.parent / "new/picture.png"
         media.parent.mkdir()
@@ -1398,10 +1438,14 @@ class CommandTests(unittest.TestCase):
                     code, report = self.insert_library(asset, output)
                 self.assertEqual(code, 1, report)
                 self.assertIn(str(error), report["error"])
-                self.assertIn("Removed staged files: new/picture.png", report["error"])
-                self.assertFalse(target_media.parent.exists())
+                if isinstance(error, native_lua.PreflightError):
+                    self.assertIn("Removed staged files: new/picture.png", report["error"])
+                    self.assertFalse(target_media.parent.exists())
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(target_media.read_bytes(), b"staged image")
+                    self.assertTrue(output.exists())
                 self.assertEqual(reused.read_bytes(), b"existing")
-                self.assertEqual(output.exists(), not isinstance(error, native_lua.PreflightError))
 
     def test_library_insert_removes_a_partial_copy(self) -> None:
         asset = self.staged_library_asset("./picture.png")
@@ -1476,11 +1520,20 @@ class CommandTests(unittest.TestCase):
                 document(
                     [
                         saved_media(4, 0, TICKS),
-                        saved_media(5, 2 * TICKS, 2 * TICKS, _type="Group", tracks=[]),
+                        saved_media(
+                            5,
+                            2 * TICKS,
+                            2 * TICKS,
+                            _type="Group",
+                            tracks=[
+                                {"medias": [saved_media(21, 0, 2 * TICKS, _type="IMFile", src=20)]}
+                            ],
+                        ),
                     ]
                 ),
                 width=1920,
                 height=1080,
+                sourceBin=[{"id": 20, "src": "picture.png"}],
             )
             path.write_text(json.dumps(doc))
             return {"before": 1, "after": {"start": TICKS, "duration": 2 * TICKS}}, {}
@@ -1489,9 +1542,9 @@ class CommandTests(unittest.TestCase):
             code, report = self.insert_library(asset, output)
         self.assertEqual(code, 1, report)
         self.assertIn("saved Library Group timing does not match", report["error"])
-        self.assertIn("Removed staged files: picture.png", report["error"])
-        self.assertFalse((self.root / "picture.png").exists())
-        self.assertTrue(output.exists())
+        saved, _ = project.load(output)
+        self.assertTrue(project.validate(saved, output.parent)["ok"])
+        self.assertEqual((self.root / "picture.png").read_bytes(), b"staged image")
 
     def test_readback_fails_on_a_mismatch(self) -> None:
         with patch.object(native_lua, "session", return_value=([], {"app": "x"})):
