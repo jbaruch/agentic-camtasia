@@ -415,13 +415,13 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
 
 
 def applescript(
-    action: str, path: Path, editor: dict[str, Any], scratch_window: str | None = None
+    action: str, path: Path, editor: dict[str, Any], scratch_identity: str | None = None
 ) -> bool | str:
-    """Run one document action; new returns a window ID and check can report loading."""
+    """Run one document action; new returns the window and project IDs and check can report loading."""
     script = Path(__file__).with_suffix(".applescript")
     command = ["osascript", str(script), action, str(path), editor["app"]]
-    if scratch_window is not None:
-        command.append(scratch_window)
+    if scratch_identity is not None:
+        command.extend(scratch_identity.split())
     try:
         result = subprocess.run(
             command,
@@ -443,10 +443,12 @@ def applescript(
             raise DonorSaveError(detail)
         raise ValueError(detail)
     if action == "new":
-        window = result.stdout.strip()
-        if not window.isascii() or not window.isdecimal() or int(window) == 0:
-            raise ValueError("Camtasia did not identify the new donor document's window")
-        return window
+        ids = result.stdout.split()
+        if len(ids) != 2 or any(
+            not value.isascii() or not value.isdecimal() or int(value) == 0 for value in ids
+        ):
+            raise ValueError("Donor ownership unverified. Preserve the open document state")
+        return " ".join(ids)
     return True
 
 
@@ -511,13 +513,13 @@ def session(
             health, editor, server = preflight(path, editor_app)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise PreflightError(str(exc)) from exc
-    scratch_window = None
+    scratch_identity = None
     try:
         if fresh:
-            window = applescript("new", path, editor)
-            if not isinstance(window, str):
-                raise ValueError("Camtasia did not identify the new donor document's window")
-            scratch_window = window
+            identity = applescript("new", path, editor)
+            if not isinstance(identity, str):
+                raise ValueError("Donor ownership unverified. Preserve the open document state")
+            scratch_identity = identity
         else:
             open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
@@ -529,7 +531,7 @@ def session(
                 raise LuaScriptError(
                     "the donor object was not inserted; inspect the native inventory"
                 )
-            applescript("save-new", path, editor, scratch_window)
+            applescript("save-new", path, editor, scratch_identity)
         else:
             applescript("save" if save else "discard", path, editor)
         after = native_health.require_healthy(health["privacyService"]["pid"])
@@ -540,9 +542,9 @@ def session(
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         recovery = native_roundtrip.editor_recovery()
         detail = str(exc).removesuffix(recovery).rstrip()
-        if scratch_window is not None and isinstance(exc, (LuaScriptError, DonorSaveError)):
+        if scratch_identity is not None and isinstance(exc, (LuaScriptError, DonorSaveError)):
             try:
-                applescript("discard-new", path, editor, scratch_window)
+                applescript("discard-new", path, editor, scratch_identity)
             except ValueError as cleanup_error:
                 cleanup_detail = str(cleanup_error).removesuffix(recovery).rstrip()
                 detail += f" Donor cleanup could not close the scratch document. {cleanup_detail}"

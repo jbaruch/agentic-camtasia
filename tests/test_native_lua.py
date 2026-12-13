@@ -753,7 +753,7 @@ class SessionTests(unittest.TestCase):
 
     def record(self, action: str, *_: object) -> bool | str:
         self.actions.append(action)
-        return "42" if action == "new" else True
+        return "42 73" if action == "new" else True
 
     def test_an_invalid_project_refuses_before_camtasia_is_touched(self) -> None:
         self.validate.return_value = {"ok": False, "errors": ["duplicate sibling track index 1"]}
@@ -929,13 +929,37 @@ class SessionTests(unittest.TestCase):
                 native_lua.session(output, lambda _app: "", True, None, 5)
             self.assertEqual(self.actions, ["empty", "new", *actions])
 
-    def test_donor_save_failure_and_late_collision_discard_only_the_captured_window(self) -> None:
+    def test_fresh_donor_refuses_to_run_lua_without_both_ids(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        for reply in ("42\n", "42 0\n", "42 untitled\n"):
+            self.actions.clear()
+
+            def run(command, **_):
+                action = command[2]
+                self.record(action)
+                self.assertEqual(
+                    command[3:], [str(output), str(self.project.parent / "Camtasia.app")]
+                )
+                return subprocess.CompletedProcess(command, 0, reply if action == "new" else "", "")
+
+            with (
+                self.subTest(reply=reply),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(native_lua, "call_mcp") as mcp,
+                self.assertRaisesRegex(ValueError, "ownership unverified"),
+            ):
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            mcp.assert_not_called()
+            self.assertEqual(self.actions, ["empty", "new"])
+
+    def test_donor_save_failure_and_late_collision_require_both_captured_ids(self) -> None:
         for failure, cleanup_failure, cleanup_attempted in (
             ("The file couldn’t be saved. (9100)", "", True),
             ("Donor output already exists; choose a new bundle (9100)", "", True),
             (
                 "The file couldn’t be saved. (9100)",
-                "The donor document's window is no longer open",
+                "Donor ownership unverified. Preserve the open document state",
                 True,
             ),
             ("AppleEvent timed out. (-1712)", "", False),
@@ -947,13 +971,13 @@ class SessionTests(unittest.TestCase):
                 action = command[2]
                 self.record(action)
                 if action == "new":
-                    return subprocess.CompletedProcess(command, 0, "42\n", "")
+                    return subprocess.CompletedProcess(command, 0, "42 73\n", "")
                 if action == "save-new":
-                    self.assertEqual(command[5:], ["42"])
+                    self.assertEqual(command[5:], ["42", "73"])
                     output.write_bytes(b"preserved output")
                     return subprocess.CompletedProcess(command, 1, "", failure)
                 if action == "discard-new":
-                    self.assertEqual(command[5:], ["42"])
+                    self.assertEqual(command[5:], ["42", "73"])
                     if cleanup_failure:
                         return subprocess.CompletedProcess(command, 1, "", cleanup_failure)
                 return subprocess.CompletedProcess(command, 0, "", "")
