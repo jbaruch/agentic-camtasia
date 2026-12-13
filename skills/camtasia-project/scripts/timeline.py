@@ -727,17 +727,29 @@ def lift(doc: dict[str, Any], clip_id: int, kind: str) -> tuple[dict[str, Any], 
         raise ValueError(f"select a populated {kind} with saved children")
 
     attributes = result["timeline"]["trackAttributes"]
-    lane_controls = ("audioMuted", "videoHidden", "magnetic", "matte", "solo")
     if grouped:
-        for child_track in child_tracks:
-            if any(child_track.get(key) for key in (*lane_controls, "transitions", "parameters")):
-                raise ValueError("reset Group child lane controls before lifting")
-        if len(child_lanes) > 1 and any(
-            attributes[track["trackIndex"]].get(k) for k in lane_controls
+        defaults = {**TRACK_ATTRIBUTES, "parameters": {}, "transitions": []}
+        default_metadata = TRACK_ATTRIBUTES["metadata"].items()
+        destination_attributes = attributes[track["trackIndex"]]
+        for location, lane_data, structural_keys in (
+            *(("child", child_track, {"trackIndex", "medias"}) for child_track in child_tracks),
+            ("root", track, {"trackIndex", "medias", "transitions"}),
+            ("root", destination_attributes, set()),
         ):
-            raise ValueError(
-                "reset the Group's root lane controls before lifting onto multiple lanes"
-            )
+            metadata = lane_data.get("metadata", {})
+            if (
+                not isinstance(metadata, dict)
+                or not metadata.items() <= default_metadata
+                or any(
+                    key not in defaults or value != defaults[key]
+                    for key, value in lane_data.items()
+                    if key not in structural_keys and key != "metadata"
+                )
+            ):
+                raise ValueError(
+                    f"Group {location} lane has non-default or unmapped metadata or controls; "
+                    "select a Group on default lanes with default child lanes"
+                )
 
     track["medias"].remove(parent)
     lifted = []

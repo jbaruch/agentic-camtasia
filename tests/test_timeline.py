@@ -318,6 +318,7 @@ class TimelineTests(unittest.TestCase):
 
     def test_ungroup_keeps_absolute_clocks_and_layer_order(self) -> None:
         doc, parent = self.container("Group")
+        parent["tracks"][0]["metadata"] = {"IsLocked": "False", "trackHeight": "78"}
         before = copy.deepcopy(doc)
         result, ids = timeline.lift(doc, 10, "Group")
         self.assertEqual(doc, before)
@@ -330,6 +331,48 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(track["medias"], [dict(original, start=parent["start"])])
         self.assertEqual(project.native_lane_collisions(result), [])
         self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_ungroup_refuses_unmapped_lane_state_without_writing(self) -> None:
+        output = self.root / "candidate.tscproj"
+        for location in ("child", "root track", "root attributes"):
+            for fields in (
+                {"metadata": {"IsLocked": "True"}},
+                {"metadata": {"trackHeight": "96"}},
+                {"metadata": {"opaque": ["keep"]}},
+                {"opaque": {}},
+            ):
+                with self.subTest(location=location, fields=fields):
+                    doc, parent = self.container("Group")
+                    root = project.scene_tracks(doc)[0][0]
+                    lane = {
+                        "child": parent["tracks"][1],
+                        "root track": root,
+                        "root attributes": doc["timeline"]["trackAttributes"][root["trackIndex"]],
+                    }[location]
+                    lane.update(fields)
+                    raw = project.encode_document(doc)
+                    self.destination.write_bytes(raw)
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        self.assertEqual(
+                            timeline.main(
+                                [
+                                    "ungroup",
+                                    str(self.destination),
+                                    "--clip-id",
+                                    "10",
+                                    "--output",
+                                    str(output),
+                                ]
+                            ),
+                            1,
+                        )
+                    self.assertIn(
+                        f"Group {location.split()[0]} lane has non-default or unmapped metadata",
+                        json.loads(stderr.getvalue())["error"],
+                    )
+                    self.assertFalse(output.exists())
+                    self.assertEqual(self.destination.read_bytes(), raw)
 
     def test_unstitch_stages_linked_clips_with_mirrored_absolute_starts(self) -> None:
         doc, parent = self.container("StitchedMedia")
