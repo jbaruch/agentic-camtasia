@@ -305,12 +305,16 @@ and try one disposable two-cue SRT if a matching operation is exposed.
 
 ## Export explicit closed captions
 
+Native verification on Camtasia Mac 2027.0.2 passed for SRT and WebVTT sidecars
+(see [PR #128 evidence](https://github.com/jbaruch/agentic-camtasia/pull/128#issuecomment-7677249071)).
+
 Run `captions.py sidecar` on the same Camtasia Mac 2027.0.2 project used for
 [local MP4 export](delivery.md#selectable-captions). Pass a new output path
-with the matching suffix.
+with the matching suffix in an existing directory. The command refuses a missing
+or non-directory parent before writing anything.
 
 ```bash
-python3 skills/camtasia-project/scripts/captions.py sidecar project.cmproj --format vtt --output master.vtt
+python3 -B "{camtasia_skill_root}/scripts/captions.py" sidecar project.cmproj --format vtt --output master.vtt
 ```
 
 Use `--format srt --output master.srt` for SubRip. For a partial MP4, pass

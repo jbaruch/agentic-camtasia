@@ -1880,6 +1880,12 @@ def sidecar_timestamp(milliseconds: int, separator: str) -> str:
 def export_sidecar(
     doc: dict[str, Any], output: Path, format_name: str, start: Fraction, duration: Fraction | None
 ) -> dict[str, Any]:
+    output = output.expanduser()
+    if not output.parent.is_dir():
+        raise ValueError(
+            f"--output directory {output.parent} does not exist or is not a directory; "
+            "create it or choose an existing directory"
+        )
     require_native(doc)
     root_tracks(doc)
     first = export.ticks(start, RATE, "start")
@@ -1889,7 +1895,6 @@ def export_sidecar(
         if span == 0:
             raise ValueError("--duration must be positive")
         last = first + span
-    output = output.expanduser()
     if output.suffix.lower() != f".{format_name}":
         raise ValueError(f"--output must name a .{format_name} file")
 

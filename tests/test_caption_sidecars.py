@@ -200,6 +200,22 @@ class CaptionSidecarTests(unittest.TestCase):
                 self.assertIn(error, json.loads(stderr)["error"])
                 self.assertFalse(self.output.exists())
 
+    def test_missing_or_non_directory_output_parent_is_refused_before_work(self):
+        blocker = self.output.parent / "not-a-directory"
+        blocker.write_bytes(b"file")
+        for folder in (self.output.parent / "missing", blocker):
+            with self.subTest(folder=folder.name):
+                self.output = folder / "captions.vtt"
+                result, stdout, stderr = self.run_sidecar(fixture())
+                self.assertEqual(result, 1)
+                self.assertEqual(stdout, "")
+                error = json.loads(stderr)["error"]
+                self.assertIn(str(folder), error)
+                self.assertIn("create it or choose an existing directory", error)
+                self.assertNotIn("TemporaryDirectory", error)
+                self.assertFalse(folder.is_dir())
+        self.assertEqual(blocker.read_bytes(), b"file")
+
     def test_existing_output_is_preserved(self):
         self.output.write_bytes(b"existing subtitle file")
         result, stdout, stderr = self.run_sidecar(fixture())
