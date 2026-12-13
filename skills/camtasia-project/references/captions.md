@@ -1380,6 +1380,21 @@ zero corrected errors and zero native compatibility errors under the exact-build
 profile. Deterministic regressions cover both axes' choices and center restoration
 on root/Group displays while retaining owner reset RTF, partial styles and geometry.
 
+## Set-display wrap width
+
+Use `captions.py set-display` with `{"schema_version": 1, "definition": {"width": 240}}`
+to narrow the wrap box of a selected dynamic-caption display. Width must be
+positive and the display must already have an editable static `def.width`.
+
+The 2026-12-13 foreman probe on Camtasia Mac 2027.0.2 (2027.147), macOS 27.2,
+format 10.0, saved a native block caption with width 480, height 270,
+`word-wrap` 1 and `resize-behavior` set to `resizeText`. Changing only width
+to 240 passed the schema-audited native save/reopen with zero mismatches. The
+headless MP4 wrapped the 12-word caption from two lines to three and retained
+center alignment and the spoken-word highlight. Setting `word-wrap` to zero
+showed no visible change. Disabling wrapping and automatic fitting through
+`resize-behavior` remain residuals. [Foreman probe record](https://github.com/jbaruch/agentic-camtasia/pulls?q=is%3Apr+head%3Afeat%2Fcaption-display-width)
+
 ## Dynamic-caption box reflow and explicit fitting
 
 Mac 2026.2.5 (2026.136), format 10, uses the caption's existing `def.width` and

@@ -212,6 +212,7 @@ CLOSED_STYLE_FIELDS = frozenset({"fontName", "fontSize", "foregroundColor", "bac
 CLOSED_FONTS = frozenset({"Arial", "Trebuchet MS", "Verdana"})
 DISPLAY_NUMBERS = frozenset(
     {
+        "width",
         "dynamic-caption-new-paragraph-for-each-sentence",
         "dynamic-caption-current-word-enabled",
         "dynamic-caption-current-word-extra-scale",
@@ -1526,7 +1527,8 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
         for name, value in changes.items():
             number = project.number(value)
             if (
-                (name.endswith(("-enabled", "-sentence", "-reverse")) and number not in (0, 1))
+                (name == "width" and number <= 0)
+                or (name.endswith(("-enabled", "-sentence", "-reverse")) and number not in (0, 1))
                 or (("-color-" in name or name.endswith("-opacity")) and not 0 <= number <= 1)
                 or (
                     name.endswith(

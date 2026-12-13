@@ -659,6 +659,37 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(display(result)["def"]["text"], "ABC")
         self.assertEqual(captions.set_display(result, 6, spec(duration=3)), result)
 
+    def test_dynamic_display_width_updates_only_the_existing_wrap_box(self):
+        doc = dynamic()
+        display(doc)["def"].update(width=480, height=270)
+        expected = copy.deepcopy(doc)
+        display(expected)["def"]["width"] = 240
+
+        self.assertEqual(captions.set_display(doc, 6, spec(definition={"width": 240})), expected)
+        self.assertEqual(display(doc)["def"]["width"], 480)
+
+    def test_dynamic_display_width_rejects_invalid_values_and_native_fields(self):
+        for existing, width, message in (
+            (480, 0, "native range for width"),
+            (480, -1, "native range for width"),
+            (480, "wide", "invalid rational value"),
+            (480, True, "expected a number"),
+            (None, 240, "existing native parameter"),
+            (
+                {"type": "double", "defaultValue": 480, "keyframes": [{"value": 480}]},
+                240,
+                "preserve animated effect parameters",
+            ),
+        ):
+            doc = dynamic()
+            if existing is not None:
+                display(doc)["def"]["width"] = existing
+            with (
+                self.subTest(existing=existing, width=width),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                captions.set_display(doc, 6, spec(definition={"width": width}))
+
     def test_display_styling_refuses_selected_partial_duplicate_animated_runs(self):
         for mutation in ("partial", "duplicate", "animated", "unknown", "placeholder", "preset"):
             doc = dynamic()
