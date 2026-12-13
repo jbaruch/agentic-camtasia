@@ -26,13 +26,15 @@ its source checkout.
 
 Pass the staged directory to [`export.py`](helper.md#headless-export) with
 `--font-handoff`. `font_resources.py`'s `verify_handoff` checks the staged
-contents. `export.py`'s `export` checks the saved project hash and passes the
-verified directories to the renderer without installing the staged faces.
-Run with the same optional parser as the font helper. Use the `fonts` extra in a
-source checkout.
+contents. `export.py`'s `export` checks the saved project hash and renders from
+verified private copies without installing the staged faces. Choose an output
+path outside the handoff directory.
+Run with the same optional parser as the font helper. For the locked source
+environment, point uv at the checkout containing `uv.lock`.
 
 ```bash
-uv run --locked --extra fonts python -B skills/camtasia-project/scripts/export.py \
+uv run --project "<source-checkout>" --locked --extra fonts \
+  python -B "{camtasia_skill_root}/scripts/export.py" \
   "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 

@@ -17,7 +17,8 @@ follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
 Each --font-folder adds an existing directory to the bundled font search path
 for this render. --font-handoff verifies a staged directory with
 font_resources.verify_handoff and requires its saved project hash to match.
-Its verified font folders follow any explicit --font-folder entries.
+The renderer uses re-verified private copies of the handoff fonts after any
+explicit --font-folder entries. Choose an output outside the handoff directory.
 Timeline source references must resolve to existing files.
 
 The exporter writes into a private temporary directory beside the output; the
@@ -26,7 +27,7 @@ with code 0 or 3, reports its production summary, leaves a nonempty file and
 emits no missing-file diagnostic on stderr. Any other result, a timeout or
 an existing output refuses and removes the temporary directory. The project, media and
 app are never modified. Stdout schema_version 1 owner camtasia-export contains
-the project hash, app identity, settings, additional fontFolders, output
+the project hash, app identity, settings, original additional fontFolders, output
 path/hash/bytes, exporter exit code and production seconds.
 renderVerified is always false: decode the output
 and inspect frames and audio. Exit 0 success, 1 refusal or I/O error, 2 syntax.
@@ -236,13 +237,14 @@ def export(
         raise ValueError("--duration must be positive")
     check_source_files(doc, source.parent)
     project_sha256 = project.digest(raw)
+    handoff = None
     if font_handoff is not None:
-        handoff = font_resources.verify_handoff(font_handoff.expanduser())
+        font_handoff = font_handoff.expanduser().absolute()
+        handoff = font_resources.verify_handoff(font_handoff)
         if handoff["manifest"]["projectSha256"] != project_sha256:
             raise ValueError(
                 "font handoff project hash mismatch; restage it for this saved project"
             )
-        font_folders += tuple(Path(folder) for folder in handoff["fontFolders"])
     font_paths = []
     for directory in font_folders:
         directory = directory.expanduser().absolute()
@@ -256,10 +258,22 @@ def export(
         raise ValueError(f"{output} exists; choose a new output path")
     if not output.parent.is_dir():
         raise ValueError(f"{output.parent} is not a directory")
+    destination = output
+    if font_handoff is not None:
+        destination = output.parent.resolve(strict=True) / output.name
+        if any(ancestor.samefile(font_handoff) for ancestor in destination.parents):
+            raise ValueError("choose an output path outside the font handoff directory")
     if not SRGB_PROFILE.is_file():
         raise ValueError(f"{SRGB_PROFILE} is missing; restore the macOS sRGB profile")
-    with tempfile.TemporaryDirectory(prefix=".camtasia-export-", dir=output.parent) as work:
+    with tempfile.TemporaryDirectory(prefix=".camtasia-export-", dir=destination.parent) as work:
         folder = Path(work)
+        render_font_paths = font_paths
+        if font_handoff is not None and handoff is not None:
+            snapshots = font_resources.snapshot_fonts(
+                font_handoff, folder / "font-handoff", handoff["manifest"]
+            )
+            render_font_paths = font_paths + snapshots
+            font_paths += handoff["fontFolders"]
         partial = folder / "partial.mp4"
         plist = folder / "settings.plist"
         plist.write_bytes(plistlib.dumps(settings(*size, first, span)))
@@ -280,7 +294,7 @@ def export(
             "--isPreview",
             "false",
             *search_arguments(Path(identity["path"])),
-            *(item for path in font_paths for item in ("--fontSearchFolder", path)),
+            *(item for path in render_font_paths for item in ("--fontSearchFolder", path)),
         ]
         try:
             result = subprocess.run(
@@ -308,7 +322,7 @@ def export(
             detail = diagnostics(result.stderr + "\n" + result.stdout)
             raise ValueError(f"the exporter failed with exit code {result.returncode}: {detail}")
         try:
-            os.link(partial, output)
+            os.link(partial, destination)
         except FileExistsError:
             message = f"{output} appeared during export; choose a new output path"
             raise ValueError(message) from None
@@ -328,8 +342,8 @@ def export(
             "editRate": rate,
         },
         "output": str(output),
-        "outputSha256": digest(output),
-        "bytes": output.stat().st_size,
+        "outputSha256": digest(destination),
+        "bytes": destination.stat().st_size,
         "exporterExit": result.returncode,
         "productionSeconds": float(produced[1]),
         "renderVerified": False,

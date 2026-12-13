@@ -22,12 +22,16 @@ from test_project import clip, document  # noqa: E402
 
 # A stand-in for CLExporter: records its arguments, then behaves per STUB_MODE.
 STUB = """#!/usr/bin/env python3
-import json, os, pathlib, plistlib, sys, time
+import hashlib, json, os, pathlib, plistlib, sys, time
 args = sys.argv[1:]
 values = dict(zip(args[::2], args[1::2]))
 log = pathlib.Path(os.environ["STUB_LOG"])
 settings = plistlib.loads(pathlib.Path(values["--combinedSettings"]).read_bytes())
-log.write_text(json.dumps({"args": args, "settings": settings, "stdin": sys.stdin.read()}))
+font = pathlib.Path(values["--fontSearchFolder"]) / "Regular.ttf"
+log.write_text(json.dumps({
+    "args": args, "settings": settings, "stdin": sys.stdin.read(),
+    "fontSha256": hashlib.sha256(font.read_bytes()).hexdigest() if font.is_file() else None,
+}))
 mode = os.environ.get("STUB_MODE", "ok")
 if mode == "hang":
     time.sleep(30)
@@ -311,15 +315,66 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(code, 0)
         expected = [str(manual), str(handoff / "fonts/0")]
         self.assertEqual(json.loads(stdout.getvalue())["fontFolders"], expected)
-        args = self.stub()["args"]
-        self.assertEqual(
-            [
-                value
-                for flag, value in zip(args[::2], args[1::2], strict=True)
-                if flag == "--fontSearchFolder"
-            ],
-            [str(self.app.resolve() / "Contents/Resources/fonts"), *expected],
+        stub = self.stub()
+        args = stub["args"]
+        bundled, explicit, snapshot = (
+            value
+            for flag, value in zip(args[::2], args[1::2], strict=True)
+            if flag == "--fontSearchFolder"
         )
+        self.assertEqual(bundled, str(self.app.resolve() / "Contents/Resources/fonts"))
+        self.assertEqual(explicit, str(manual))
+        self.assertNotEqual(snapshot, expected[1])
+        self.assertEqual(
+            stub["fontSha256"], project.digest((handoff / "fonts/0/Regular.ttf").read_bytes())
+        )
+        self.assertEqual(self.leftovers(), ["short.mp4"])
+
+    def test_font_changed_after_verification_refuses_before_rendering(self) -> None:
+        handoff = self.stage_font_handoff()
+        verify = font_resources.verify_handoff
+
+        def verify_then_change(root):
+            report = verify(root)
+            font = root / "fonts/0/Regular.ttf"
+            font.write_bytes(b"x" * font.stat().st_size)
+            return report
+
+        with patch.object(font_resources, "verify_handoff", side_effect=verify_then_change):
+            with self.assertRaisesRegex(ValueError, "handoff content changed"):
+                self.run_export(font_handoff=handoff)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_render_reads_verified_bytes_if_original_font_changes_before_launch(self) -> None:
+        handoff = self.stage_font_handoff()
+        font = handoff / "fonts/0/Regular.ttf"
+        expected = project.digest(font.read_bytes())
+        search_arguments = export.search_arguments
+
+        def change_before_launch(app):
+            font.write_bytes(b"tampered")
+            return search_arguments(app)
+
+        with patch.object(export, "search_arguments", side_effect=change_before_launch):
+            self.assertTrue(self.run_export(font_handoff=handoff)["ok"])
+        self.assertEqual(self.stub()["fontSha256"], expected)
+        self.assertEqual(self.leftovers(), ["short.mp4"])
+
+    def test_handoff_output_destinations_refuse_before_creating_temporary_files(self) -> None:
+        handoff = self.stage_font_handoff()
+        alias = self.root / "alias"
+        alias.symlink_to(handoff / "fonts/0", target_is_directory=True)
+        for directory in (handoff, alias, self.output.parent / ".." / handoff.name):
+            with self.subTest(directory=directory):
+                destination = directory / "preview.mp4"
+                with patch.object(export.tempfile, "TemporaryDirectory") as temporary:
+                    with self.assertRaisesRegex(ValueError, "outside the font handoff"):
+                        export.export(self.project, destination, self.app, font_handoff=handoff)
+                    temporary.assert_not_called()
+                self.assertFalse(destination.exists())
+        self.assertFalse(self.log.exists())
+        self.assertTrue(font_resources.verify_handoff(handoff)["ok"])
 
     def test_tampered_handoff_font_refuses_before_rendering(self) -> None:
         handoff = self.stage_font_handoff()

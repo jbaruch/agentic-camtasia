@@ -212,7 +212,7 @@ The renderer silently drops unknown effect identifiers.
 
 Use `--font-handoff` to [verify and render a staged handoff](font-resources.md#headless-export).
 Combine it with repeatable `--font-folder` options for additional directories.
-The export JSON reports the additional search directories in `fontFolders`.
+The export JSON reports the original additional font directories in `fontFolders`.
 
 Preflight rejects missing or dangling timeline source IDs and missing
 referenced files. Missing files for unused sources do not block export.
