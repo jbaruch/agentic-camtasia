@@ -5,16 +5,25 @@ All described UI operations are non-executable. For current work, inspect
 owned `.asset/` directories and `.libzip` archives on disk, resolve companions
 by actual internal stem and stage independent copies outside the installed
 Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
-full-project media. For editable asset insertion, the
-[pending Library residual](https://github.com/jbaruch/agentic-camtasia/blob/main/docs/feature-completion-plan.md#ui-only-residuals)
-tracks a Lua `createGroupFromAssetProj` probe. Record Library operations
-without a verified non-UI route there as pending.
+full-project media. For editable asset insertion, see the
+[pending Library probes](#pending-library-probes). Record Library operations
+without a verified non-UI route as pending.
 
  TechSmith's
 [Mac Library overview](https://support.techsmith.com/hc/en-us/articles/229859268-Using-Camtasia-Editor-Media-Assets-on-Mac)
 describes the user-facing Library. The serialization below is locally observed
 through native creation, export, isolated import, insertion and ungrouping.
-It is not an official complete asset schema or a Windows compatibility claim.
+The observed files establish only the asset fields and companions listed below.
+
+## Pending Library probes
+
+- **Drag gestures.** To check the file outcome, stage one disposable
+  `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and
+  multi-selection gestures remain pending.
+- **Asset lifecycle.** With the editor closed, stage one complete owned `.asset`
+  under a fresh Library name. Restart the editor and probe Lua
+  `createGroupFromAssetProj`. For archive intake, repeat with one uniquely
+  named `.libzip` and inspect its companions and IDs.
 
 ## Create and export an editable asset
 

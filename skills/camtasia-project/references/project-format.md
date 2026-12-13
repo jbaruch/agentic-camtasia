@@ -19,7 +19,6 @@ A native Mac 2026.2.4 WebM import writes
 `sourceBin[].sourceTracks[].integratedLUFS: -1.79769313486232e+308` for its
 silent audio track. This is a finite JSON decimal beyond binary64's negative
 range; an ordinary floating-point JSON parser turns it into negative infinity.
-The same decimal also occurs in a native 2025.0.3 stitched-media save.
 The files do not contain a literal `-Infinity` token. Preserve the original
 decimal as opaque loudness metadata. It is not a time, zero loudness, or a
 reason to permit arbitrary infinities. The shipped reader and candidate encoder
@@ -54,16 +53,12 @@ five- and eight-property rich sets; preserve the actual set and its unknown data
 
 A Mac `.cmproj` bundle contains `project.tscproj`; saved working bundles also
 have `bookmarks.plist`, `docPrefs`, and media/recording directories. Preserve
-these companions. Windows and exported interchange projects may expose a
-standalone `.tscproj`. Legacy `.camproj` is unsupported. Record a residual
-if the owner cannot supply a project saved by Camtasia Mac 2027.0.2.
+these companions. A standalone `.tscproj` is also accepted as a JSON input.
 
 Root fields observed locally include `width`, `height`, `version`, `editRate`,
 `videoFormatFrameRate`, `audioFormatSampleRate`, `authoringClientName`,
-`sourceBin`, `timeline`, and `metadata`. The file's `version` is not the product
-year: `port-demo` saves format `9.0` from Camtasia 2025. The researched community
-library targets another format, `10.0`; its constraints must not be imposed
-unchanged on the demo. The installed app's theme demonstration is older still.
+`sourceBin`, `timeline`, and `metadata`. Check format `10.0` and Mac
+authoring client `2027.0.2` independently for supported native work.
 A fresh native empty project omits `sourceBin`; absence is not itself corruption.
 The tested corrections and audit commands are in
 [native verification](native-verification.md).

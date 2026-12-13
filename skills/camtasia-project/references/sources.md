@@ -11,7 +11,6 @@ research baseline; they are evidence, not runtime dependencies.
 | [TSCPROJ and TREC](https://support.techsmith.com/hc/en-us/articles/203730028-Working-with-Camtasia-Editor-TSCPROJ-and-TREC-Files) | Project versus recording roles and source dependencies. | Complete JSON field schema. |
 | [Saved recordings](https://support.techsmith.com/hc/en-us/articles/203727488-Location-of-Saved-Recordings) | Durable/standalone project handling. | All binary TREC layouts. |
 | [Project recovery](https://support.techsmith.com/hc/en-us/articles/203727268-Error-Cannot-Open-Project) | Project and recovery documents inside Mac bundles. | A recovery file as a reliable process lock. |
-| [Legacy project conversion](https://support.techsmith.com/hc/en-us/articles/360048452272-Opening-Camproj-and-Camrec-Files-in-Camtasia-2020-and-Later) | Legacy formats require conversion through older editors. | Compatibility by changing a version string. |
 | [Animations](https://www.techsmith.com/learn/tutorials/camtasia/animations-in-depth/) | User-visible animation behavior. | Exact serialized keyframe enums. |
 | [TechSmith 2023 help, Media Matte](https://www.techsmith.com/blog/wp-content/uploads/2024/05/Camtasia-2023-Help-EN-1.pdf) | Four media/track matte modes and the track-eye menu workflow. | Current Mac JSON enums, intensity/bypass equivalence or a depth formula; use the independent [native matte contract](advanced-features.md#media-and-track-mattes). |
 | [Transitions](https://www.techsmith.com/camtasia/features/video-transitions/) | Native transitions exist. | Allowed JSON names and attributes for a given build. |
@@ -53,7 +52,7 @@ This was a parsing check, not independent provenance or native acceptance proof.
 
 ## Local evidence
 
-- Six `port-demo` project bundles, original and versions 2–5: format `9.0`; ordinary and unified
+- Historical Mac 2025 `port-demo` evidence, six project bundles, original and versions 2–5: format `9.0`; ordinary and unified
   media, stitched frame holds, native zoom keyframes, round presenter effects,
   and preserved AI noise removal. Original files remain untouched. All six
   were checked against the pinned schema and partial semantic validator.
@@ -67,7 +66,7 @@ This was a parsing check, not independent provenance or native acceptance proof.
 - [speaker-toolkit format notes](https://github.com/jbaruch/speaker-toolkit/blob/main/skills/screencast-editor/references/camtasia-format.md)
   and [production lessons](https://github.com/jbaruch/speaker-toolkit/blob/main/skills/screencast-editor/references/production-lessons.md):
   recorded workflow observations, not a required dependency of this plugin.
-- Installed Camtasia 2025.0.3 for Mac: native annotation JSON files and
+- Historical Camtasia Mac 2025.0.3 installation inventory: native annotation JSON files and
   `ThemeEditorDemo.tscproj` exist in app resources. That demo identifies itself
   as an older format/client; an app installation can contain legacy examples.
 - Disposable native probes: generated AV, real-image holds, synthetic text,

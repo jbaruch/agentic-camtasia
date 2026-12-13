@@ -9,7 +9,7 @@ Process steps in order. Do not skip ahead.
 
 Resolve this loaded skill's directory to absolute `camtasia_skill_root`.
 Use that root for every helper command; project paths belong to the consumer.
-The plugin supports only Camtasia Mac 2027 (currently 2027.0.2).
+Use Camtasia Mac 2027.0.2, build 2027.147, with project format 10.0.
 Use native commands without UI interaction.
 Python 3.11+ is required. Core helpers use the standard library;
 schema auditing and physical font parsing have optional dependencies in their contracts.

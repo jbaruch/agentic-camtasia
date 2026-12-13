@@ -40,9 +40,10 @@ applied to separate controls with explicit mappings. Saved theme IDs,
 concrete values, logo source references and renders established the result.
 
 For current work, inspect owned theme definitions and logo resources on disk.
-Record native duplication as pending until a non-UI route is verified.
-Check mapped values and the rendered project with the
-[native adapter procedure](native-verification.md#native-adapter-procedure).
+Native theme duplication remains pending. Theme application has no verified non-UI route.
+Investigate the `run_camtasia_lua` surface and
+look for a Lua or AppleScript call that applies a `.tsctheme` file to an
+open document.
 
 For binding shapes and theme coverage, use the
 [text/color contracts](quick-properties.md) and

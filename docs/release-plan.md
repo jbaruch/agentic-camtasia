@@ -77,12 +77,6 @@ verifies positive ligature shaping through the existing annotation route.
 Native UI/helper and root/Group reopen renders match; remaining layout and
 RTF operations stay pending in the completion plan.
 
-Version 0.62.0 adds the exact Mac 2026.2.5 build/profile, retains same-build
-template restrictions and verifies caption, audio and local-MP4 Rev output.
-The [version guide](../skills/camtasia-project/references/mac-versions.md#mac-202625-upgrade-checks)
-records changed pixel output, new model resources and remaining limits.
-Rev's local Effects tab works; other Rev/Zoom/cloud completion tasks stay pending.
-
 Version 0.61.0 adds native-template block-transition selection and reversal for
 dynamic captions, including None and independent duration preservation. Native
 UI/helper and root/Group save/reopen/render checks retain source words and clocks.

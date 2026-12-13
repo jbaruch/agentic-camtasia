@@ -45,7 +45,8 @@ Continue resumes after the observed end pause; Time jumps to 61 seconds; the hel
 URL opens a new tab and the stitched URL replaces the current tab; Marker jumps
 to the held control at 0.5 seconds and stitched control at 9.5 seconds. Their XMP
 retains all eight action spans, bounds, pause/window settings and destinations.
-Serve the complete package over HTTP with tested byte-range support.
+The historical player test served the complete package over HTTP with
+byte-range support.
 
 The second fresh-process native save is byte-identical to the first, including
 both Marker action codes, owner IDs, point times and caches. Whole-document

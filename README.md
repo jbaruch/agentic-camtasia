@@ -86,6 +86,8 @@ links each representation to its native evidence and limitations.
 
 Native work targets Camtasia Mac 2027.0.2, build 2027.147, project format 10.0.
 Use the [non-UI verification procedure](skills/camtasia-project/references/native-verification.md).
+Deliver a local MP4 through headless `export.py`. Use local ffmpeg for
+[other output formats](skills/camtasia-project/references/delivery.md#derived-outputs-with-ffmpeg).
 Earlier builds and UI procedures appear in the references as non-executable
 historical evidence. Structural validation and successful saves do not establish
 rendered support. Source-bin closure does not establish fonts, installation

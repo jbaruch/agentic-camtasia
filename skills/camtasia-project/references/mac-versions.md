@@ -7,18 +7,12 @@ about earlier builds and UI workflows below are non-executable historical
 evidence. Use the [non-UI procedure](native-verification.md#native-adapter-procedure)
 for current validation.
 
-## Mac 2027.0.2 upgrade checks
+## Mac 2027.0.2 native checks
 
 The installed Mac 2027.0.2 build is **2027.147** on macOS 27.2.1. Native saves
-keep project format `10.0` and write authoring version `2027.0.2`. The ordinary
-format-10 gates, the native adapter and resource discovery admit this exact
-version/build pair; other 2027 builds remain outside those contracts. The
-operator runs a single editor build, so the 2026.2.5-only dynamic-caption
-kerning, decoration and font-style contracts also admit 2027.0.2 on that
-instruction without a side-by-side rerun; fix regressions as they appear.
-Deferred quiz helpers keep their earlier build.
+keep project format `10.0` and write authoring version `2027.0.2`. The native adapter and resource discovery target this version/build pair.
 
-A helper-authored 1080×1920 project with an AV source, a PNG source, an audio
+Historical evidence from the recorded 2027.0.2 native checks follows. A helper-authored 1080×1920 project with an AV source, a PNG source, an audio
 transcription and a dynamic-caption Callout opened without repair dialogs. The
 first native save normalizes, rather than rejects, the authored fields:
 AV source streams share the audio sample rate as `editRate` (video range in
@@ -41,33 +35,12 @@ export of the native save keeps the authored layout and word timing and reaches
 the project's −14 LUFS `targetLoudness`. These checks do not rerun the earlier
 per-feature native matrices on this build.
 
-## Mac 2026.2.5 upgrade checks
+## Historical Mac 2026.2.5 typography and audio
 
-The official Mac 2026.2.5 build is **2026.136**, released 3 November 2026.
-The [vendor history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History)
-lists Rev's non-TREC effects-panel fix, camera-position and step-image/click-effect
-fixes, the Camtasia Connector rename, a recording-disable deployment option and
-text/graphics library updates. It lists no new editing feature. Snagit work remains
-deferred by the operator; the camera and step-image fixes were not independently
-reproduced in this upgrade check.
-
-The official download's notarized application signature identifies TechSmith
-Corporation. Comparing installed resources with 2026.2.4 found 2,525 byte-identical
-files, including the annotation, transition, cursor and dynamic-caption presets,
-fonts and LUTs. The working app adds Camtasia Connector in place of TechSmith Agent
-and three noise-removal ONNX files. Resource equality establishes unchanged
-definitions, not a rerun of every earlier native feature matrix. The resource
-helpers successfully read all 148 installed transition definitions and 32 LUTs.
-
-A native save of the existing four-second dynamic-caption baseline changes only
-its authoring version to `2026.2.5`; project format stayed `10.0`. The historical helper gates admitted this build
-alongside the earlier format-10 build. Native-template copies still require
-the same authoring build. LUT/transition discovery and the native adapter verify
-the actual version/build pair; unknown builds remain outside those contracts.
-Deferred quiz helpers keep their earlier build restriction.
-
-Six native-saved caption, Group, audio and Rev specimens passed the historical
-2026.2.5 compatibility checks, which added the native `Border` identifier.
+These non-executable observations come from format-10 native saves and exports
+on Mac 2026.2.5 (2026.136). The installed-resource comparison with 2026.2.4
+found 2,525 byte-identical files, including presets, fonts and LUTs, plus three
+additional noise-removal ONNX files.
 
 Nine four-second native movies verify 1,080 decoded frames. Five complete decoded
 video/audio pairs match: caption reopen, typography reopen, typography root/Group,
@@ -88,62 +61,19 @@ Its two native stereo 16-bit, 44.1 kHz Wave exports reproduce all 176,400 sample
 frames. This establishes the exercised cleanup result, not a comparison with the
 earlier build's DSP output or a universal quality guarantee.
 
-The historical Rev probe used **File → Import → Media** and the media-bin
-item's **Import to Camtasia Rev…**. The Effects tab populated Border, Corner
-Rounding, Drop Shadow and Reflection. The test saved with the default
-**Edit as Rev media** option. The native result is a Group with background/video/audio descendants and
-`RevBackground`, `RevEffectSettings`, `RevLayoutID` and `RevLook` metadata. Preserve
-that metadata and the bundled background shader source. It is not an ordinary
-Group constructor contract. Native reopen/save collapses 65 static double
-descriptors to their identical scalar defaults; all other parsed payload remains
-equal. Independent rerender reproduces complete video/audio. This full-canvas
-specimen does not establish every Rev layout, inset border geometry, camera,
-Zoom or cloud-import behavior. Those remaining integration tasks stay pending.
+## Format-10 schema corrections
 
-One initial open stopped responding while constructing the editor window; its
-sample waited on a preview write lock. The preserved caption copy opened and
-completed the checks after stopping only the confirmed unresponsive editor.
-A separate attempt to clear a caption template into an empty project crashed.
-Native **New Project** and Save worked for the historical Rev control.
-The cleared-template constructor remained unverified. Neither observation
-establishes the cause or a permanent stability fix. Keep the health and recovery
-procedure in [native verification](native-verification.md#serialized-native-work-and-stability).
-
-Mac 2026.2.2 adds SVG Tiny 1.2 rendering according to the vendor's
-[release history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History).
-The [native SVG observations](media.md#svg-inputs) establish direct import,
-bundled still-source representation, transparency, scaled/offset viewBox,
-independent rerenders, and one Gaussian-blur example in 2026.2.4. Keep those
-specific findings separate from broader SVG conformance.
-
-## Native conversion to format 10
-
-Mac 2026.2.4 refused to open the format-9 probe directly and offered **Convert**.
-It then requested **Save Converted Project As**, created a separate `.cmproj`,
-and reported a successful upgrade. The new JSON used version `10.0`. Its
-authoring client initially retained `2025.0.3`; an explicit native save updated
-that field to `2026.2.4`. Never simulate conversion by changing those strings.
-Project format conversion is outside the current scope.
-The [standalone bundle check](media.md#standalone-bundle-verification) additionally
-verifies a two-source conversion with both earlier locations withheld, a fresh
-editor process, and matching decoded rerenders.
-
-The same native Tiling preset that exported black in 2025.0.3 rendered repeated
-tiles after conversion in 2026.2.4. Its parameters were the typed doubles
-`positionU.x`, `positionU.y`, `positionV.x`, `positionV.y`, with native defaults
-400, 0, 0, 400. The native 2026 export initially selected 3840×2160 HEVC while
-the project remained 640×360. **Advanced Export Options → Dimensions → Current**
-and **Compression type → H.264** produced the intended 640×360 comparison on
-the subsequent recording probe. Check output streams rather than assuming
-that project dimensions or an earlier build's export settings control the movie.
-
-The 2027.0.2 profile retains corrections observed on 2026.2.4. It
+The 2027.0.2 profile retains corrections from historical, non-executable
+Mac 2026.2.4 native probes. It
 adds the demonstrated `Tiling`, `CursorSmoothing`, five gesture identifiers,
 and native `WinCompression`/`Pitch` identifiers (see [audio](audio.md)). It also
 admits `Vignette` and the spaced native names `CRT Monitor`, `Static Noise`, and `Torn Edge`,
 the gesture category, and the boolean `sourceTrack.transcriptionSet` retained
 by native recording and generated-transcription saves.
-It also adds the standalone `Caption` branch observed in current VTT/SAMI
+In a historical Mac 2026.2.4 format-10 export, the native `Tiling` preset
+rendered repeated tiles with typed doubles `positionU.x`, `positionU.y`,
+`positionV.x`, and `positionV.y` defaulting to 400, 0, 0, and 400, respectively.
+It also adds the standalone `Caption` branch observed in historical VTT/SAMI
 imports; see [captions](captions.md) for native entity, RTF, and timing results.
 An independently saved/reopened native empty project also omits `sourceBin`;
 the format-10 profile makes that root key optional. Semantic source-reference
@@ -205,8 +135,8 @@ probe needs no profile correction. Its portrait source has a 96000 track clock
 and 32000 Hz audio; preserve those distinct native rates. Aspect fit, short-source
 clamping and remembered-duration restoration have native render evidence.
 
-It does not inherit all format-9 corrections. Preserve unknown fields and
-investigate actual schema errors with a same-build native specimen.
+Preserve unknown fields and investigate schema errors with a same-build
+native specimen.
 
 The matching profile also admits the native recorded-cursor identifiers absent
 from the upstream enum; parameter and independent rerender contracts are in
@@ -306,21 +236,8 @@ ticks**. The Tap specimen has outer duration 852364800 and fade durations
 be subframe. Preserve them rather than deriving an outer length by summing
 inner defaults or multiplying every field whose name contains “Duration.”
 
-## Version-dependent feature discovery
+## Feature discovery
 
-TechSmith's [Mac 2025 history](https://support.techsmith.com/hc/en-us/articles/37778934597005-Camtasia-Mac-2025-Version-History)
-and [Mac 2026 history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History)
-identify when later feature families appeared. Release notes do not specify
-serialized JSON.
-
-| Minimum release | Features introduced or documented for that build |
-| --- | --- |
-| 2025.1 | CRT Monitor, Static Noise, Torn Edge; cursor isolation and additional shader-based cursor/click presets. |
-| 2025.2 | Single-window recording and Rev media workflows; later fixes add WebM input support. |
-| 2026.0 | Editable Rev components, Rev dynamic captions and SmartFocus, Audiate text editing workflows. |
-| 2026.1 | Audio-based media alignment, VTT caption import/export, vertical Rev layouts; later behavior word-order controls. |
-| 2026.2 | WebM export including transparency, curved Remix arrows, customizable Lottie assets, and Snagit Step Capture workflows. |
-
-The observed Mac 2026 palette included CRT Monitor and Cursor Isolation.
-Use a saved 2027.0.2 project or a Lua-authored specimen and verify the relevant
-output through the [native procedure](native-verification.md#native-adapter-procedure).
+Use `native_lua.py inventory` to inspect the installed effect and transition
+resources. Use a saved 2027.0.2 project or a Lua-authored specimen and verify
+rendering through the [native procedure](native-verification.md#native-adapter-procedure).

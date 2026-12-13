@@ -28,8 +28,9 @@ all copied source hashes stay unchanged and the native MP4 handle resolves
 inside the test bundle. Raw and existing-profile schemas pass without correction.
 Each installed Codex, Claude Code and Cursor copy executes all eight controls.
 
-The helper also discovers and constructs presets from the selected Mac 2026.2.4
-(2026.132) installation. Its 148 local definition files supply complete double,
+The helper discovers and constructs presets from the selected Mac 2027.0.2
+installation. Its recorded inventory has 148 definitions. Historical Mac
+2026.2.4 (2026.132) specimens establish double,
 boolean and RGB defaults; presets with no extra attributes retain the common
 flags. Discovery handles the observed trailing-decimal metadata syntax without
 changing strict project parsing. Directional metadata ranges do not clamp defaults.

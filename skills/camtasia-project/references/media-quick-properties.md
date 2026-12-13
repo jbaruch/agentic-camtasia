@@ -1,6 +1,7 @@
 # Media Quick Properties
 
-These contracts apply to Camtasia Mac 2026.2.4, format `10.0`, with a synthetic
+The UI probes below are non-executable historical evidence from Camtasia Mac
+2026.2.4, format `10.0`, with a synthetic
 640×360 linked AV source, a 64×64 synthetic theme logo, and the portrait/wide
 AV inputs described below.
 [Text/color controls](quick-properties.md) have separate binding and editing
