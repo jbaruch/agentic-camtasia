@@ -119,7 +119,9 @@ and a new sibling `--output` file.
 - `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
   amounts default to zero.
 - `split` and `trim` put new video edges on the project frame grid. Audio-only
-  `AMFile` edges can land on any whole project tick.
+  `AMFile` edges can land on any whole project tick. A `StitchedMedia` target
+  stays on the frame grid even when every segment is audio: subframe cuts on
+  audio-only stitches have no 2027.0.2 saved and rendered evidence yet.
 - `stretch --factor RATIONAL` scales the duration. The runner passes the
   numerator and denominator as integer literals for Lua to divide at the
   native call. A clip can end at the next clip's start. See `stretch` in the

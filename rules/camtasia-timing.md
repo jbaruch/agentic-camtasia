@@ -25,8 +25,9 @@ description: Clock domains and container timing for Camtasia edits
 
 ## Native Lua Container Exception
 
-- Narrow exception for `native_lua.py` `split`, `trim`, and `stretch` on Camtasia Mac 2027.0.2.
-- Preconditions are binding. Read [Native timing target scope](../skills/camtasia-project/references/native-lua.md#native-timing-target-scope) before relying on it.
+- Narrow exception for native Lua timing edits.
+- Applies when `native_lua.py` runs `split`, `trim` or `stretch` on Camtasia Mac 2027.0.2.
+- Preconditions are binding: read `skills/camtasia-project/references/native-lua.md` Native timing target scope before relying on it.
 - Follow Containers for every other case.
 
 ## Changes

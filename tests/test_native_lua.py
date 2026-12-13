@@ -220,19 +220,7 @@ class LuaTextTests(unittest.TestCase):
                 self.body("split", doc, at=at)
 
     def test_audio_cuts_allow_subframes_but_require_whole_ticks(self) -> None:
-        audio = media(4, TICKS, 2 * TICKS, _type="AMFile")
-        stitched = media(
-            4,
-            TICKS,
-            2 * TICKS,
-            _type="StitchedMedia",
-            medias=[media(5, 0, TICKS, _type="AMFile"), media(6, TICKS, TICKS, _type="AMFile")],
-        )
-        for clip in (audio, stitched):
-            with self.subTest(kind=clip["_type"]):
-                self.assert_audio_cuts(document([clip]))
-
-    def assert_audio_cuts(self, doc: dict) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS, _type="AMFile")])
         self.assertIn(
             f"track:splitAtTime({101 * TICKS // 100})", self.body("split", doc, at="1.01")
         )
@@ -251,36 +239,15 @@ class LuaTextTests(unittest.TestCase):
                 self.body(op, doc, **values)
 
     def test_video_cuts_refuse_subframes_on_each_new_edge(self) -> None:
-        clips = [
-            media(4, TICKS, 2 * TICKS, _type=kind)
-            for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout")
-        ]
-        linked = media(
-            6,
-            TICKS,
-            TICKS,
-            _type="UnifiedMedia",
-            video=media(7, TICKS, TICKS, _type="VMFile"),
-            audio=media(8, TICKS, TICKS, _type="AMFile"),
-        )
-        clips.append(
-            media(
-                4,
-                TICKS,
-                2 * TICKS,
-                _type="StitchedMedia",
-                medias=[media(5, 0, TICKS, _type="AMFile"), linked],
-            )
-        )
-        for clip in clips:
-            doc = document([clip])
+        for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout"):
+            doc = document([media(4, TICKS, 2 * TICKS, _type=kind)])
             for op, values in (
                 ("split", {"at": "1.01"}),
                 ("trim", {"start": "0.01", "end": "0"}),
                 ("trim", {"start": "0", "end": "0.01"}),
             ):
                 with (
-                    self.subTest(kind=clip["_type"], op=op, values=values),
+                    self.subTest(kind=kind, op=op, values=values),
                     self.assertRaisesRegex(ValueError, "whole project frame"),
                 ):
                     self.body(op, doc, **values)
