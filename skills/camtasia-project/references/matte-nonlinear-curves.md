@@ -82,14 +82,15 @@ On Mac 2026.2.4, positive-time intensity frames with `time == endTime`,
 failed native opening. The interval-only candidate opened and rendered.
 
 On 2026-12-13, a headless probe used a Callout from
-`native_lua.py donor --effect MediaMatte` on Camtasia Mac 2027.0.2
+`skills/camtasia-project/scripts/native_lua.py donor --effect MediaMatte`
+on Camtasia Mac 2027.0.2
 (build 2027.147, macOS 27.2, project format 10.0). The point-form candidate
 set the intensity default to zero and placed linear points at 0 and 2
 seconds. Opening it directly with `open -a` failed with
 `Invalid KeyFrame operation at time 0/1 on parameter intensity`, identifying
 the time-zero point. A single linear intensity interval from 0 to 2 seconds
-saved and reopened via `native_roundtrip.py`. Lua counted one visual animation
-for the matte intensity curve.
+saved and reopened via `skills/camtasia-project/scripts/native_roundtrip.py`.
+Lua counted one visual animation for the matte intensity curve.
 
 The project validator rejects linear matte intensity points, including at
 time zero, on the supported build. The curve helper requires

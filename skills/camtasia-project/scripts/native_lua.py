@@ -275,28 +275,28 @@ def scalar(value: Any) -> float | None:
 
 
 def visual_animation_count(intervals: list[Any], effects: list[Any]) -> int:
-    # A native save can materialize the visual interval for an effect keyframe.
+    # A native save can materialize the visual interval for a MediaMatte intensity keyframe.
     # Matching end times and durations identify the same visual animation.
     represented = {
         (project.number(interval["endTime"]), project.number(interval["duration"]))
         for interval in intervals
         if isinstance(interval, dict) and "endTime" in interval and "duration" in interval
     }
-    effect_intervals = set()
+    matte_intervals = set()
     for effect in effects:
-        parameters = effect.get("parameters") if isinstance(effect, dict) else None
-        if not isinstance(parameters, dict):
+        if not isinstance(effect, dict) or effect.get("effectName") != "MediaMatte":
             continue
-        for parameter in parameters.values():
-            frames = parameter.get("keyframes") if isinstance(parameter, dict) else None
-            if not isinstance(frames, list):
-                continue
-            for frame in frames:
-                if isinstance(frame, dict) and "endTime" in frame and "duration" in frame:
-                    duration = project.number(frame["duration"])
-                    if duration > 0:
-                        effect_intervals.add((project.number(frame["endTime"]), duration))
-    return len(intervals) + len(effect_intervals - represented)
+        parameters = effect.get("parameters")
+        intensity = parameters.get("intensity") if isinstance(parameters, dict) else None
+        frames = intensity.get("keyframes") if isinstance(intensity, dict) else None
+        if not isinstance(frames, list):
+            continue
+        for frame in frames:
+            if isinstance(frame, dict) and "endTime" in frame and "duration" in frame:
+                duration = project.number(frame["duration"])
+                if duration > 0:
+                    matte_intervals.add((project.number(frame["endTime"]), duration))
+    return len(intervals) + len(matte_intervals - represented)
 
 
 def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
