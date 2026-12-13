@@ -24,13 +24,16 @@ its source checkout.
 
 ## Headless export
 
-Run `font_resources.py verify` on the staged handoff. Pass each directory in the
-verification report's `fontFolders` array to
-[`export.py`](helper.md#headless-export) with its own `--font-folder` option.
+Pass the staged directory to [`export.py`](helper.md#headless-export) with
+`--font-handoff`. `font_resources.py`'s `verify_handoff` checks the staged
+contents. `export.py`'s `export` checks the saved project hash and passes the
+verified directories to the renderer without installing the staged faces.
+Run with the same optional parser as the font helper. Use the `fonts` extra in a
+source checkout.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" \
-  --font-folder "<handoff>/fonts/0" --font-folder "<handoff>/fonts/1"
+uv run --locked --extra fonts python -B skills/camtasia-project/scripts/export.py \
+  "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 
 Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face

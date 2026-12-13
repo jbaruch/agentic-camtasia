@@ -15,7 +15,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
 import export  # noqa: E402
+import font_resources  # noqa: E402
 import project  # noqa: E402
+from test_font_resources import font_file  # noqa: E402
 from test_project import clip, document  # noqa: E402
 
 # A stand-in for CLExporter: records its arguments, then behaves per STUB_MODE.
@@ -105,6 +107,47 @@ class ExportTests(unittest.TestCase):
 
     def leftovers(self) -> list[str]:
         return sorted(path.name for path in self.output.parent.iterdir())
+
+    def stage_font_handoff(self) -> Path:
+        doc = native()
+        callout = clip(kind="Callout", fontName="Fixture Handoff")
+        del callout["src"]
+        project.scene_tracks(doc)[0][0]["medias"] = [callout]
+        self.project.write_text(json.dumps(doc))
+        font = self.root / "Regular.ttf"
+        font.write_bytes(font_file())
+        notice = self.root / "COPYRIGHT.txt"
+        notice.write_text("Fixed fixture redistribution notice.\n")
+        spec = self.root / "spec.json"
+        spec.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "redistribution_confirmed": True,
+                    "fonts": [
+                        {
+                            "path": font.name,
+                            "sha256": project.digest(font.read_bytes()),
+                            "postscript_names": ["FixtureHandoff-Regular"],
+                            "license_id": "fixture",
+                        }
+                    ],
+                    "licenses": [
+                        {
+                            "id": "fixture",
+                            "path": notice.name,
+                            "sha256": project.digest(notice.read_bytes()),
+                        }
+                    ],
+                }
+            )
+        )
+        handoff = self.root / "font handoff"
+        with patch.object(project, "ensure_closed"):
+            font_resources.stage_handoff(
+                self.project, spec, handoff, project.digest(self.project.read_bytes())
+            )
+        return handoff
 
     def test_whole_timeline_renders_at_canvas_size_and_publishes_atomically(self) -> None:
         result = self.run_export()
@@ -246,6 +289,60 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
         self.assertEqual(self.leftovers(), [])
 
+    def test_cli_passes_verified_handoff_and_manual_font_folders_to_renderer(self) -> None:
+        handoff = self.stage_font_handoff()
+        manual = self.root / "manual fonts"
+        manual.mkdir()
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = export.main(
+                [
+                    str(self.project),
+                    "--output",
+                    str(self.output),
+                    "--app",
+                    str(self.app),
+                    "--font-handoff",
+                    str(handoff),
+                    "--font-folder",
+                    str(manual),
+                ]
+            )
+        self.assertEqual(code, 0)
+        expected = [str(manual), str(handoff / "fonts/0")]
+        self.assertEqual(json.loads(stdout.getvalue())["fontFolders"], expected)
+        args = self.stub()["args"]
+        self.assertEqual(
+            [
+                value
+                for flag, value in zip(args[::2], args[1::2], strict=True)
+                if flag == "--fontSearchFolder"
+            ],
+            [str(self.app.resolve() / "Contents/Resources/fonts"), *expected],
+        )
+
+    def test_tampered_handoff_font_refuses_before_rendering(self) -> None:
+        handoff = self.stage_font_handoff()
+        (handoff / "fonts/0/Regular.ttf").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "handoff content changed"):
+            self.run_export(font_handoff=handoff)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_handoff_for_different_project_bytes_refuses_before_rendering(self) -> None:
+        handoff = self.stage_font_handoff()
+        self.project.write_bytes(self.project.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "font handoff project hash mismatch"):
+            self.run_export(font_handoff=handoff)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_nonexistent_handoff_refuses_before_rendering(self) -> None:
+        with self.assertRaisesRegex(ValueError, "select a nonsymlink font handoff directory"):
+            self.run_export(font_handoff=self.root / "absent")
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
+
     def test_a_destination_created_during_export_is_never_replaced(self) -> None:
         real_link = export.os.link
 
@@ -355,7 +452,9 @@ class ExportTests(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(stdout.getvalue())["settings"]["rangeStartTicks"], 352800000)
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report["settings"]["rangeStartTicks"], 352800000)
+        self.assertEqual(report["fontFolders"], [str(regular), str(bold)])
         args = self.stub()["args"]
         self.assertEqual(
             [

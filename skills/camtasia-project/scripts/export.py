@@ -3,6 +3,7 @@
 
 export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
 [--start SECONDS] [--duration SECONDS] [--timeout SECONDS] [--font-folder DIR ...]
+[--font-handoff PATH]
 
 PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
 the Mac 2027.0.2 format-10 check. APP (default /Applications/Camtasia.app)
@@ -14,7 +15,10 @@ default to the project canvas; start/duration are rational seconds converted to
 the project editRate, defaulting to the whole timeline. Loudness normalization
 follows the project's own targetLoudness and shouldApplyLoudnessNormalization.
 Each --font-folder adds an existing directory to the bundled font search path
-for this render. Timeline source references must resolve to existing files.
+for this render. --font-handoff verifies a staged directory with
+font_resources.verify_handoff and requires its saved project hash to match.
+Its verified font folders follow any explicit --font-folder entries.
+Timeline source references must resolve to existing files.
 
 The exporter writes into a private temporary directory beside the output; the
 file is hard-linked into place (never replacing an existing file) only after it exits
@@ -22,8 +26,9 @@ with code 0 or 3, reports its production summary, leaves a nonempty file and
 emits no missing-file diagnostic on stderr. Any other result, a timeout or
 an existing output refuses and removes the temporary directory. The project, media and
 app are never modified. Stdout schema_version 1 owner camtasia-export contains
-the project hash, app identity, settings, output path/hash/bytes, exporter exit
-code and production seconds. renderVerified is always false: decode the output
+the project hash, app identity, settings, additional fontFolders, output
+path/hash/bytes, exporter exit code and production seconds.
+renderVerified is always false: decode the output
 and inspect frames and audio. Exit 0 success, 1 refusal or I/O error, 2 syntax.
 Errors are JSON on stderr; --help is human-readable.
 """
@@ -45,6 +50,7 @@ import tempfile
 from typing import Any
 from xml.parsers.expat import ExpatError
 
+import font_resources
 import native_roundtrip
 import project
 
@@ -206,6 +212,7 @@ def export(
     timeout: float = DEFAULT_TIMEOUT,
     *,
     font_folders: tuple[Path, ...] = (),
+    font_handoff: Path | None = None,
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
@@ -228,12 +235,20 @@ def export(
     if span <= 0:
         raise ValueError("--duration must be positive")
     check_source_files(doc, source.parent)
-    font_arguments = []
+    project_sha256 = project.digest(raw)
+    if font_handoff is not None:
+        handoff = font_resources.verify_handoff(font_handoff.expanduser())
+        if handoff["manifest"]["projectSha256"] != project_sha256:
+            raise ValueError(
+                "font handoff project hash mismatch; restage it for this saved project"
+            )
+        font_folders += tuple(Path(folder) for folder in handoff["fontFolders"])
+    font_paths = []
     for directory in font_folders:
         directory = directory.expanduser().absolute()
         if not directory.is_dir():
             raise ValueError(f"--font-folder {directory} must be an existing directory")
-        font_arguments.extend(("--fontSearchFolder", str(directory)))
+        font_paths.append(str(directory))
     if output.suffix.lower() != ".mp4":
         raise ValueError("--output must name an .mp4 file")
     output = output.expanduser().absolute()
@@ -265,7 +280,7 @@ def export(
             "--isPreview",
             "false",
             *search_arguments(Path(identity["path"])),
-            *font_arguments,
+            *(item for path in font_paths for item in ("--fontSearchFolder", path)),
         ]
         try:
             result = subprocess.run(
@@ -302,8 +317,9 @@ def export(
         "owner": "camtasia-export",
         "ok": True,
         "project": str(source),
-        "projectSha256": project.digest(raw),
+        "projectSha256": project_sha256,
         "app": {key: identity[key] for key in ("path", "version", "build")},
+        "fontFolders": font_paths,
         "settings": {
             "width": size[0],
             "height": size[1],
@@ -336,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", type=seconds)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     parser.add_argument("--font-folder", type=Path, action="append", default=[], metavar="DIR")
+    parser.add_argument("--font-handoff", type=Path, metavar="PATH")
     args = parser.parse_args(argv)
     try:
         result = export(
@@ -348,9 +365,13 @@ def main(argv: list[str] | None = None) -> int:
             args.duration,
             args.timeout,
             font_folders=tuple(args.font_folder),
+            font_handoff=args.font_handoff,
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        action = "preserve diagnostics and check the project, app, font folder and output path"
+        action = (
+            "preserve diagnostics and check the project, app, font folder, font handoff "
+            "and output path"
+        )
         print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))
