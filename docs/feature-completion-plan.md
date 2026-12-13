@@ -31,7 +31,7 @@ verified. Start with the smallest probe below.
 | New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
 | Cursor Path Creator | Probe whether a Lua or AppleScript document command can add a `CursorPath` effect to a disposable `ScreenVMFile`; `cursor_paths.py` edits only existing effects. |
 | Library asset lifecycle | With the editor closed, stage one complete owned `.asset` under a fresh Library name. Restart and probe Lua `createGroupFromAssetProj`. For archive intake, repeat with one uniquely named `.libzip` and inspect its companions and IDs. |
-| Theme duplication | Stage one disposable `.tsctheme` with a new UUID and independent logo. Restart, apply it through `quick_properties.py`, and verify the mapped values and source path. |
+| Theme application for duplication. Theme application has no verified non-UI route. | Investigate the `run_camtasia_lua` surface and look for a Lua or AppleScript call that applies a `.tsctheme` file to an open document. |
 | Blocking document prompts | Withhold one scratch source, then check whether AppleScript document inspection and Lua readback return or time out. Compare the headless export result. Preserve the backup and record any unresolved prompt. |
 | Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
 | Frame extension and unstitch | Probe `media:createExtendedFrame` on one short scratch clip and inspect the saved parent and hold. For unstitching, inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |

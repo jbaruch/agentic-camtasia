@@ -6,7 +6,7 @@ owned `.asset/` directories and `.libzip` archives on disk, resolve companions
 by actual internal stem and stage independent copies outside the installed
 Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
 full-project media. For editable asset insertion, the
-[pending Library residual](../../../docs/feature-completion-plan.md#ui-only-residuals)
+[pending Library residual](https://github.com/jbaruch/agentic-camtasia/blob/main/docs/feature-completion-plan.md#ui-only-residuals)
 tracks a Lua `createGroupFromAssetProj` probe. Record Library operations
 without a verified non-UI route there as pending.
 
