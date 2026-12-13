@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.76.0 — 2026-12-13
+
+### Added
+
+- `native_lua.py` adds `split`, `trim` and `stretch` for scene-0 top-level
+  clips. Split lands on a whole project frame; trim and stretch report Lua
+  timing and compare the saved candidate ID-insensitively (#115).
+- `native_roundtrip.py` reads back the loaded clips (lane, start, duration,
+  geometry, effect and animation counts) and fails on a mismatch. `--schema`
+  also audits the saved candidate against the exact-build profile (#114).
+- `export.py --font-handoff` renders with a verified font handoff's staged
+  folders after checking font bytes and the project hash (#116).
+
 ## 0.75.0 — 2026-12-12
 
 ### Added
