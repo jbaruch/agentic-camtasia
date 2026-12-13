@@ -34,6 +34,12 @@
 - Consequence of the Smart Player exclusion: the hotspot family's remaining work
   (#9) leaves the 1.0 gate. Existing hotspot JSON authoring stays shipped, but
   hotspot player behavior is unverifiable and must be stated as such.
+- On 2026-12-13 the operator added SRT and WebVTT caption sidecars from explicit
+  cues to scope as a local-delivery companion to the MP4, and reaffirmed that
+  quizzes stay deferred.
+- On 2026-12-13 the operator gave Camtasia's one-time on-device transcription
+  consent on this host. Agents never answer that modal; other hosts need the
+  operator's consent before dynamic captions can run headlessly.
 
 ## Temporary review scope
 
