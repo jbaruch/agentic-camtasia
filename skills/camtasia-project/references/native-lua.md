@@ -99,8 +99,12 @@ project for direct Lua or AppleScript work.
   takes a clip-relative range. `Scale Up` keyframes scale to 1.25 and holds
   there, so it is not an entrance.
 - `Camtasia.speech.addDynamicCaptions(media[, "block"|"scrolling"])` adds a
-  dynamic-caption Callout lane for the clip's source transcription, in the
-  build's default style.
+  dynamic-caption Callout for the clip's source transcription. Omitting the
+  style uses the build default. Use `native_lua.py captions PROJECT --clip-id
+  ID --style block|scrolling --output CANDIDATE` with a scene-0 clip carrying
+  audio and a new sibling `.tscproj` path. The saved callout has its own ID and
+  clock. Word points belong to the selected audio source track. Follow the [headless caption workflow](captions.md#headless-dynamic-caption-workflow)
+  for known-word staging and the pending MP4 verification on Mac 2027.0.2.
 - `Camtasia.speech.injectTranscription(media, transcript)` replaces the source
   transcription. `Camtasia.Transcript():addWord(text, startTicks, ticks,
   confidence)` builds the transcript. Only the onset is stored, and points are

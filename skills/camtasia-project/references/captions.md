@@ -61,9 +61,36 @@ byte offsets. The string `Unicode: café — 日本語` has 19 Python characters
 28 rendered the complete string. A CJK-capable font alone did not repair the
 incorrect ranges. Check the byte range against the text and verify glyph coverage in decoded output.
 
-## Native generation, source edits, and styling
+## Headless dynamic-caption workflow
 
-The current native probe imported an eight-second synthetic-speech WAV, added
+The combined block and scrolling workflow is pending MP4 verification on
+Camtasia Mac 2027.0.2 (build 2027.147). Use a saved disposable project with a
+linked A/V clip and follow the [native preflight and recovery procedure](native-verification.md#serialized-native-work-and-stability).
+
+1. Run `native_lua.py captions` with the scene-0 A/V clip ID, `--style block`
+   or `--style scrolling`, and a new sibling `.tscproj` output. Inspect the
+   saved project with `captions.py inspect`. Read the source ID and zero-based
+   source-track index from `audioUses` and the new callout ID from `displays`.
+2. Use `captions.py set-transcription` on that saved candidate to stage known
+   words and their measured source-relative onsets. Set `replace: true` in the
+   spec when intentionally replacing native recognition. Use `captions.py
+   map` with the saved A/V clip ID to confirm the projected timeline onsets.
+3. Use `captions.py set-display` with the display ID to bound the callout to
+   the intended frame-aligned interval and enable a contrasting current-word
+   colour through the existing static controls. Keep the native placeholder
+   and style. Stage each edit to a new sibling project so relative media paths
+   still resolve.
+4. Run `native_roundtrip.py --schema` on the final candidate with the pinned
+   schema and exact editor. Read IDs again and compare the saved word points,
+   mapped onsets, display bounds, and highlight controls. Export through
+   `export.py` to a fresh MP4. Sample decoded frames inside successive word
+   intervals and check that the highlight colour lands on the readable expected
+   word in both styles. Repeat the export at the same seek points to check timing
+   reproducibility.
+
+## Historical native generation, source edits, and styling
+
+The earlier native probe imported an eight-second synthetic-speech WAV, added
 it to the timeline, and used a native dynamic-caption style. Camtasia generated
 20 source word points with `type: "string"` and retained
 `sourceTrack.transcriptionSet: true`. TechSmith documents
