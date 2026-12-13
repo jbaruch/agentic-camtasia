@@ -422,7 +422,7 @@ class LuaTextTests(unittest.TestCase):
                 media(5, TICKS, TICKS, _type="UnifiedMedia", audio={"_type": "AMFile"}),
             ],
         )
-        interval = f"Camtasia.TimeRange({TICKS // 2 + 1}, {TICKS})"
+        interval = f"Camtasia.TimeRange({TICKS // 2 + 1}, {TICKS - 1})"
         for mode, volume, call in (
             ("silence", None, f"silenceRange({interval}, {TICKS // 2})"),
             ("volume", "2/5", f"setVolumeInRange({interval}, 0.4, {TICKS // 2})"),
@@ -434,7 +434,7 @@ class LuaTextTests(unittest.TestCase):
                     doc,
                     track=2,
                     start=f"{TICKS // 2 + 1}/{TICKS}",
-                    duration="1",
+                    duration=f"{TICKS - 1}/{TICKS}",
                     ramp="1/2",
                     mode=mode,
                     volume=volume,
@@ -457,13 +457,14 @@ class LuaTextTests(unittest.TestCase):
             "audio-range",
             doc,
             track=1,
-            start="1",
-            duration="1",
-            ramp="0",
+            start="5/4",
+            duration="1/2",
+            ramp="1/4",
             mode="silence",
             volume=None,
         )
-        self.assertIn(f"track:silenceRange(Camtasia.TimeRange({TICKS}, {TICKS}), 0)", body)
+        interval = f"Camtasia.TimeRange({5 * TICKS // 4}, {TICKS // 2})"
+        self.assertIn(f"track:silenceRange({interval}, {TICKS // 4})", body)
 
     def test_timing_lookup_refuses_nested_and_later_scene_targets(self) -> None:
         child = media(4, 0, TICKS)
@@ -1000,7 +1001,14 @@ class CommandTests(unittest.TestCase):
             ([audio], {"duration": "0"}, "positive --duration"),
             ([audio], {"ramp": "-1"}, "--ramp"),
             ([audio], {"ramp": f"1/{2 * TICKS}"}, "--ramp"),
-            ([audio], {"ramp": "0.6"}, "half of --duration"),
+            ([audio], {"ramp": "0"}, "positive --ramp"),
+            ([audio], {"duration": "3/4"}, "continuous top-level audio"),
+            ([audio], {"start": "5/4", "duration": "3/4"}, "continuous top-level audio"),
+            (
+                [audio, media(6, 2 * TICKS + 1, TICKS, _type="AMFile")],
+                {"start": "5/4", "duration": "3/4"},
+                "continuous top-level audio",
+            ),
             ([audio], {"mode": "volume"}, "pass --volume"),
             ([audio], {"mode": "volume", "volume": "nan"}, "invalid rational"),
             ([audio], {"mode": "volume", "volume": "-0.1"}, "between 0 and 1"),
@@ -1026,7 +1034,9 @@ class CommandTests(unittest.TestCase):
             with self.subTest(clips=clips, overrides=overrides):
                 doc = document(clips)
                 self.project.write_text(json.dumps(doc))
-                options = {"track": "1", "start": "1", "duration": "1", "mode": "silence"}
+                options = {
+                    "track": "1", "start": "1", "duration": "1", "mode": "silence", "ramp": "1/4"
+                }  # fmt: skip
                 options.update(overrides)
                 argv = [part for key, value in options.items() for part in (f"--{key}", value)]
                 with patch.object(native_lua, "session") as session:
@@ -1037,6 +1047,23 @@ class CommandTests(unittest.TestCase):
                 self.assertIn(error, report["error"])
                 self.assertFalse(output.exists())
                 session.assert_not_called()
+
+    def test_audio_range_requires_ramp_before_creating_or_opening_candidate(self) -> None:
+        output = self.root / "audio.tscproj"
+        stderr = io.StringIO()
+        with (
+            patch.object(native_lua, "session") as session,
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            native_lua.main([
+                "audio-range", str(self.project), "--track", "1", "--start", "1",
+                "--duration", "1", "--mode", "silence", "--output", str(output),
+            ])  # fmt: skip
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("required: --ramp", stderr.getvalue())
+        self.assertFalse(output.exists())
+        session.assert_not_called()
 
     def test_audio_range_refuses_multiple_scenes_before_creating_or_opening_candidate(self) -> None:
         doc = document([media(4, TICKS, TICKS, _type="AMFile")])
@@ -1054,6 +1081,8 @@ class CommandTests(unittest.TestCase):
                 "1",
                 "--duration",
                 "1",
+                "--ramp",
+                "1/4",
                 "--mode",
                 "silence",
                 "--output",
@@ -1083,7 +1112,8 @@ class CommandTests(unittest.TestCase):
         result = {"before": timing, "after": timing}
 
         def saved(path, body, save, *_):
-            self.assertIn(f"silenceRange(Camtasia.TimeRange({TICKS // 4}, {TICKS // 2}), 0)", body)
+            interval = f"Camtasia.TimeRange({TICKS // 4}, {TICKS // 2})"
+            self.assertIn(f"silenceRange({interval}, {TICKS // 4})", body)
             self.assertTrue(save)
             changed = dict(
                 linked,
@@ -1108,6 +1138,8 @@ class CommandTests(unittest.TestCase):
                 "1/4",
                 "--duration",
                 "1/2",
+                "--ramp",
+                "1/4",
                 "--mode",
                 "silence",
                 "--output",

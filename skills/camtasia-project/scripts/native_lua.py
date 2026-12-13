@@ -10,7 +10,7 @@ native_lua.py stretch PROJECT --clip-id ID --factor RATIONAL --output CANDIDATE
 native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--stitch]
     --output CANDIDATE
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
-    --mode silence|volume|restore [--ramp SECONDS] [--volume V] --output CANDIDATE
+    --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -777,6 +777,15 @@ def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> l
     return clips
 
 
+def audio_covers(clips: list[dict[str, Any]], start: int, end: int) -> bool:
+    covered = Fraction(start)
+    for row in clips:
+        if row["start"] > covered:
+            break
+        covered = max(covered, row["end"])
+    return covered >= end
+
+
 def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
     tracks = lanes(doc)
     if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
@@ -792,8 +801,8 @@ def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
     ramp = whole_ticks(rational(args.ramp), rate, "--ramp")
     if not duration:
         raise ValueError("audio-range needs a positive --duration")
-    if 2 * ramp > duration:
-        raise ValueError("--ramp must be at most half of --duration")
+    if not ramp:
+        raise ValueError("audio-range needs a positive --ramp")
     interval = f"Camtasia.TimeRange({start}, {duration})"
     if args.mode == "volume":
         if args.volume is None:
@@ -812,13 +821,15 @@ def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
     clips = audio_range_clips(doc, lane, start, end)
     if not clips:
         raise ValueError("choose a range over top-level audio on the selected scene-0 lane")
-    covered = Fraction(start)
-    for row in clips:
-        if row["start"] > covered:
-            break
-        covered = max(covered, row["end"])
-    if covered < end:
+    if not audio_covers(clips, start, end):
         raise ValueError("choose a range fully covered by top-level audio on the selected lane")
+    ramp_start, ramp_end = start - ramp, end + ramp
+    ramp_clips = audio_range_clips(doc, lane, ramp_start, ramp_end)
+    if not audio_covers(ramp_clips, ramp_start, ramp_end):
+        raise ValueError(
+            "choose a range and --ramp fully covered by continuous top-level audio "
+            "on the selected lane"
+        )
 
     bindings = "".join(
         f"  rows[#rows + 1] = timing(clip({lane}, {row['position']}, "
@@ -1097,7 +1108,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--start", required=True)
             command.add_argument("--duration", required=True)
             command.add_argument("--mode", choices=("silence", "volume", "restore"), required=True)
-            command.add_argument("--ramp", default="0")
+            command.add_argument("--ramp", required=True)
             command.add_argument("--volume")
         if name == "frame":
             command.add_argument("--time", required=True)

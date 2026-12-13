@@ -229,11 +229,12 @@ the saved JSON for each edit.
 
 ## Audio range edits
 
-Run `audio-range PROJECT --track N --start S --duration S --mode MODE --output CANDIDATE`.
+Run `audio-range PROJECT --track N --start S --duration S --ramp S --mode MODE --output CANDIDATE`.
 Track numbers are 1-based. Start is absolute timeline time. Start, duration,
-and optional `--ramp S` use seconds expressible in whole project ticks.
-The ramp defaults to zero. The range may cross clip boundaries with continuous
-audio coverage. Use `silence`, `volume`, or `restore` for the mode. Pass
+and ramp use seconds expressible in whole project ticks. The ramp must be
+positive. The fade-out ends at the range start and the fade-in begins at the
+range end. The entire interval including both ramps must have continuous
+top-level audio coverage on the lane. Use `silence`, `volume`, or `restore` for the mode. Pass
 `--volume V` only with `volume`. See `audio_range` in
 `skills/camtasia-project/scripts/native_lua.py` for argument limits.
 
@@ -244,9 +245,20 @@ and candidate retention follow the timing edit contract. Before and after
 timing arrays list the affected clips in lane order. The report also includes
 `diffIgnoreIds` and `volumeKeyframes`. Each `volumeKeyframes` entry names the
 saved lane, position, and clip ID, with a `keyframes` array of saved
-`{time, value}` pairs. Times use the stored parameter clock. The array
+`{time, value}` pairs. Times are stored in clip-relative ticks. The array
 includes any neighboring ramp points and is empty for a scalar volume.
-Native verification of the saved and rendered result is pending.
+Restore removes the range's keyframes.
+
+Native readback matched the saved 1–7 s linked A/V clip on Camtasia Mac
+2027.0.2 (build 2027.147), macOS 27.2, at head `b85646c`.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665206168)
+
+| Edit | Saved volume keyframes (clip-relative seconds → value) | Headless MP4 decoded RMS |
+| --- | --- | --- |
+| Source | None | −20.78 dB throughout the clip |
+| Silence at 2 s for 1 s with `--ramp 0.05` | 0→1, 0.95→1, 1→0, 2→0, 2.05→1 | −101.8 dB or lower in the four range windows |
+| Volume 0.4 at 4 s for 1 s with `--ramp 0.1` | 0→1, 2.9→1, 3→0.4, 4→0.4, 4.1→1 | −28.75 to −28.77 dB in the range windows |
+| Restore the silenced range with `--ramp 0.05` | None | −20.78 dB throughout the clip |
 
 ## Editor behavior
 
