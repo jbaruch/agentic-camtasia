@@ -1401,6 +1401,18 @@ inspected contacts for these unclipped layouts, with the expected active-word
 highlights. Width and height control reflow and page capacity here; no separate
 line-count field was observed in the native panel.
 
+The foreman locally observed the following on 2026-12-13 with Camtasia Mac
+2027.0.2 (build 2027.147), macOS 27.2 and format 10.0, no UI involved. A native
+block display from `native_lua.py captions` saves `def.width` 480,
+`def.height` 270, `def.word-wrap` 1 and `def.resize-behavior: "resizeText"`. With
+12 spoken words, changing only `def.width` to 240 re-wrapped the caption from 2
+lines to 3. This held both at the root and inside a Group that holds the audio
+and the display, which `sequence-scenes` produced. Every candidate passed
+`native_roundtrip.py --schema` with no readback mismatches, and the active-word
+highlight stayed on the spoken word. Setting `def.word-wrap` to 0 produced no
+visible change in that probe.
+[Probe record](https://github.com/jbaruch/agentic-camtasia/pull/144#issuecomment-7681462847) · [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/140#issuecomment-7681391919)
+
 In the historical probe, **Auto-resize text** saved `resizeText` versus `resizeCallout`.
 Both settings produce identical decoded output in the 600×40, size-96 control;
 both clip. Setting `word-wrap` to zero also produces identical decoded output
