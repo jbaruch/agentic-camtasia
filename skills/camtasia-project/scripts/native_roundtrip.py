@@ -13,7 +13,6 @@ import json
 import os
 from pathlib import Path
 import plistlib
-import shlex
 import subprocess
 import sys
 from typing import Any
@@ -27,22 +26,20 @@ SUPPORTED_PROJECT = (
     "The owner must first open and save an older project in Camtasia 2027.0.2 "
     "before the plugin can edit it."
 )
-APPLE_EVENT_TIMEOUT = "(-1712)"
+OTHER_DOCUMENTS_REFUSAL = "Save and close other Camtasia documents"
 
 
-def editor_recovery(editor: dict[str, Any], *, stalled: bool = False) -> str:
-    guidance = (
-        "Do not inspect or click dialogs. "
-        "Have the owner save and close any other Camtasia documents before retrying. "
+def editor_recovery(error: str = "") -> str:
+    guidance = ""
+    if OTHER_DOCUMENTS_REFUSAL in error:
+        guidance = "Have the owner save and close any other Camtasia documents. "
+    return guidance + (
+        "Do not retry or write again until the failure has been investigated. "
+        "Observe the operation already in progress and preserve project state and diagnostics. "
+        "Run native_health.py and follow the failure procedure in the "
+        "'Serialized native work and stability' section of references/native-verification.md. "
+        "If a modal blocks automation, report it as a residual."
     )
-    if stalled:
-        guidance += (
-            "Only if you started the recorded editor and can confirm that the disposable "
-            "candidate is its only open document, "
-            f"stop its PID with `kill {editor['pid']}`, relaunch with "
-            f"`open -a {shlex.quote(editor['app'])}`, and rerun. "
-        )
-    return guidance + "If a modal blocks automation, report it as a residual."
 
 
 def select_editor(
@@ -132,6 +129,7 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
                 f"backup collision at {backup}; preserve that file and choose another candidate"
             )
     script = Path(__file__).with_suffix(".applescript")
+    backup_notice = f"Original JSON is at {backup}. Preserve that backup."
     try:
         result = subprocess.run(
             ["osascript", str(script), str(path), editor["app"]],
@@ -142,42 +140,35 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
-            f"native invocation did not complete: {exc}; original JSON is at {backup}. "
-            f"Preserve that backup. "
-            f"{editor_recovery(editor, stalled=isinstance(exc, subprocess.TimeoutExpired))}"
+            f"native invocation did not complete: {exc}. {backup_notice} {editor_recovery()}"
         ) from exc
     if result.returncode:
         error = result.stderr.strip()
         raise ValueError(
-            f"native roundtrip failed: {error}; original JSON is at {backup}. "
-            f"Preserve that backup. {editor_recovery(editor, stalled=error.endswith(APPLE_EVENT_TIMEOUT))}"
+            f"native roundtrip failed: {error}. {backup_notice} {editor_recovery(error)}"
         )
     if Path(result.stdout.strip()).resolve() != path:
-        raise ValueError(
-            f"unexpected native response; preserve {backup}. {editor_recovery(editor)}"
-        )
+        raise ValueError(f"unexpected native response. {backup_notice} {editor_recovery()}")
     try:
         health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
         if editor["pid"] not in health_after["editorPids"]:
             raise ValueError("the editor instance changed during native verification")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise ValueError(
-            f"native save returned but stability checks failed: {exc}; "
-            f"stop editor work and preserve the original JSON at {backup}"
+            f"native save returned but stability checks failed: {exc}. "
+            f"{backup_notice} {editor_recovery()}"
         ) from exc
     try:
         after, saved = project.load(target)
     except (OSError, ValueError) as exc:
         raise ValueError(
-            f"cannot read the native-saved candidate: {exc}; original JSON is at {backup}. "
-            "Validate the candidate JSON before retrying and preserve the backup."
+            f"cannot read the native-saved candidate: {exc}. {backup_notice} {editor_recovery()}"
         ) from exc
     if after.get("authoringClientName") != before.get("authoringClientName") or after.get(
         "version"
     ) != before.get("version"):
         raise ValueError(
-            f"native save changed the editor/format identity; validate the candidate JSON and "
-            f"preserve the original JSON at {backup}"
+            f"native save changed the editor/format identity. {backup_notice} {editor_recovery()}"
         )
     after_report = project.validate(after, target.parent)
     return {

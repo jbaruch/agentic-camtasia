@@ -384,19 +384,15 @@ def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
             timeout=90,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        stalled = action != "empty" and isinstance(exc, subprocess.TimeoutExpired)
         raise ValueError(
-            f"Camtasia {action} did not complete: {exc}. "
-            f"{native_roundtrip.editor_recovery(editor, stalled=stalled)}"
+            f"Camtasia {action} did not complete: {exc}. {native_roundtrip.editor_recovery()}"
         ) from exc
     if result.returncode:
         error = result.stderr.strip()
         if action == "check" and error.endswith("(3)"):
             return False
-        stalled = action != "empty" and error.endswith(native_roundtrip.APPLE_EVENT_TIMEOUT)
         raise ValueError(
-            f"Camtasia {action} failed: {error}. "
-            f"{native_roundtrip.editor_recovery(editor, stalled=stalled)}"
+            f"Camtasia {action} failed: {error}. {native_roundtrip.editor_recovery(error)}"
         )
     return True
 
@@ -408,8 +404,7 @@ def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -
     while not applescript("check", path, editor):
         if time.monotonic() > deadline:
             raise ValueError(
-                "Camtasia did not finish opening the project. "
-                f"{native_roundtrip.editor_recovery(editor, stalled=True)}"
+                f"Camtasia did not finish opening the project. {native_roundtrip.editor_recovery()}"
             )
         time.sleep(1)
 
