@@ -67,8 +67,9 @@ remain separate from this path-based edit.
    its actual internal filenames and relative media paths. Resource files may
    share device and inode with other entries even when their `.info.json`
    files are independent. Leave the contents of shared files alone.
-2. Check the full destination path. If any entry occupies it, including a
-   symlink, stop or explicitly choose an unused name such as `Name(1).asset`.
+2. Check the full destination path with `[[ -e "$dest" || -L "$dest" ]]`, which
+   also catches a dangling symlink. If any entry occupies it, stop or explicitly
+   choose an unused name such as `Name(1).asset`.
    The `(1)` suffix is an observed [native collision convention](#name-collisions-and-date-based-sorting).
    Keep other writers away from both paths during the move. Never merge or
    overwrite an existing entry.
@@ -94,7 +95,7 @@ remain separate from this path-based edit.
    ```bash
    python3 -B "{camtasia_skill_root}/scripts/native_lua.py" library-insert "$project" \
      --asset "$moved_asset" --track "$lane" --at "$seconds" --output "$candidate" --editor-app "$editor_app"
-   python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "$candidate" \
+   uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "$candidate" \
      --editor-app "$editor_app" --schema "$schema"
    python3 -B "{camtasia_skill_root}/scripts/export.py" "$candidate" \
      --app "$editor_app" --output "$mp4"
