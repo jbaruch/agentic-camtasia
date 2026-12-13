@@ -33,7 +33,40 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 | `source-manifest PROJECT [--media-root DIR]` | Bundle or JSON candidate, optional destination directory | Versioned project/source hashes, original references, resolved file paths, availability, bundle-relative containment, unresolved logical assets, and limits. Read-only; missing or unchecked sources exit 1. |
 | `validate PROJECT [--media-root DIR] [--contiguous-track S:T]` | JSON candidate, optional destination directory | `ok`, `errors`, `warnings`, `limits`. Read-only. Media resolves from the project document's parent unless overridden. |
 | `diff BEFORE AFTER [--limit N]` | Two bundles or JSON files | Change count, JSON pointers, bounded before/after previews, truncation flag. Read-only. Array changes are positional, not a semantic ID diff. |
+| `diff BEFORE AFTER --ignore-ids [--limit N]` | Two bundles or JSON files with matching positive edit rates | Read-only comparison of top-level clips across Camtasia saves that renumber IDs. |
 | `apply TARGET CANDIDATE --expected-sha256 HASH [--preserve-track S:T] [--contiguous-track S:T]` | Existing target, staged full JSON candidate, inspection hash | Validates destination references; checks unchanged identity, selected preserved data, live ownership, and baseline; writes backup and atomic replacement. |
+
+### Comparing clips across ID renumbering
+
+`diff --ignore-ids` compares top-level clips across Camtasia saves. When a stored
+path changes, metadata-only matching is limited to an external source relocated
+into the output bundle's `media/` directory. Other stored path changes report a
+source change. For the comparison logic, see
+`skills/camtasia-project/scripts/project.py` — `source_fingerprint`,
+`same_clip_source` and `clip_differences`.
+Linked AV requires resolvable video and audio sources. Reports show the
+stored source paths.
+
+Stdout contains `count`, `changes` and `truncated`. Each change includes
+`path`, a JSON pointer to the clip, and `change` with value `added`,
+`removed` or `changed`. The applicable `before` and `after` objects contain
+`identity` (start and duration as rational tick strings, `_type`, and
+`sources`), `geometry`, `effects`, `behaviors` and `visualAnimations`.
+`--limit` caps the number of returned entries. `count` gives the total.
+A change in clip identity reports a removal and an addition. The geometry
+input accepts bare numbers and descriptors with a numeric `defaultValue`,
+including keyframed descriptors.
+
+The comparison covers Group wrappers. Group descendants, other nested
+clip data, keyframes, effect settings, source in-points and media contents
+are outside its scope. Exit 0 means comparison completed, including when
+it finds changes. Unreadable inputs, invalid JSON, malformed compared fields,
+unresolvable source IDs, ambiguous relocations or incompatible edit rates
+exit 1 with a diagnostic on stderr and `{"ok": false, "error": "..."}`
+on stdout. Invalid arguments,
+including a nonpositive `--limit`, exit 2.
+
+### Track selectors and guarded apply
 
 `S:T` means scene-array position and track-array position, both zero-based.
 It does not mean clip `trackNumber` or the displayed lane label. Selectors repeat.

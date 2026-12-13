@@ -53,6 +53,21 @@ LIMITS = [
 ]
 PREVIEW_CHARS = 180
 DEFAULT_DIFF_LIMIT = 200
+CLIP_GEOMETRY_DEFAULTS = {
+    "translation0": 0,
+    "translation1": 0,
+    "translation2": 0,
+    "rotation0": 0,
+    "rotation1": 0,
+    "rotation2": 0,
+    "scale0": 1,
+    "scale1": 1,
+    "opacity": 1,
+    "geometryCrop0": 0,
+    "geometryCrop1": 0,
+    "geometryCrop2": 0,
+    "geometryCrop3": 0,
+}
 HASH_CHUNK_BYTES = 1024 * 1024
 NATIVE_LUFS_LITERAL = "-1.79769313486232e+308"
 NATIVE_LUFS_BUILD_FORMATS = {
@@ -884,6 +899,234 @@ def differences(before: Any, after: Any, path: str = "") -> Iterator[dict[str, A
         }
 
 
+SourceFingerprint = tuple[str, Fraction, Fraction, tuple[tuple[int, Fraction], ...]]
+ClipSource = tuple[str, SourceFingerprint | None, str | None]
+
+
+def source_fingerprint(src: str, source: dict[str, Any]) -> SourceFingerprint | None:
+    """Key relocation candidates by basename, dimensions, and typed stream durations."""
+    rect, tracks = source.get("rect"), source.get("sourceTracks")
+    if not isinstance(rect, list) or len(rect) != 4 or not isinstance(tracks, list) or not tracks:
+        return None
+    durations = []
+    try:
+        width, height = number(rect[2]), number(rect[3])
+        if width < 0 or height < 0:
+            return None
+        for track in tracks:
+            if not isinstance(track, dict) or type(track.get("type")) is not int:
+                return None
+            span = track.get("range")
+            if not isinstance(span, list) or len(span) != 2:
+                return None
+            length = number(span[1]) - number(span[0])
+            rate = number(track.get("editRate"))
+            if length <= 0 or rate <= 0:
+                return None
+            durations.append((track["type"], length / rate))
+    except ValueError:
+        # Older or incomplete source entries can still compare by their stored path.
+        return None
+    return PureWindowsPath(src).name, width, height, tuple(sorted(durations))
+
+
+def clip_sources(doc: dict[str, Any], root: Path) -> dict[int, ClipSource]:
+    sources = doc.get("sourceBin", [])
+    if not isinstance(sources, list):
+        raise ValueError("/sourceBin: expected an array; repair the source bin")
+    root = Path(os.path.abspath(root))
+    media = root / "media"
+    entries: dict[int, ClipSource] = {}
+    for index, source in enumerate(sources):
+        where = f"/sourceBin/{index}"
+        if not isinstance(source, dict):
+            raise ValueError(f"{where}: expected an object; repair the source entry")
+        sid, src = source.get("id"), source.get("src")
+        if type(sid) is not int or sid in entries:
+            raise ValueError(f"{where}/id: expected a distinct integer; repair the source bin")
+        if not isinstance(src, str) or not src or "\0" in src:
+            raise ValueError(f"{where}/src: expected a nonempty path; repair the source entry")
+        location = None
+        if "://" not in src and (
+            os.name == "nt" or not (PureWindowsPath(src).drive or "\\" in src)
+        ):
+            # Classify the stored path without requiring the media to exist.
+            resolved = Path(os.path.abspath(root / src))
+            if not resolved.is_relative_to(root):
+                location = "external"
+            elif resolved != media and resolved.is_relative_to(media):
+                location = "media"
+        entries[sid] = src, source_fingerprint(src, source), location
+    return entries
+
+
+def clip_signature(clip: Any, path: str, sources: dict[int, ClipSource]) -> dict[str, Any]:
+    def source_ref(node: dict[str, Any], owner_path: str, *, required: bool) -> ClipSource | None:
+        sid = node.get("src")
+        if "src" not in node and not required:
+            return None
+        if type(sid) is not int or sid not in sources:
+            raise ValueError(
+                f"{owner_path}/src: expected a resolvable source-bin ID; relink the clip"
+            )
+        return sources[sid]
+
+    def ticks(field: str) -> str:
+        try:
+            time = number(clip.get(field))
+            if field == "duration" and time <= 0:
+                raise ValueError("duration must be positive")
+        except ValueError as exc:
+            raise ValueError(f"{path}/{field}: {exc}; repair clip timing") from exc
+        return str(time)
+
+    if not isinstance(clip, dict) or not isinstance(clip.get("_type"), str) or not clip["_type"]:
+        raise ValueError(f"{path}: expected a clip object with _type; repair the lane")
+    kind = clip["_type"]
+    identity = {"start": ticks("start"), "duration": ticks("duration"), "_type": kind}
+    refs = {"clip": source_ref(clip, path, required=kind in FILE_CLIPS)}
+    visual, visual_path = clip, path
+    if kind == "UnifiedMedia":
+        for key in ("video", "audio"):
+            child = clip.get(key)
+            if not isinstance(child, dict):
+                raise ValueError(f"{path}/{key}: expected an object; repair the linked clip")
+            refs[key] = source_ref(child, f"{path}/{key}", required=True)
+            if not isinstance(child.get("_type"), str) or not child["_type"]:
+                raise ValueError(
+                    f"{path}/{key}/_type: expected a clip type; repair the linked clip"
+                )
+        visual, visual_path = clip["video"], f"{path}/video"
+
+    parameters = visual.get("parameters", {})
+    if not isinstance(parameters, dict):
+        raise ValueError(f"{visual_path}/parameters: expected an object; repair clip geometry")
+    geometry = {}
+    for key, default in CLIP_GEOMETRY_DEFAULTS.items():
+        value = parameters.get(key, default)
+        if isinstance(value, dict):
+            frames = value.get("keyframes", [])
+            if not isinstance(frames, list) or not all(isinstance(frame, dict) for frame in frames):
+                raise ValueError(
+                    f"{visual_path}/parameters/{key}/keyframes: repair the keyframe array"
+                )
+            value = value.get("defaultValue")
+        if type(value) not in (int, float):
+            raise ValueError(f"{visual_path}/parameters/{key}: repair the numeric geometry value")
+        geometry[key] = value
+
+    effects = clip.get("effects", [])
+    if not isinstance(effects, list) or not all(isinstance(effect, dict) for effect in effects):
+        raise ValueError(f"{path}/effects: expected an array of objects; repair clip effects")
+    behaviors = sum(effect.get("_type") == "GenericBehaviorEffect" for effect in effects)
+    tracks = visual.get("animationTracks", {})
+    intervals = tracks.get("visual", []) if isinstance(tracks, dict) else None
+    if not isinstance(intervals, list) or not all(isinstance(entry, dict) for entry in intervals):
+        raise ValueError(f"{visual_path}/animationTracks/visual: repair the visual interval array")
+
+    return {
+        "identity": {**identity, "sources": refs},
+        "geometry": geometry,
+        "effects": len(effects) - behaviors,
+        "behaviors": behaviors,
+        "visualAnimations": len(intervals),
+    }
+
+
+def top_level_clip_signatures(
+    doc: dict[str, Any], sources: dict[int, ClipSource]
+) -> dict[tuple[int, int, int], dict[str, Any]]:
+    clips = {}
+    for scene, tracks in enumerate(scene_tracks(doc)):
+        for lane, track in enumerate(tracks):
+            path = f"/timeline/sceneTrack/scenes/{scene}/csml/tracks/{lane}/medias"
+            medias = track.get("medias", [])
+            if not isinstance(medias, list):
+                raise ValueError(f"{path}: expected an array; repair the lane")
+            for order, clip in enumerate(medias):
+                clips[scene, lane, order] = clip_signature(clip, f"{path}/{order}", sources)
+    return clips
+
+
+def same_clip_source(
+    left: ClipSource | None,
+    right: ClipSource | None,
+    old_counts: Counter[SourceFingerprint | None],
+    new_counts: Counter[SourceFingerprint | None],
+    path: str,
+) -> bool:
+    if left is None or right is None:
+        return left is right
+    old_path, old_key, old_location = left
+    new_path, new_key, new_location = right
+    if old_path == new_path:
+        return old_key is None or new_key is None or old_key == new_key
+    if (
+        old_location != "external"
+        or new_location != "media"
+        or old_key is None
+        or old_key != new_key
+    ):
+        return False
+    if old_counts[old_key] != 1 or new_counts[old_key] != 1:
+        raise ValueError(
+            f"{path}: ambiguous source relocation between {old_path!r} and {new_path!r}; "
+            "use the structural diff to inspect the source bins"
+        )
+    return True
+
+
+def clip_report(signature: dict[str, Any]) -> dict[str, Any]:
+    identity = signature["identity"]
+    refs = {key: ref[0] if ref is not None else None for key, ref in identity["sources"].items()}
+    return {**signature, "identity": {**identity, "sources": refs}}
+
+
+def clip_differences(
+    before: dict[str, Any], after: dict[str, Any], before_root: Path, after_root: Path
+) -> Iterator[dict[str, Any]]:
+    def edit_rate(doc: dict[str, Any], label: str) -> Fraction:
+        try:
+            rate = number(doc.get("editRate"))
+            if rate <= 0:
+                raise ValueError("expected a positive edit rate")
+        except ValueError as exc:
+            raise ValueError(f"{label} project /editRate: {exc}; repair the edit rate") from exc
+        return rate
+
+    if edit_rate(before, "before") != edit_rate(after, "after"):
+        raise ValueError("clip comparison requires matching positive /editRate values")
+    old_sources, new_sources = clip_sources(before, before_root), clip_sources(after, after_root)
+    old_counts = Counter(key for _, key, _ in old_sources.values())
+    new_counts = Counter(key for _, key, _ in new_sources.values())
+    old = top_level_clip_signatures(before, old_sources)
+    new = top_level_clip_signatures(after, new_sources)
+    for scene, lane, order in sorted(old.keys() | new.keys()):
+        path = f"/timeline/sceneTrack/scenes/{scene}/csml/tracks/{lane}/medias/{order}"
+        left, right = old.get((scene, lane, order)), new.get((scene, lane, order))
+        if left is not None and right is not None:
+            left_identity, right_identity = left["identity"], right["identity"]
+            if all(left_identity[k] == right_identity[k] for k in ("start", "duration", "_type")):
+                if all(
+                    same_clip_source(
+                        ref, right_identity["sources"][k], old_counts, new_counts, path
+                    )
+                    for k, ref in left_identity["sources"].items()
+                ):
+                    if any(left[k] != right[k] for k in left if k != "identity"):
+                        yield {
+                            "path": path,
+                            "change": "changed",
+                            "before": clip_report(left),
+                            "after": clip_report(right),
+                        }
+                    continue
+        if left is not None:
+            yield {"path": path, "change": "removed", "before": clip_report(left)}
+        if right is not None:
+            yield {"path": path, "change": "added", "after": clip_report(right)}
+
+
 def ensure_closed(target: Path) -> None:
     """Check marker plus macOS process handles; uncertainty refuses writes."""
     marker = target.with_name("~" + target.name)
@@ -1022,6 +1265,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--contiguous-track", action="append", default=[])
         if name == "diff":
             command.add_argument("--limit", type=int, default=DEFAULT_DIFF_LIMIT)
+            command.add_argument(
+                "--ignore-ids", action="store_true", help="compare top-level clip signatures"
+            )
         if name == "apply":
             command.add_argument("--expected-sha256", required=True)
             command.add_argument("--preserve-track", action="append", default=[])
@@ -1039,7 +1285,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.limit < 1:
                 parser.error("--limit must be positive")
             after, _ = load(args.candidate)
-            changes = list(differences(doc, after))
+            changes = list(
+                clip_differences(doc, after, root, project_file(args.candidate).parent)
+                if args.ignore_ids
+                else differences(doc, after)
+            )
             result = {
                 "count": len(changes),
                 "changes": changes[: args.limit],
