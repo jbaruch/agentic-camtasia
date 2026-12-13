@@ -122,7 +122,7 @@ class CaptionFontStyleTests(unittest.TestCase):
         self.assertEqual(run(expected, "strikethrough")["rangeEnd"], 1)
         self.assertEqual(selected(expected)["metadata"]["default-text"], r"{\rtf1\ansi ABC}")
 
-    def test_build_gate_preserves_existing_font_edits_on_earlier_build(self):
+    def test_unsupported_build_refuses_font_style_edits_atomically(self):
         doc = fixture()
         doc["authoringClientName"]["version"] = "2026.2.4"
         before = copy.deepcopy(doc)
@@ -133,9 +133,6 @@ class CaptionFontStyleTests(unittest.TestCase):
             ):
                 captions.set_display(doc, 6, spec(fontSize=48, **{name: value}))
             self.assertEqual(doc, before)
-        expected = copy.deepcopy(doc)
-        run(expected, "fontSize")["value"] = 48.0
-        self.assertEqual(captions.set_display(doc, 6, spec(fontSize=48)), expected)
 
     def test_cli_stages_idempotently_and_failed_combination_leaves_no_output(self):
         with tempfile.TemporaryDirectory() as tmp:

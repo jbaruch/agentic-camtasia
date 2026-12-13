@@ -6,7 +6,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from test_annotations import fixture as annotation_fixture
+from test_annotations import clip, fixture as annotation_fixture
+from test_caption_block_transitions import fixture as transition_fixture, selected
+from test_captions import spec
 from test_caption_decorations import fixture as decoration_fixture, run as rich_run
 import test_schema_audit as schema_fixtures
 import annotations
@@ -20,54 +22,91 @@ from test_luts import app_fixture as lut_app
 from test_transition_presets import app_fixture as transition_app
 
 
-def current(doc):
-    doc["authoringClientName"]["version"] = "2027.0.2"
-    return doc
-
-
 class Camtasia202702Tests(unittest.TestCase):
     def test_resources_accept_exact_new_build_and_refuse_crossed_build_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            apps = [lut_app(root), transition_app(root)]
-            readers = [
-                lambda app: luts.resources(app, root / "no-user-resources"),
-                transition_presets.installed,
+            cases = [
+                (
+                    lut_app(root),
+                    lambda app: luts.resources(app, root / "no-user-resources"),
+                    "Owned.cube",
+                ),
+                (transition_app(root), transition_presets.installed, "SyntheticPreset"),
             ]
-            for app, reader in zip(apps, readers):
+            for app, reader, name in cases:
                 path = app / "Contents/Info.plist"
                 info = plistlib.loads(path.read_bytes())
-                before = reader(app)
-                info.update(CFBundleShortVersionString="2027.0.2", CFBundleVersion="2027.147")
-                path.write_bytes(plistlib.dumps(info))
-                self.assertEqual(reader(app), before)
+                with self.subTest(app=app.name):
+                    self.assertEqual([item["name"] for item in reader(app)], [name])
                 for version, build in [
                     ("2027.0.2", "2026.136"),
                     ("2026.2.5", "2027.147"),
                     ("2027.0.3", "2027.147"),
+                    (["2027.0.2"], "2027.147"),
+                    ("2026.2.5", "2026.132"),
+                    ("2026.2.4", "2026.136"),
+                    ("2026.2.6", "2026.136"),
                 ]:
                     info.update(CFBundleShortVersionString=version, CFBundleVersion=build)
                     path.write_bytes(plistlib.dumps(info))
-                    with self.subTest(version=version, build=build), self.assertRaises(ValueError):
+                    with (
+                        self.subTest(app=app.name, version=version, build=build),
+                        self.assertRaisesRegex(ValueError, "verified Camtasia Mac"),
+                    ):
                         reader(app)
 
     def test_identity_requires_exact_platform_build_and_format(self):
-        doc = current(annotation_fixture())
+        doc = annotation_fixture()
         self.assertTrue(project.is_native_format10(doc))
         annotations.require_native(doc)
         effects.require_native(doc)
-        for key, value in (("version", "2027.0.3"), ("platform", "Windows")):
+        for key, value in (
+            ("version", "2027.0.3"),
+            ("version", "2026.2.6"),
+            ("platform", "Windows"),
+            ("name", "Other"),
+        ):
             other = copy.deepcopy(doc)
             other["authoringClientName"][key] = value
-            with self.subTest(key=key):
+            with self.subTest(key=key, value=value):
                 self.assertFalse(project.is_native_format10(other))
                 with self.assertRaises(ValueError):
+                    annotations.require_native(other)
+                with self.assertRaises(ValueError):
                     effects.require_native(other)
-        doc["version"] = "11.0"
-        self.assertFalse(project.is_native_format10(doc))
+        for version in ("9.0", "11.0"):
+            other = dict(doc, version=version)
+            with self.subTest(format=version):
+                self.assertFalse(project.is_native_format10(other))
+                with self.assertRaises(ValueError):
+                    annotations.require_native(other)
+                with self.assertRaises(ValueError):
+                    effects.require_native(other)
+
+    def test_caption_and_annotation_edits_preserve_native_documents(self):
+        doc = transition_fixture("Fade")
+        before = copy.deepcopy(doc)
+        expected = copy.deepcopy(doc)
+        key = "dynamic-caption-current-word-glow-radius"
+        selected(expected)["def"][key] = 12.0
+        self.assertEqual(captions.set_display(doc, 6, spec(definition={key: 12})), expected)
+        self.assertEqual(doc, before)
+
+        annotation = annotation_fixture()
+        before = copy.deepcopy(annotation)
+        expected = copy.deepcopy(annotation)
+        clip(expected)["def"]["horizontal-alignment"] = "left"
+        self.assertEqual(
+            annotations.edit_annotation(
+                annotation, 3, {"schema_version": 1, "definition": {"horizontal-alignment": "left"}}
+            ),
+            expected,
+        )
+        self.assertEqual(annotation, before)
 
     def test_single_build_operator_extends_caption_display_edits(self):
-        doc = current(decoration_fixture())
+        doc = decoration_fixture()
         result = captions.set_display(
             doc, 6, {"schema_version": 1, "rich": {"underline": 1, "strikethrough": 1}}
         )
@@ -80,13 +119,14 @@ class Camtasia202702Tests(unittest.TestCase):
         self.assertEqual(profile["upstreamCommit"], schema_audit.UPSTREAM_COMMIT)
         self.assertEqual(profile["upstreamSha256"], schema_audit.UPSTREAM_SHA256)
         for version in ("2025.0.3", "2026.2.4", "2026.2.5"):
-            doc["authoringClientName"]["version"] = version
+            other = copy.deepcopy(doc)
+            other["authoringClientName"]["version"] = version
             with (
                 self.subTest(version=version),
                 self.assertRaisesRegex(ValueError, "does not match"),
             ):
-                schema_audit.audit(doc, baseline, profile)
-        result = schema_audit.audit(current(doc), baseline, profile)
+                schema_audit.audit(other, baseline, profile)
+        result = schema_audit.audit(doc, baseline, profile)
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["upstreamErrors"])
         self.assertEqual(result["profile"], "mac-2027.0.2-format-10")

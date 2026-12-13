@@ -54,7 +54,6 @@ class CaptionLayoutTests(unittest.TestCase):
     def test_outline_choices_and_weight_preserve_highlight_styles_reset_and_group_bounds(self):
         for wrap in (lambda d: d, grouped):
             doc = fixture()
-            doc["authoringClientName"]["version"] = "2026.2.5"
             owner = selected(doc)
             owner.setdefault("metadata", {}).update(
                 {"default-text": r"{\rtf1\ansi ABC}", "default-callout-text-stroke-width": "4"}
@@ -85,7 +84,6 @@ class CaptionLayoutTests(unittest.TestCase):
     def test_current_box_and_explicit_font_edits_preserve_words_styles_and_group_bounds(self):
         for wrap in (lambda d: d, grouped):
             doc = fixture()
-            doc["authoringClientName"]["version"] = "2026.2.5"
             font = next(
                 r
                 for r in selected(doc)["def"]["textAttributes"]["keyframes"][0]["value"]
@@ -144,7 +142,6 @@ class CaptionLayoutTests(unittest.TestCase):
     def test_current_alignment_choices_preserve_partial_styles_resets_and_group_geometry(self):
         for wrap in (lambda d: d, grouped):
             doc = fixture()
-            doc["authoringClientName"]["version"] = "2026.2.5"
             selected(doc).setdefault("metadata", {}).update(
                 {
                     "default-text": r"{\rtf1\ansi ABC}",
@@ -304,11 +301,6 @@ class CaptionLayoutTests(unittest.TestCase):
 
 
 class CaptionSpacingTests(unittest.TestCase):
-    def current(self):
-        doc = fixture()
-        doc["authoringClientName"]["version"] = "2026.2.5"
-        return doc
-
     def kerning(self, doc):
         return next(
             r
@@ -318,7 +310,7 @@ class CaptionSpacingTests(unittest.TestCase):
 
     def test_current_root_and_group_spacing_preserves_partial_styles_sources_and_clocks(self):
         for wrap in (lambda d: d, grouped):
-            doc = wrap(self.current())
+            doc = wrap(fixture())
             before = copy.deepcopy(doc)
             for value, expected_value in [("1/10", 0.1), ("-1/50", -0.02), (0, 0.0)]:
                 expected = copy.deepcopy(doc)
@@ -342,13 +334,13 @@ class CaptionSpacingTests(unittest.TestCase):
 
     def test_spacing_requires_one_existing_full_static_property_and_supported_build(self):
         for value in [True, None, "bad", float("nan"), float("inf")]:
-            doc = self.current()
+            doc = fixture()
             before = copy.deepcopy(doc)
             with self.subTest(value=value), self.assertRaises(ValueError):
                 captions.set_display(doc, 6, dict(schema_version=1, rich={"kerning": value}))
             self.assertEqual(doc, before)
         for change in ("missing", "partial", "duplicate", "type", "animated", "legacy"):
-            doc = self.current()
+            doc = fixture()
             values = selected(doc)["def"]["textAttributes"]["keyframes"][0]["value"]
             target = self.kerning(doc)
             if change == "missing":
@@ -369,13 +361,6 @@ class CaptionSpacingTests(unittest.TestCase):
             if change == "legacy":
                 self.assertIn("verified Mac 2027.0.2", str(error.exception))
             self.assertEqual(doc, before)
-        legacy = fixture()
-        self.assertEqual(
-            selected(
-                captions.set_display(legacy, 6, dict(schema_version=1, rich={"fontSize": 48}))
-            )["def"]["textAttributes"]["keyframes"][0]["value"][0]["value"],
-            48.0,
-        )
 
     def test_caption_cli_stages_spacing_exclusively_and_retains_original_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -383,7 +368,7 @@ class CaptionSpacingTests(unittest.TestCase):
             source, request, output = [
                 root / name for name in ("source.json", "spec.json", "candidate.json")
             ]
-            source.write_bytes(project.encode_document(self.current()))
+            source.write_bytes(project.encode_document(fixture()))
             original = source.read_bytes()
             request.write_text(json.dumps(dict(schema_version=1, rich={"kerning": "1/10"})))
             args = [
@@ -401,7 +386,7 @@ class CaptionSpacingTests(unittest.TestCase):
                 with redirect_stdout(stdout), redirect_stderr(stderr):
                     self.assertEqual(captions.main(args), 0, stderr.getvalue())
                 self.assertFalse(json.loads(stdout.getvalue())["nativeVerified"])
-                expected = self.current()
+                expected = fixture()
                 self.kerning(expected)["value"] = 0.1
                 self.assertEqual(project.load(output)[0], expected)
                 self.assertEqual(source.read_bytes(), original)

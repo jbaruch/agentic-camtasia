@@ -4,54 +4,21 @@ import copy
 import io
 import json
 from pathlib import Path
-import sys
 import tempfile
 from typing import Any
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
-import project  # noqa: E402
-import quizzes  # noqa: E402
+from fixtures import document as format10_document
+
+import project
+import quizzes
 
 
 def document() -> dict:
-    return {
-        "version": "10.0",
-        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
-        "editRate": 1000,
-        "width": 1280,
-        "height": 720,
-        "sourceBin": [{"id": 1, "src": "absent-media-is-not-read.mp4", "opaque": ["keep"]}],
-        "metadata": {"keep": "metadata"},
-        "timeline": {
-            "id": 2,
-            "parameters": {"opaque": {"future": True}},
-            "sceneTrack": {
-                "scenes": [
-                    {
-                        "csml": {
-                            "tracks": [
-                                {
-                                    "medias": [
-                                        {
-                                            "id": 3,
-                                            "_type": "VMFile",
-                                            "src": 1,
-                                            "parameters": {},
-                                            "attributes": {"future": "keep"},
-                                        }
-                                    ]
-                                }
-                            ]
-                        }
-                    }
-                ]
-            },
-        },
-        "future": {"payload": [True, None, "日本語"]},
-    }
+    doc = format10_document()
+    doc["authoringClientName"]["version"] = "2026.2.4"
+    return doc
 
 
 def spec(qid: int = 1001) -> dict:

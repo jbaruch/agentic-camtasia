@@ -21,7 +21,6 @@ RATE = 705600000
 
 def fixture():
     doc = recorded()
-    doc["authoringClientName"]["version"] = "2026.2.5"
     for owner in (wrapper(doc), visual(doc), wrapper(doc)["audio"]):
         owner.update(start=RATE, duration=4 * RATE, mediaStart=2 * RATE, mediaDuration=8 * RATE)
     return doc

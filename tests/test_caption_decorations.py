@@ -17,7 +17,6 @@ import project
 
 def fixture():
     doc = layout_fixture()
-    doc["authoringClientName"]["version"] = "2026.2.5"
     selected(doc).setdefault("metadata", {})["default-text"] = r"{\rtf1\ansi ABC}"
     return doc
 
@@ -133,7 +132,7 @@ class CaptionDecorationTests(unittest.TestCase):
                 captions.set_display(doc, 6, spec(underline=1, strikethrough=1))
             self.assertEqual(doc, before)
 
-    def test_full_unicode_ranges_and_build_gate_leave_existing_font_support_intact(self):
+    def test_full_unicode_ranges_and_unsupported_build(self):
         doc = fixture()
         selected(doc)["def"]["text"] = "éZ"
         for name in ("underline", "strikethrough"):
@@ -148,9 +147,6 @@ class CaptionDecorationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
             captions.set_display(doc, 6, spec(fontSize=64, underline=1))
         self.assertEqual(doc, before)
-        expected = copy.deepcopy(doc)
-        run(expected, "fontSize")["value"] = 64.0
-        self.assertEqual(captions.set_display(doc, 6, spec(fontSize=64)), expected)
 
     def test_cli_stages_idempotently_and_refuses_without_writing_source_or_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:

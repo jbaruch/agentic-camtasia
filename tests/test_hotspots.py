@@ -42,7 +42,7 @@ def document() -> dict:
     }
     return {
         "version": "10.0",
-        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
+        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
         "editRate": 1000,
         "sourceBin": [{"id": 1, "src": "missing-is-not-read.mp4", "opaque": [1, 2]}],
         "timeline": {

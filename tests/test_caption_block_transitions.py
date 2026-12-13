@@ -108,6 +108,16 @@ class CaptionBlockTransitionTests(unittest.TestCase):
                     captions.copy_block_transition(target, 6, donor, 6)
                 self.assertEqual((target, donor), before)
 
+    def test_copy_refuses_cross_build_donor_without_mutating_inputs(self):
+        target, donor = fixture("Fade"), fixture("SlideLeft")
+        donor["authoringClientName"]["version"] = "2026.2.4"
+        before = copy.deepcopy((target, donor))
+        with self.assertRaisesRegex(ValueError, "same authoring build"):
+            captions.copy_block_transition(target, 6, donor, 6)
+        self.assertEqual((target, donor), before)
+        with self.assertRaisesRegex(ValueError, "same authoring build"):
+            project.require_same_authoring_build(donor, target)
+
     def test_reverse_and_duration_are_independent_atomic_static_patches(self):
         doc = grouped(fixture("SlideLeft"))
         expected = copy.deepcopy(doc)

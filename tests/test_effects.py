@@ -9,7 +9,7 @@ from typing import Any
 import unittest
 from unittest.mock import patch
 
-from test_quizzes import document
+from fixtures import document
 import effects
 import project
 
@@ -238,12 +238,8 @@ class EffectTests(unittest.TestCase):
         self.assertEqual(node(result)["metadata"], node(doc)["metadata"])
         self.assertEqual(effects.remove_effect(result, 10, "Border"), result)
 
-    def test_legacy_unique_effects_without_tokens_keep_both_mirrors(self) -> None:
+    def test_unique_effects_without_tokens_keep_both_mirrors(self) -> None:
         doc = fixture(True)
-        doc.update(
-            version="9.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"},
-        )
         for role in (node(doc), node(doc)["video"]):
             role["effects"][0]["metadata"].pop("effectIndex")
         result = effects.edit_effect(doc, 10, "Border", spec(parameters={"width": 4}))
