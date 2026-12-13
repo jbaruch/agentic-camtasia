@@ -206,7 +206,7 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch`, `ripple` and `audio-range` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range` and `hold` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -225,6 +225,11 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    ramps. Bind the affected clips by lane, position, start and duration. For
    linked A/V, address the top-level wrapper in Lua and read the saved audio
    parameters from its audio payload.
+5. For `hold`, refuse projects with more than one scene. The selected source
+   must be a scene-0 top-level `VMFile` or `UnifiedMedia` clip. Both types were
+   verified natively on PR #136: [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692)
+   and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
+   Refuse `Group`, `StitchedMedia` and other containers at the selected time.
 
 ### Native timing evidence
 
@@ -281,6 +286,25 @@ the saved JSON for each edit.
 | `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+
+## Frame hold
+
+Run `hold PROJECT --track N --at S --duration S --hold-track M --output CANDIDATE`.
+Use 1-based scene-0 lane numbers and choose a higher, visible, unlocked,
+nonmagnetic destination lane. Its interval must be clear. The runner inserts
+an overlay at the requested timeline time. Existing clips keep their timing
+and the source audio continues through the overlay. It writes a new sibling
+`.tscproj` using the timing edit contract.
+
+Select an unstretched top-level `VMFile` or linked A/V clip with a `VMFile`
+video child. The start is inclusive and the clip end is exclusive. Both
+times must be expressible in whole project ticks and frames. Camtasia takes
+a clip-relative offset and applies the media in-point when choosing the frame.
+Success reports `savedHold` with the saved type (`IMFile`), start, duration
+and `mediaStart` in project ticks. Render the candidate to check the picture
+and audio. The native probe verified clip-relative timing for an unstretched
+`VMFile` with a nonzero source in-point. Linked A/V render verification and
+stretched source timing are tracked in the completion plan.
 
 ## Audio range edits
 

@@ -34,7 +34,8 @@ verified. Start with the smallest probe below.
 | Theme application for duplication. Theme application has no verified non-UI route. | Investigate the `run_camtasia_lua` surface and look for a Lua or AppleScript call that applies a `.tsctheme` file to an open document. |
 | Blocking document prompts | See [Blocking document prompts](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts). |
 | Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
-| Frame extension and unstitch | Probe `media:createExtendedFrame` on one short scratch clip and inspect the saved parent and hold. For unstitching, inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
+| Frame extension | The native probe inserted a detached `IMFile` overlay from an unstretched video with a nonzero source in-point and matched the held render to the source frame. Verify the [hold command](../skills/camtasia-project/references/native-lua.md#frame-hold) on a linked A/V clip with headless export. For stretched timing, repeat the probe on one stretched video with a nonzero source in-point. |
+| Unstitch | Inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
 | SVG/Lottie native import | Probe `P:canLoadSource` on one self-contained file of each type. If accepted, use `P:createMedia` and compare saved source tracks and headless frames. |
 | Template-free caption transition and media clearing | Probe the `mediaAsCallout` transition setters on one caption and the `setQuickProperty*` family on one bound media property. Compare each save with a same-build specimen. |
 

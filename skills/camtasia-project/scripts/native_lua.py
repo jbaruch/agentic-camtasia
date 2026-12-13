@@ -13,6 +13,8 @@ native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--s
     --output CANDIDATE
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
     --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
+native_lua.py hold PROJECT --track N --at SECONDS --duration SECONDS --hold-track M
+    --output CANDIDATE
 native_lua.py audio-split PROJECT --track N --at SECONDS --mode separate|remove --output CANDIDATE
 native_lua.py place PROJECT --kind placeholder|group --track N --at SECONDS
     --duration SECONDS --output CANDIDATE
@@ -1313,6 +1315,91 @@ finish({{before = before, after = timings()}})
     )
 
 
+def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    tracks = single_scene_lanes(doc, "hold")
+    if not 1 <= args.track <= len(tracks):
+        raise ValueError("--track must identify an existing scene-0 lane (1-based)")
+    if not args.track < args.hold_track <= len(tracks):
+        raise ValueError("--hold-track must identify an existing higher scene-0 lane")
+    rate = project.number(doc.get("editRate"))
+    at, length = rational(args.at), rational(args.duration)
+    start = whole_ticks(at, rate, "--at")
+    duration = whole_ticks(length, rate, "--duration")
+    if not duration:
+        raise ValueError("--duration must be positive")
+    require_cut_frame(doc, "VMFile", at, "--at")
+    require_cut_frame(doc, "VMFile", length, "--duration")
+
+    matches = []
+    try:
+        for row in top_clips(doc):
+            media = row["media"]
+            left = project.number(media["start"])
+            right = left + project.number(media["duration"])
+            if row["lane"] == args.track and left <= start < right:
+                matches.append(row)
+            if row["lane"] == args.hold_track and left < start + duration and start < right:
+                raise ValueError("the hold would overlap a clip on --hold-track")
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(
+            "a top-level clip lacks numeric start or duration; "
+            "run project.py validate and repair the project JSON"
+        ) from exc
+    if len(matches) != 1:
+        raise ValueError("--at must identify exactly one top-level clip on --track")
+    row = matches[0]
+    media = row["media"]
+    video = media.get("video") if row["type"] == "UnifiedMedia" else media
+    if row["type"] not in ("VMFile", "UnifiedMedia") or (
+        not isinstance(video, dict) or video.get("_type") != "VMFile"
+    ):
+        raise ValueError(
+            "hold needs a top-level VMFile or UnifiedMedia clip; "
+            "Group, StitchedMedia and other containers are unsupported"
+        )
+    if any(project.number(clip.get("scalar")) != 1 for clip in (media, video)):
+        raise ValueError("hold does not support stretched clips")
+    relative = start - project.number(media["start"])
+    if relative.denominator != 1:
+        raise ValueError("the clip-relative frame must land on a whole project tick")
+    try:
+        media_start = project.number(media.get("mediaStart"))
+    except ValueError as exc:
+        raise ValueError(
+            "The selected clip needs a numeric or rational mediaStart. "
+            "Repair its source in-point or select another clip."
+        ) from exc
+    # Camtasia applies mediaStart itself. Adding it to the Lua argument would
+    # shift a trimmed clip's held frame twice.
+    source_time = media_start + relative
+    return (
+        CUT_TIMING
+        + clip_binding(row)
+        + f"""\
+if m:timeStretchScalar() ~= 1 then error("hold does not support stretched clips", 0) end
+local track = P.tracks[{args.hold_track}]
+if not track or track.isMagnetic or track.isLocked or track:isHidden() then
+  error("--hold-track must be a visible, unlocked, nonmagnetic lane", 0)
+end
+for _, other in ipairs(track.mediaVector) do
+  local r = other.timeRange
+  if r.start < {start + duration} and {start} < r.start + r.duration then
+    error("the hold would overlap a clip on --hold-track", 0)
+  end
+end
+local held = m:createExtendedFrame({relative}, {duration})
+if not held then error("Camtasia did not create a hold from this clip", 0) end
+track:addMediaAtTime({start}, held)
+local placed = timing(held)
+if placed.start ~= {start} or placed.duration ~= {duration} then
+  error("Camtasia did not place the hold at the requested timing", 0)
+end
+finish({{start = placed.start, duration = placed.duration,
+  mediaStart = {lua_string(str(source_time))}}})
+"""
+    )
+
+
 def audio_split_target(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     tracks = single_scene_lanes(doc, "audio-split")
     if not 1 <= args.track <= len(tracks):
@@ -1732,6 +1819,31 @@ def edit_candidate(
             raise ValueError(
                 f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
             )
+    if args.command == "hold":
+        timing_keys = ("start", "duration", "mediaStart")
+        expected_hold = (
+            {key: project.number(result[key]) for key in timing_keys}
+            if isinstance(result, dict) and all(key in result for key in timing_keys)
+            else {}
+        )
+        holds = [
+            {
+                "type": row["type"],
+                **{key: row["media"][key] for key in timing_keys},
+            }
+            for row in top_clips(saved)
+            if row["lane"] == args.hold_track
+            and row["type"] == "IMFile"
+            and {key: project.number(row["media"][key]) for key in timing_keys} == expected_hold
+        ]
+        if len(holds) != 1:
+            raise ValueError(
+                f"Preserve {candidate}. The saved IMFile does not match the requested hold timing."
+            )
+        fields["savedHold"] = holds[0]
+        source_time = expected_hold["mediaStart"]
+        if source_time.denominator == 1:
+            fields["result"] = dict(result, mediaStart=int(source_time))
     if args.command == "audio-range":
         rate = project.number(saved.get("editRate"))
         start = whole_ticks(rational(args.start), rate, "--start")
@@ -1802,6 +1914,7 @@ EDIT_OPS = {
     "audio-range": audio_range,
     "audio-split": audio_split,
     "place": place,
+    "hold": hold,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -1826,7 +1939,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             path,
             EDIT_OPS[name](doc, args),
             args,
-            doc if name in (*CUT_OPS, "audio-range", "audio-split", "place") else None,
+            doc if name in (*CUT_OPS, "audio-range", "audio-split", "place", "hold") else None,
         )
     else:
         fields = READ_OPS[name](path, doc, args)
@@ -1853,6 +1966,7 @@ def main(argv: list[str] | None = None) -> int:
         *CUT_OPS,
         "audio-range",
         "audio-split",
+        "hold",
         "library-insert",
         "place",
         *READ_OPS,
@@ -1875,7 +1989,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
-        if name in ("split", "library-insert", "audio-split", "place"):
+        if name in ("split", "library-insert", "audio-split", "place", "hold"):
             command.add_argument("--at", required=True)
         if name == "library-insert":
             command.add_argument("--asset", type=Path, required=True)
@@ -1901,6 +2015,10 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--mode", choices=("silence", "volume", "restore"), required=True)
             command.add_argument("--ramp", required=True)
             command.add_argument("--volume")
+        if name == "hold":
+            command.add_argument("--track", type=int, required=True)
+            command.add_argument("--hold-track", type=int, required=True)
+            command.add_argument("--duration", required=True)
         if name == "audio-split":
             command.add_argument("--track", type=int, required=True)
             command.add_argument("--mode", choices=("separate", "remove"), required=True)
