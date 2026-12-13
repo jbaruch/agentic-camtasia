@@ -53,9 +53,8 @@ retiming and other curve representations retain separate contracts.
 [Recording-owner construction](effect-recording-constructors.md) adds native
 template and lifecycle evidence for moving/frozen recordings and stitched parents.
 
-The installed editor also exposes Tiling. Its default `Tiling` effect saved
-and reopened but rendered black on the generated MP4; that specimen is a failed
-rendering test and is not an admitted profile extension. Keystroke and Window
+On Mac 2025.0.3, the default `Tiling` effect saved and reopened, and the
+generated MP4 rendered black. Keystroke and Window
 Spotlight offered no **Add to Selected Media** action for that MP4. Test those
 with a recording carrying the relevant events rather than manufacturing event
 data or treating palette presence as successful feature support.

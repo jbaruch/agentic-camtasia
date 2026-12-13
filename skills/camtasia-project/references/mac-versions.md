@@ -70,6 +70,9 @@ and native `WinCompression`/`Pitch` identifiers (see [audio](audio.md)). It also
 admits `Vignette` and the spaced native names `CRT Monitor`, `Static Noise`, and `Torn Edge`,
 the gesture category, and the boolean `sourceTrack.transcriptionSet` retained
 by native recording and generated-transcription saves.
+In a historical Mac 2026.2.4 format-10 export, the native `Tiling` preset
+rendered repeated tiles with typed doubles `positionU.x`, `positionU.y`,
+`positionV.x`, and `positionV.y` defaulting to 400, 0, 0, and 400, respectively.
 It also adds the standalone `Caption` branch observed in historical VTT/SAMI
 imports; see [captions](captions.md) for native entity, RTF, and timing results.
 An independently saved/reopened native empty project also omits `sourceBin`;

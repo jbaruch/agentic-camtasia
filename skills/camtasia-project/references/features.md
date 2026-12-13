@@ -11,7 +11,7 @@ placeholder replacement, redaction, keying, background removal, cursor paths,
 hotspots, quizzes, SCORM 1.2 calls, and device-frame dependencies.
 That reference also records native region blur/freeze, masking, tint, mosaic,
 motion paths, outlines, reflection, and sepia, including their UI/JSON name
-differences and the failed Tiling default.
+differences and the black export from the default Tiling effect on Mac 2025.0.3.
 
 | Feature | Serialized evidence / dependencies | Verification |
 | --- | --- | --- |
