@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import contextlib
 import copy
+from fractions import Fraction
 import hashlib
 import io
 import json
 from pathlib import Path
 from struct import pack
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,6 +33,20 @@ def write_wav(path: Path, clicks: tuple[int, ...], *, delay: int = 0, noise: int
         audio.writeframes(pack(f"<{count}h", *samples))
 
 
+def decode_wav(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+    """Supply PCM for the mono, already-at-rate WAV fixtures."""
+    path = command[command.index("-i") + 1]
+    start = Fraction(command[command.index("-ss") + 1])
+    duration = Fraction(command[command.index("-t") + 1])
+    try:
+        with wave.open(path, "rb") as audio:
+            audio.setpos(round(start * SAMPLE_RATE))
+            pcm = audio.readframes(round(duration * SAMPLE_RATE))
+    except (EOFError, wave.Error) as exc:
+        raise subprocess.CalledProcessError(1, command) from exc
+    return subprocess.CompletedProcess(command, 0, stdout=pcm)
+
+
 class AudioSyncTests(unittest.TestCase):
     def setUp(self) -> None:
         root = self.enterContext(tempfile.TemporaryDirectory())
@@ -43,8 +59,20 @@ class AudioSyncTests(unittest.TestCase):
         write_wav(self.moving_audio, CLICKS, delay=SAMPLE_RATE // 2, noise=1700)
         doc = empty()
         doc["videoFormatFrameRate"] = 30
-        doc, reference = timeline.add_source(doc, self.reference_audio, self.target)
-        doc, moving = timeline.add_source(doc, self.moving_audio, self.target)
+        probe = {
+            "streams": [
+                {
+                    "codec_type": "audio",
+                    "duration": DURATION,
+                    "sample_rate": SAMPLE_RATE,
+                    "channels": 1,
+                }
+            ]
+        }
+        with patch.object(timeline, "probe", return_value=probe):
+            doc, reference = timeline.add_source(doc, self.reference_audio, self.target)
+            doc, moving = timeline.add_source(doc, self.moving_audio, self.target)
+        self.enterContext(patch.object(timeline.subprocess, "run", side_effect=decode_wav))
         self.doc, (self.reference, self.moving) = timeline.place(
             doc,
             {
