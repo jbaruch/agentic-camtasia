@@ -1456,7 +1456,7 @@ finish({{before = before, after = after}})
     fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
     fields.update(autosaveRemoved=[], autosaveRetained=[])
     if has_media:
-        fields |= retire_library_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
+        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     return fields
 
 
@@ -1485,9 +1485,7 @@ def snapshot_sources(doc: dict[str, Any]) -> list[str]:
     return sorted(sources)
 
 
-def retire_library_autosaves(
-    before: set[str], candidate: Path, editor: dict[str, Any]
-) -> dict[str, Any]:
+def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) -> dict[str, Any]:
     """After confirmed save and close, remove new snapshots with the editor PID
     in the filename's PID field and sorted sourceBin[].src equal to the candidate's.
     """
@@ -2514,14 +2512,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         fields = library_insert(path, doc, args)
     elif name in EDIT_OPS:
         require_valid_project(doc, target.parent)
+        body = EDIT_OPS[name](doc, args)
+        autosaves = autosave_names() if name == "import" else None
         fields = edit(
             path,
-            EDIT_OPS[name](doc, args),
+            body,
             args,
             doc
             if name in (*CUT_OPS, *STRUCTURAL_OPS, "audio-range", "audio-split", "place", "hold")
             else None,
         )
+        if autosaves is not None:
+            fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     else:
         fields = READ_OPS[name](path, doc, args)
     if name != "library-insert":

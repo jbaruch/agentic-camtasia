@@ -1310,6 +1310,106 @@ class CommandTests(unittest.TestCase):
                     ),
                 )
 
+    def test_import_autosave_cleanup_scopes_removal_and_preserves_failed_candidates(self) -> None:
+        take = self.structural_source("take.mov", 1, 0)
+        art = self.structural_source("art.svg", 2, 1)
+        original = saved_media(3, 0, TICKS, _type="VMFile", src=1)
+        placed = saved_media(4, TICKS, 3 * TICKS, _type="IMFile", src=2)
+        before = document([original]) | {"sourceBin": [take]}
+        saved = document([original, placed]) | {"sourceBin": [take, art]}
+        self.project.write_text(json.dumps(before))
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        old, owned, other_sources, other_pid, bad_name = (
+            f"{uuid}-{suffix}.tscproj"
+            for suffix in ("7-0000", "7-0001", "7-0002", "70-0003", "8-7-0004")
+        )
+        for case, error in (
+            ("success", ""),
+            ("close", "did not confirm that all documents are closed"),
+            ("pid", "editor PID is unverified"),
+            ("ownership", "Cannot verify ownership"),
+            ("listing", "Directory unreadable"),
+            ("unlink", "Unlink refused"),
+            ("save", "Save failed"),
+        ):
+            with self.subTest(case=case):
+                autosaves = self.root / case
+                autosaves.mkdir()
+                output = self.root / f"{case}.tscproj"
+                (autosaves / old).write_text(json.dumps(saved))
+                retained = sorted([other_sources, other_pid, bad_name])
+                iterdir = Path.iterdir
+                unlink = Path.unlink
+
+                def save(candidate, _body, _save, _app, _timeout):
+                    candidate.write_text(json.dumps(saved))
+                    (autosaves / owned).write_text(json.dumps(saved | {"sourceBin": [art, take]}))
+                    (autosaves / other_sources).write_text(
+                        "{bad json" if case == "ownership" else json.dumps(before)
+                    )
+                    (autosaves / other_pid).write_text(json.dumps(saved))
+                    (autosaves / bad_name).write_text(json.dumps(saved))
+                    if case == "save":
+                        raise ValueError(error)
+                    return {"after": {"start": TICKS, "duration": 3 * TICKS}}, {
+                        "pid": None if case == "pid" else 7
+                    }
+
+                def list_directory(path):
+                    if path == autosaves and output.exists() and case == "listing":
+                        raise PermissionError(error)
+                    return iterdir(path)
+
+                def unlink_snapshot(path, *args, **kwargs):
+                    if path == autosaves / owned and case == "unlink":
+                        raise PermissionError(error)
+                    return unlink(path, *args, **kwargs)
+
+                with (
+                    patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+                    patch.object(native_lua, "session", side_effect=save),
+                    patch.object(native_lua, "applescript", return_value=case != "close") as state,
+                    patch.object(Path, "iterdir", list_directory),
+                    patch.object(Path, "unlink", unlink_snapshot),
+                ):
+                    code, report = self.run_main(
+                        "import",
+                        str(self.project),
+                        "--track",
+                        "1",
+                        "--at",
+                        "1",
+                        "--duration",
+                        "3",
+                        "--media",
+                        str(self.root / "art.svg"),
+                        "--output",
+                        str(output),
+                    )
+                self.assertEqual(json.loads(output.read_text()), saved)
+                remaining = {old, *retained}
+                if case == "success":
+                    self.assertEqual(code, 0, report)
+                    state.assert_called_once_with("empty", output, {"pid": 7})
+                    self.assertEqual(report["autosaveRemoved"], [owned])
+                    self.assertEqual(report["autosaveRetained"], retained)
+                else:
+                    remaining.add(owned)
+                    self.assertEqual(code, 1, report)
+                    self.assertFalse(report["ok"])
+                    self.assertIn(error, report["error"])
+                    if case == "save":
+                        state.assert_not_called()
+                    else:
+                        self.assertEqual(report["candidate"], str(output))
+                        self.assertEqual(report["autosaveError"], report["error"])
+                        self.assertEqual(report["autosaveRemoved"], [])
+                        self.assertEqual(
+                            report["autosaveRetained"],
+                            [] if case == "listing" else sorted([owned, *retained]),
+                        )
+                self.assertEqual({path.name for path in autosaves.iterdir()}, remaining)
+
     def test_structural_input_refusals_leave_no_candidate_or_session(self) -> None:
         source = self.structural_source("art.svg", 1, 1)
         take = self.structural_source("take.mov", 2, 0)

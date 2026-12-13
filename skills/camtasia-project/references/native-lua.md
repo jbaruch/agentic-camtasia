@@ -467,6 +467,8 @@ that the saved source resolves to the requested file. Use self-contained
 SVG or Lottie files or retain their dependencies alongside them. Run a
 schema roundtrip and headless export to check the imported artwork.
 
+See [AutoSave cleanup](#autosave-cleanup) for imported media.
+
 ## Library insertion
 
 ```bash
@@ -494,9 +496,17 @@ relative to the target bundle. On failure, the command retains the staged
 media with any candidate it keeps for recovery. If the command leaves no
 candidate of its own, it removes its copies and reports the rollback. The
 [timing edit exit codes](#timing-edits) and candidate retention rules apply.
+See [AutoSave cleanup](#autosave-cleanup) for media-backed insertions.
+Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
+headless export to verify the Group and any source-backed child. See
+[staged asset requirements](library.md#insert-a-staged-asset-by-path).
+
+## AutoSave cleanup
+
 Camtasia 2027.0.2 writes a crash-recovery snapshot to
-`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when an inserted
-asset carries media. The snapshot survives save and close. Cleanup requires a
+`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when
+`import` places new media or `library-insert` inserts a media-backed asset.
+The snapshot survives save and close. Cleanup requires a
 confirmed save and close with no documents open.
 See the [operator-designated AutoSave owner contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope).
 The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name
@@ -505,13 +515,10 @@ has a PID field equal to the verified editor PID and whose sorted
 `autosaveRemoved` and `autosaveRetained` list removed and retained new file
 names. A malformed snapshot with the verified editor PID stops cleanup before
 any removals and is reported with the reason. A cleanup failure returns
-`ok: false` and exit 1, keeps the candidate and staged media, and reports
+`ok: false` and exit 1, keeps the candidate and any staged media, and reports
 retained snapshot paths in `error` and `autosaveError`. If the directory
 cannot be listed, the error names the directory. A failed unlink stops
 further removals and the report lists any removals already completed.
-Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
-headless export to verify the Group and any source-backed child. See
-[staged asset requirements](library.md#insert-a-staged-asset-by-path).
 
 ## Editor behavior
 
