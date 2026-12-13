@@ -63,7 +63,6 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
-from decimal import Context
 from fractions import Fraction
 from functools import partial
 import json
@@ -645,6 +644,12 @@ local before = timing(m)
     )
 
 
+def lua_ratio(value: Fraction, label: str) -> str:
+    if max(value.numerator, value.denominator) > int(sys.float_info.max):
+        raise ValueError(f"{label} operands exceed Lua's numeric range; use a smaller ratio")
+    return f"{value.numerator} / {value.denominator}"
+
+
 def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
     """Accept 0 < factor <= 100 and emit the rational operands for Lua division."""
     c = timing_target(doc, args.clip_id)
@@ -657,8 +662,7 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
     new_duration = factor * duration
     if new_duration < 1:
         raise ValueError("--factor must leave at least one project tick of clip duration")
-    if max(factor.numerator, factor.denominator) > int(sys.float_info.max):
-        raise ValueError("--factor operands exceed Lua's numeric range; use a smaller ratio")
+    lua_factor = lua_ratio(factor, "--factor")
     new_end = start + new_duration
     if any(
         other["lane"] == c["lane"]
@@ -674,7 +678,7 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
         + clip_binding(c)
         + f"""\
 local before = timing(m)
-m:stretch({factor.numerator} / {factor.denominator})
+m:stretch({lua_factor})
 finish({{before = before, after = timing(m)}})
 """
     )
@@ -811,11 +815,7 @@ def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
         volume = project.number(args.volume)
         if not 0 <= volume <= 1:
             raise ValueError("--volume must be between 0 and 1 inclusive")
-        if volume.denominator <= int(sys.float_info.max):
-            lua_volume = f"{volume.numerator} / {volume.denominator}"
-        else:
-            # Keep large operands from overflowing independently in Lua.
-            lua_volume = str(Context(prec=28).divide(volume.numerator, volume.denominator))
+        lua_volume = lua_ratio(volume, "--volume")
         action = f"setVolumeInRange({interval}, {lua_volume}, {ramp})"
     else:
         if args.volume is not None:

@@ -426,7 +426,6 @@ class LuaTextTests(unittest.TestCase):
         for mode, volume, call in (
             ("silence", None, f"silenceRange({interval}, {TICKS // 2})"),
             ("volume", "2/5", f"setVolumeInRange({interval}, 2 / 5, {TICKS // 2})"),
-            ("volume", "1e-400", f"setVolumeInRange({interval}, 1E-400, {TICKS // 2})"),
             ("restore", None, f"restoreAudioRange({interval}, {TICKS // 2})"),
         ):
             with self.subTest(mode=mode, volume=volume):
@@ -1015,6 +1014,11 @@ class CommandTests(unittest.TestCase):
             ([audio], {"mode": "volume", "volume": "-0.1"}, "between 0 and 1"),
             ([audio], {"mode": "volume", "volume": "1.1"}, "between 0 and 1"),
             ([audio], {"mode": "volume", "volume": "1.0000000000000000001"}, "between 0 and 1"),
+            (
+                [audio],
+                {"mode": "volume", "volume": "1e-400", "start": "5/4", "duration": "1/2"},
+                "--volume operands exceed Lua's numeric range",
+            ),
             ([audio], {"volume": "0.4"}, "requires --mode volume"),
             ([audio], {"start": "0.5"}, "fully covered"),
             ([audio], {"duration": "1.5"}, "fully covered"),
