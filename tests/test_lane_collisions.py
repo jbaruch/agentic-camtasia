@@ -12,8 +12,6 @@ from test_project import clip, document, project
 class LaneCollisionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.doc = document()
-        self.doc["version"] = "10.0"
-        self.doc["authoringClientName"]["version"] = "2026.2.4"
         self.tracks = self.doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"]
 
     def test_simultaneous_panels_are_rejected_before_replacement(self) -> None:

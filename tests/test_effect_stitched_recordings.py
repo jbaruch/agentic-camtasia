@@ -20,7 +20,6 @@ RATE = 705600000
 
 def document():
     doc = native_parent()
-    doc["authoringClientName"]["version"] = "2026.2.5"
     return doc
 
 
@@ -211,7 +210,6 @@ class StitchedRecordingEffectTests(unittest.TestCase):
 
     def test_hidden_held_child_refuses_as_constructor_source_or_destination(self):
         nested, standalone = document(), unstitched()
-        standalone["authoringClientName"]["version"] = "2026.2.5"
         for doc in (nested, standalone):
             node(doc, 50)["effects"] = [sepia()]
         before = copy.deepcopy(nested), copy.deepcopy(standalone)

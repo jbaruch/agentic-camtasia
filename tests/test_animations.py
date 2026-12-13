@@ -9,7 +9,7 @@ from typing import Any
 import unittest
 from unittest.mock import patch
 
-from test_quizzes import document
+from fixtures import document
 import animations
 import project
 

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_quizzes import document
+from fixtures import document
 import project
 import transitions
 

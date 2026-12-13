@@ -26,6 +26,7 @@ NATIVE_XML = (
 
 def fixture(kind: str, *, retimed: bool = False) -> dict:
     doc = recording_document(kind)
+    doc["authoringClientName"]["version"] = "2026.2.4"
     owner = visual(doc)
     global_time = 6350400000
     if retimed:

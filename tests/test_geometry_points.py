@@ -13,7 +13,7 @@ def native_document():
     doc = document()
     doc.update(
         version="10.0",
-        authoringClientName=dict(name="Camtasia", platform="Mac", version="2026.2.4"),
+        authoringClientName=dict(name="Camtasia", platform="Mac", version="2027.0.2"),
     )
     node = project.scene_tracks(doc)[0][0]["medias"][0]
     node["parameters"] = {

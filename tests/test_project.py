@@ -35,11 +35,11 @@ def clip(cid: int = 10, kind: str = "VMFile", **changes: object) -> dict:
 
 def document() -> dict:
     return {
-        "version": "9.0",
+        "version": "10.0",
         "editRate": 100,
         "width": 1920,
         "height": 1080,
-        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"},
+        "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
         "sourceBin": [{"id": 1, "src": "./media/source.mp4", "sourceTracks": []}],
         "timeline": {
             "trackAttributes": [{"ident": "Narration", "audioMuted": False}],
@@ -59,10 +59,6 @@ def lsof_file(path: Path, *, name: Path | None = None) -> str:
 class ProjectTests(unittest.TestCase):
     def test_duplicate_native_sibling_track_indices_are_refused(self) -> None:
         doc = document()
-        doc.update(
-            version="10.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
-        )
         tracks = project.scene_tracks(doc)[0]
         tracks.extend([{"trackIndex": 1, "medias": []}, {"trackIndex": 1, "medias": []}])
         report = project.validate(doc, self.root)
@@ -73,10 +69,6 @@ class ProjectTests(unittest.TestCase):
 
     def test_group_track_indices_are_scoped_to_their_own_siblings(self) -> None:
         doc = document()
-        doc.update(
-            version="10.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
-        )
         group = {
             "id": 20,
             "_type": "Group",
@@ -164,14 +156,15 @@ class ProjectTests(unittest.TestCase):
             {"csml": {"tracks": [{"medias": [clip(30, "AMFile")]}]}}
         )
         report = project.inventory(self.doc, self.raw, self.root)
-        self.assertTrue(report["validation"]["ok"], report)
+        self.assertFalse(report["validation"]["ok"], report)
+        self.assertTrue(
+            any("drops later scenes" in error for error in report["validation"]["errors"])
+        )
         self.assertEqual(report["clipTypes"], {"VMFile": 2, "Group": 1, "AMFile": 1})
 
     def test_current_trimmed_two_times_group_drift_is_refused_without_mutating_payload(
         self,
     ) -> None:
-        self.doc["version"] = "10.0"
-        self.doc["authoringClientName"]["version"] = "2026.2.4"
         group = clip(
             20,
             "Group",
@@ -198,16 +191,14 @@ class ProjectTests(unittest.TestCase):
         group = clip(20, "Group", duration=200, mediaStart=100, mediaDuration=400, scalar="1/2")
         group.pop("src")
         self.lane()["medias"] = [group]
-        self.assertEqual(project.native_group_reopen_hazards(self.doc), [])
-        self.doc["version"] = "10.0"
-        self.doc["authoringClientName"]["version"] = "2026.2.4"
+        unsupported = copy.deepcopy(self.doc)
+        unsupported["authoringClientName"]["version"] = "2026.2.6"
+        self.assertEqual(project.native_group_reopen_hazards(unsupported), [])
         for scalar, media_start in ((1, 100), ("1/2", 0), (2, 0), ("1/4", 100), (3, 100)):
             group.update(scalar=scalar, mediaStart=media_start)
             self.assertEqual(project.native_group_reopen_hazards(self.doc), [])
 
     def test_trimmed_half_speed_animated_text_group_shrink_is_refused_without_repair(self) -> None:
-        self.doc["version"] = "10.0"
-        self.doc["authoringClientName"]["version"] = "2026.2.4"
         child = clip(
             21, "Callout", start=50, duration=200, mediaStart=100, mediaDuration=400, scalar="1/2"
         )
@@ -256,7 +247,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(before, self.doc)
 
     def test_native_caption_clip_needs_no_source_bin_reference(self) -> None:
-        caption = clip(12, "Caption")
+        caption = clip(12, "Caption", start=100)
         del caption["src"]
         self.lane()["medias"].append(caption)
         report = project.inventory(self.doc, self.raw, self.root)
@@ -267,6 +258,8 @@ class ProjectTests(unittest.TestCase):
         )
 
     def test_native_unicode_ranges_use_byte_coverage_without_mutating_text(self) -> None:
+        self.doc["version"] = "9.0"
+        self.doc["authoringClientName"]["version"] = "2025.0.3"
         text = "Unicode: café — 日本語"
         callout = clip(
             11,
@@ -291,6 +284,8 @@ class ProjectTests(unittest.TestCase):
         self.assertFalse(project.validate(self.doc, self.root)["warnings"])
 
     def test_unicode_warning_is_limited_to_the_exercised_native_build(self) -> None:
+        self.doc["version"] = "9.0"
+        self.doc["authoringClientName"]["version"] = "2025.0.3"
         self.doc["authoringClientName"]["platform"] = "Windows"
         self.lane()["medias"].append(
             clip(
@@ -360,8 +355,6 @@ class ProjectTests(unittest.TestCase):
 
     def silent_current_text(self) -> str:
         doc = copy.deepcopy(self.doc)
-        doc["version"] = "10.0"
-        doc["authoringClientName"]["version"] = "2026.2.4"
         doc["sourceBin"][0]["sourceTracks"] = [{"type": 2, "integratedLUFS": "native-lufs"}]
         return json.dumps(doc).replace('"native-lufs"', "-1.79769313486232e+308")
 
@@ -389,7 +382,7 @@ class ProjectTests(unittest.TestCase):
             ('"type": 2', '"type": 0'),
             ('"type": 2', '"type": "2"'),
             ('"integratedLUFS"', '"peakLevel"'),
-            ('"2026.2.4"', '"2025.0.3"'),
+            ('"2027.0.2"', '"2025.0.3"'),
             ('"10.0"', '"9.0"'),
         ):
             self.candidate.write_text(text.replace(old, new))
@@ -400,7 +393,7 @@ class ProjectTests(unittest.TestCase):
                 project.load(self.candidate)
 
     def test_observed_legacy_native_loudness_decimal_remains_readable(self) -> None:
-        text = self.silent_current_text().replace('"2026.2.4"', '"2025.0.3"')
+        text = self.silent_current_text().replace('"2027.0.2"', '"2025.0.3"')
         self.candidate.write_text(text.replace('"10.0"', '"9.0"'))
         doc, _ = project.load(self.candidate)
         self.assertTrue(project.validate(doc, self.root)["ok"])
@@ -783,9 +776,9 @@ class ProjectTests(unittest.TestCase):
                     self.apply(preserve=["0:0"])
                 self.assertEqual(self.target.read_bytes(), self.raw)
 
-    def test_format_identity_cannot_be_upgraded_by_relabeling(self) -> None:
+    def test_format_identity_cannot_be_changed_by_relabeling(self) -> None:
         candidate = self.stage()
-        candidate["version"] = "10.0"
+        candidate["version"] = "9.0"
         self.candidate.write_text(json.dumps(candidate))
         with self.assertRaisesRegex(ValueError, "format identity"):
             self.apply()
@@ -811,6 +804,8 @@ class ProjectTests(unittest.TestCase):
         self.assertFalse(project.validate(self.doc, self.root)["ok"])
 
     def test_native_behavior_crash_shape_is_rejected_without_mutation(self) -> None:
+        self.doc["version"] = "9.0"
+        self.doc["authoringClientName"]["version"] = "2025.0.3"
         parameter = {
             "type": "double",
             "defaultValue": 1.08,

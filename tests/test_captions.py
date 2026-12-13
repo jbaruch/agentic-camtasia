@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_quizzes import document
+from fixtures import document
 import captions
 import project
 
@@ -740,20 +740,23 @@ class CaptionTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 captions.set_display(doc, 6, spec(duration=3))
 
-    def test_plain_closed_text_and_retime_work_on_observed_format_nine(self):
+    def test_plain_closed_text_and_retime_without_transcription(self):
         doc = fixture()
         doc["sourceBin"][0]["sourceTracks"][1]["transcriptionSet"] = False
         doc["sourceBin"][0]["sourceTracks"][1]["parameters"].pop("transcription")
-        doc.update(
-            version="9.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"},
-        )
         self.assertEqual(
             closed(captions.correct_text(doc, 3, edits()))["keyframes"][0]["value"]["text"],
             "Edited café → now",
         )
         self.assertEqual(root(captions.retime(doc, 3, retime_spec()))["scalar"], "1/2")
         with self.assertRaises(ValueError):
+            captions.correct_words(doc, 1, 1, edits(1, "useful", "HELPFUL"))
+
+    def test_source_word_correction_refuses_format_nine(self):
+        doc = fixture()
+        doc["version"] = "9.0"
+        doc["authoringClientName"]["version"] = "2025.0.3"
+        with self.assertRaisesRegex(ValueError, "format-10"):
             captions.correct_words(doc, 1, 1, edits(1, "useful", "HELPFUL"))
 
     def test_unknown_build_or_clock_and_malformed_points_refuse(self):

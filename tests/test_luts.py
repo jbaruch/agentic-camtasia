@@ -39,8 +39,8 @@ def app_fixture(root):
         plistlib.dumps(
             {
                 "CFBundleIdentifier": "com.techsmith.camtasia",
-                "CFBundleShortVersionString": "2026.2.4",
-                "CFBundleVersion": "2026.132",
+                "CFBundleShortVersionString": "2027.0.2",
+                "CFBundleVersion": "2027.147",
             }
         )
     )
