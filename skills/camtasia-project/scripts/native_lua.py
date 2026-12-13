@@ -67,12 +67,14 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from contextlib import ExitStack
 from fractions import Fraction
 from functools import partial
 import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -557,8 +559,7 @@ def session(
     return result, editor
 
 
-def new_candidate(source: Path, output: Path) -> Path:
-    source = source.resolve()
+def candidate_path(source: Path, output: Path) -> Path:
     if source.is_dir() or source.suffix != ".tscproj":
         raise ValueError(
             "native Lua edits take a .tscproj file; supply the .tscproj file inside the bundle"
@@ -566,6 +567,12 @@ def new_candidate(source: Path, output: Path) -> Path:
     output = output.resolve()
     if output.suffix != ".tscproj" or output.parent != source.parent:
         raise ValueError("write the candidate as a new .tscproj beside the project")
+    return output
+
+
+def new_candidate(source: Path, output: Path) -> Path:
+    source = source.resolve()
+    output = candidate_path(source, output)
     with output.open("xb") as stream:
         stream.write(source.read_bytes())
     return output
@@ -827,7 +834,7 @@ def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]
     return tracks
 
 
-def library_insert(doc: dict[str, Any], args: argparse.Namespace) -> str:
+def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     tracks = single_scene_lanes(doc, "library-insert")
     lane = args.track
     if not 1 <= lane <= len(tracks):
@@ -890,13 +897,13 @@ def library_insert(doc: dict[str, Any], args: argparse.Namespace) -> str:
             )
     source_ids = {row["sourceId"] for row in sources["sources"]}
     locations = project.clip_paths(source)
-    for path, node in project.objects(source["timeline"], "/timeline"):
-        if path in locations:
-            error = project.source_reference_error(path, node, source_ids)
+    for pointer, node in project.objects(source["timeline"], "/timeline"):
+        if pointer in locations:
+            error = project.source_reference_error(pointer, node, source_ids)
             if error:
                 raise ValueError(f"{asset}: {error}")
 
-    return (
+    body = (
         CUT_TIMING
         + f"""\
 local track = P.tracks[{lane}]
@@ -916,6 +923,95 @@ end
 finish({{before = before, after = after}})
 """
     )
+    return edit_with_staged_media(path, body, args, doc, sources["sources"])
+
+
+def library_media_copies(
+    candidate: Path, rows: list[dict[str, Any]]
+) -> dict[Path, tuple[Path, Path]]:
+    """Plan missing media using the stored paths and preflight every destination."""
+    root = candidate.parent
+    copies: dict[Path, tuple[Path, Path]] = {}
+    for row in rows:
+        relative = Path(os.path.normpath(row["storedPath"]))
+        target = root / relative
+        destination = target.resolve()
+        if ".." in relative.parts or destination == root or not destination.is_relative_to(root):
+            raise ValueError(f"{target}: choose a media path inside the target bundle")
+        if destination == candidate or candidate in destination.parents:
+            raise ValueError(f"{target}: choose a candidate path separate from asset media")
+        source = Path(row["resolvedPath"])
+        if destination.exists():
+            expected = {key: row[key] for key in ("sizeBytes", "sha256")}
+            if not destination.is_file() or project.source_file_digest(destination) != expected:
+                raise ValueError(
+                    f"Library media conflicts with {target}; use a bundle with matching "
+                    "bytes or a free media path"
+                )
+            continue
+        if target.is_symlink() or any(
+            parent.exists() and not parent.is_dir() for parent in destination.parents
+        ):
+            raise ValueError(f"Library media cannot use {target}; free the media path")
+        if destination in copies and source != copies[destination][0]:
+            raise ValueError(f"Multiple Library sources map to {target}; use distinct media paths")
+        copies[destination] = (source, relative)
+    for destination in copies:
+        if destination in candidate.parents or any(
+            parent in copies for parent in destination.parents
+        ):
+            raise ValueError(f"Library media file conflicts with directory {destination}")
+    return copies
+
+
+def edit_with_staged_media(
+    source: Path,
+    body: str,
+    args: argparse.Namespace,
+    doc: dict[str, Any],
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    source = source.resolve()
+    candidate = candidate_path(source, args.output)
+    copies = library_media_copies(candidate, rows)
+    removed: list[str] = []
+    cleanup_errors: list[str] = []
+
+    def remove(path: Path, *, directory: bool = False) -> None:
+        try:
+            if directory:
+                path.rmdir()
+            else:
+                path.unlink()
+        except FileNotFoundError:
+            pass  # Already absent.
+        except OSError as exc:
+            cleanup_errors.append(f"{path}: {exc}")
+        else:
+            if not directory:
+                removed.append(str(path.relative_to(candidate.parent)))
+
+    try:
+        with ExitStack() as rollback:
+            for destination, (media, _) in copies.items():
+                for parent in reversed(destination.parents):
+                    if not parent.is_dir():
+                        parent.mkdir()
+                        rollback.callback(remove, parent, directory=True)
+                with media.open("rb") as input_stream, destination.open("xb") as output_stream:
+                    rollback.callback(remove, destination)
+                    shutil.copyfileobj(input_stream, output_stream)
+            fields = edit(source, body, args, doc)
+            fields["stagedFiles"] = [str(relative) for _, relative in copies.values()]
+            rollback.pop_all()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if removed or cleanup_errors:
+            detail = f" Removed staged files: {', '.join(removed)}." if removed else ""
+            if cleanup_errors:
+                detail += " Inspect incomplete staging cleanup: " + "; ".join(cleanup_errors)
+            raise ValueError(f"{exc}{detail}") from exc
+        raise
+    return fields
 
 
 def require_container_edges(clip: dict[str, Any], start: int, end: int, label: str) -> None:
@@ -1286,7 +1382,6 @@ EDIT_OPS = {
     "transition": transition,
     "captions": captions,
     "audio-range": audio_range,
-    "library-insert": library_insert,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -1296,7 +1391,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "donor":
         return donor(args)
     path = Path(args.project)
-    doc, _ = project.load(project.project_file(path))
+    doc, raw = project.load(project.project_file(path))
     if not project.is_native_format10(doc):
         raise ValueError(
             f"unsupported project for native Lua. {native_roundtrip.SUPPORTED_PROJECT}"
@@ -1304,16 +1399,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     name = args.command
     if name == "construct":
         name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")
-    if name in EDIT_OPS:
+    if name == "library-insert":
+        fields = library_insert(path, doc, args)
+    elif name in EDIT_OPS:
         fields = edit(
             path,
             EDIT_OPS[name](doc, args),
             args,
-            doc if name in (*CUT_OPS, "audio-range", "library-insert") else None,
+            doc if name in (*CUT_OPS, "audio-range") else None,
         )
     else:
         fields = READ_OPS[name](path, doc, args)
-    _, raw = project.load(project.project_file(path))
+    if name != "library-insert":
+        _, raw = project.load(project.project_file(path))
     return {
         "schema_version": 1,
         "owner": OWNER,
@@ -1342,7 +1440,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("project", type=Path)
         command.add_argument("--editor-app", type=Path)
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
-        if name in ("construct", "donor", "frame") or name in EDIT_OPS:
+        if name in ("construct", "donor", "frame", "library-insert") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
         if name in ("construct", "captions", "split", "trim", "stretch"):
             command.add_argument("--clip-id", type=int, required=True)

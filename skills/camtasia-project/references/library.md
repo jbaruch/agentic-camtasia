@@ -25,9 +25,12 @@ same constructor on a single-scene project. Pass an explicit internal
 
 Stage any source-bin files beside the asset or in a subdirectory, using their
 stored relative paths. The command refuses missing sources or references
-outside the staged asset directory. Camtasia handles native media references
-and ID assignment. Keep the staged files available and inspect the candidate's
-saved source paths and rendered media before moving the asset. Resource
+outside the staged asset directory. Camtasia assigns IDs and saves relative
+media references against the target bundle. The command stages those media
+files in the target bundle at the same normalized relative paths before
+insertion. Existing files must have identical bytes. Keep the reported
+`stagedFiles` with the candidate and inspect its saved source paths and rendered
+media before moving the asset. Resource
 portability and Library registration, archive intake, and drag gestures
 remain separate from this path-based edit.
 
