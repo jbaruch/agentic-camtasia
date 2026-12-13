@@ -351,7 +351,7 @@ def add_behavior(
             or any(effects.token_of(value) in (None, source_token) for value in repeated)
         ):
             raise ValueError(
-                "capture unique native effectIndex tokens before repeating a direct behavior; add it through the editor"
+                "capture unique native effectIndex tokens with native_lua.py construct --behavior or record a residual"
             )
     for owner_index, ((original, native), owner) in enumerate(zip(source, destination)):
         companions = reset_companions(original, name)

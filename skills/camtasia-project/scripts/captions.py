@@ -70,15 +70,15 @@ substring ranges count original Unicode code points. Replacements inherit the
 first removed character's style, insertions the following character's style,
 and end insertions the last character's style. Unchanged text and all existing
 format controls/groups are preserved byte for byte. Removed encoded spans leave
-empty groups as lexical separators. Empty RTF insertion requires
-the native editor to establish a style. Complex/unsupported RTF refuses. Inspect
+empty groups as lexical separators. Record empty RTF insertion without an
+established style as a residual. Complex/unsupported RTF refuses. Inspect
 RTF with rtf-text PROJECT --clip-id ID before choosing ranges. No timing changes.
 correct-words PROJECT --source-id ID --source-track INDEX --spec SPEC corrects
 actual saved Mac 2026.2.4 transcription. Both specs have schema_version 1 and
 edits [{index, expected, text}]. Only value/text changes; point times, unknown
 fields and display modifiers survive. Shared-source corrections affect every use.
-Native %GAP markers cannot be replaced or invented. Recognition must run in the
-editor or an explicitly chosen external workflow; this helper never generates it.
+Native %GAP markers cannot be replaced or invented. Use saved recognition or an
+explicitly chosen external workflow. This helper never generates recognition.
 set-transcription PROJECT --source-id ID --source-track INDEX --spec SPEC stores
 words recognized by an external workflow on an audio source stream. Spec
 schema_version 1 has words [{text, start}] with start in rational source seconds
@@ -317,7 +317,7 @@ def plain(value: dict[str, Any]) -> None:
     if value.get("textAttributes", "missing") is not None or value["text"].lstrip(
         "\ufeff \t\r\n"
     ).startswith("{\\rtf"):
-        raise ValueError("use the native caption editor or an RTF/style-aware route for this value")
+        raise ValueError("use an RTF/style-aware route for this value or record a residual")
 
 
 def selected(doc: dict[str, Any], clip_id: int) -> tuple[str, dict[str, Any]]:
@@ -718,10 +718,15 @@ def transcription(doc: dict[str, Any], source_id: int, index: int) -> dict[str, 
         or not isinstance(parameters, dict)
         or "transcription" not in parameters
     ):
-        raise ValueError("generate actual recognition/transcription and save it in Camtasia first")
+        raise ValueError(
+            "use actual recognition saved with native_lua.applescript save, "
+            "stage measured words with set-transcription or record a residual"
+        )
     value = parameters["transcription"]
     if not point_frames(value, "string"):
-        raise ValueError("generate and save nonempty native recognition points before corrections")
+        raise ValueError(
+            "stage measured recognition points with set-transcription before corrections"
+        )
     return value
 
 
@@ -982,7 +987,7 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
             if char == "{":
                 stack.append((skip, uc))
             elif not stack:
-                raise ValueError("repair unmatched RTF braces in the native caption editor")
+                raise ValueError("record a residual for unmatched RTF braces")
             else:
                 skip, uc = stack.pop()
                 if not stack and pos != len(text) - 1:
@@ -998,7 +1003,7 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
         if char == "\\":
             match = RTF_CONTROL.match(text, pos)
             if match is None:
-                raise ValueError("repair malformed RTF escapes in the native caption editor")
+                raise ValueError("record a residual for malformed RTF escapes")
             word, numeric, hexadecimal, symbol = match.groups()
             number = int(numeric) if numeric is not None else None
             pos = match.end()
@@ -1006,9 +1011,7 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
                 try:
                     visible = bytes([int(hexadecimal, 16)]).decode("cp1252")
                 except UnicodeDecodeError as exc:
-                    raise ValueError(
-                        "replace undefined RTF codepage bytes in the native editor"
-                    ) from exc
+                    raise ValueError("record a residual for undefined RTF codepage bytes") from exc
             elif symbol is not None:
                 symbols = {
                     "\\": "\\",
@@ -1025,15 +1028,13 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
                 elif symbol in symbols:
                     visible = symbols[symbol]
                 else:
-                    raise ValueError("use the native editor for unsupported RTF control symbols")
+                    raise ValueError("record a residual for unsupported RTF control symbols")
         else:
             if not " " <= char <= "~":
-                raise ValueError(
-                    "retain native escaped ANSI/Unicode RTF text; re-save in the editor"
-                )
+                raise ValueError("use native escaped ANSI/Unicode RTF text or record a residual")
             visible, pos = char, pos + 1
         if word in {"bin", "pict", "object", "field", "NeXTGraphic", "upr", "ud"}:
-            raise ValueError("use the native editor for embedded/binary/alternate-destination RTF")
+            raise ValueError("record a residual for embedded/binary/alternate-destination RTF")
         if fallback:
             units[-1][1].append((start, pos))
             fallback -= 1
@@ -1044,9 +1045,9 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
             skip = True
         if skip:
             if word == "fcharset" and number != 0:
-                raise ValueError("use the native editor for font-specific RTF character sets")
+                raise ValueError("record a residual for font-specific RTF character sets")
             if word == "cpg" and number != 1252:
-                raise ValueError("use the native editor for font-specific RTF codepages")
+                raise ValueError("record a residual for font-specific RTF codepages")
             continue
         if word == "uc":
             if number is None or not 0 <= number <= 16:
@@ -1059,13 +1060,13 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
         elif word in RTF_CHARACTERS:
             visible = RTF_CHARACTERS[word]
         elif word == "ansicpg" and number != 1252:
-            raise ValueError("use the native editor for other RTF codepages")
+            raise ValueError("record a residual for other RTF codepages")
         elif word is not None and word not in RTF_FORMAT:
-            raise ValueError("use the native editor for unsupported RTF control: " + word)
+            raise ValueError("record a residual for unsupported RTF control: " + word)
         if visible is not None:
             units.append((visible, [(start, pos)]))
     if stack:
-        raise ValueError("repair unclosed RTF groups in the native caption editor")
+        raise ValueError("record a residual for unclosed RTF groups")
     result: list[tuple[str, list[tuple[int, int]]]] = []
     index = 0
     while index < len(units):
@@ -1080,7 +1081,7 @@ def rtf_characters(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
                 index += 2
                 continue
         if 0xD800 <= code <= 0xDFFF:
-            raise ValueError("repair unpaired RTF Unicode surrogates in the native editor")
+            raise ValueError("record a residual for unpaired RTF Unicode surrogates")
         result.append((char, spans))
         index += 1
     return result
@@ -1138,7 +1139,7 @@ def replace_rtf(text: str, expected: str, replacements: Any) -> str:
             continue
         if not chars:
             raise ValueError(
-                "add text to an empty RTF cue in the native editor to establish its style"
+                "supply a nonempty RTF cue to establish its style or record a residual"
             )
         anchor = chars[start][1][0][0] if start < len(chars) else chars[-1][1][-1][1]
         if replacement:

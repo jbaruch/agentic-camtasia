@@ -308,7 +308,7 @@ def link_rows(
         raise ValueError("link adjacent properties of the same native binding kind")
     if descriptor(first, objects=False) != descriptor(row, objects=False):
         raise ValueError(
-            "preserve conflicting opaque property descriptors; link through the editor"
+            "preserve conflicting opaque property descriptors; record linking as a residual"
         )
     if row["type"] == 1 and type(row["objects"][0]) is int:
         raise ValueError(

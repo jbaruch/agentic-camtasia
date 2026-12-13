@@ -229,10 +229,9 @@ inside some longer blocks, despite correct source times and a correct editor
 preview. Restarting the saved project in a fresh editor process produced two
 exports with identical complete decoded video/audio and correctly advancing
 highlights in inspected passages. The internal cause is not established.
-Inspect exported frames across longer blocks, not only the first highlighted
-word or editor playback. If this symptom appears, save the owned project,
-restart normally, and repeat the export/output checks. Keep the failed movie
-separate from accepted delivery evidence.
+Inspect decoded MP4 frames across longer blocks. If highlights freeze,
+preserve the failed movie separately and follow the
+[native failure procedure](native-verification.md#serialized-native-work-and-stability).
 
 ## Other caption forms
 
@@ -304,27 +303,25 @@ current-build follow-up retains the two-second trim, `scalar: "1/2"`, and
 one-second timeline offset; both the native VTT export and inspected frames
 confirm cues at 1–2 and 2–4 seconds. Historical (non-executable): in the UI probe, caption export reset the format
 menu to SRT, selecting VTT explicitly and inspecting the file contents was
-needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT. No verified
-non-UI caption-sidecar export exists (`captions.py` has no export command, and
-delivery is the local MP4 from `export.py`); record VTT/SRT export as a UI-only
-residual.
+needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT.
+Sidecar export is derivable from project JSON and outside local-MP4 scope.
+It remains a backlog candidate.
 
-When caption
-import fails or text displays incorrectly, TechSmith's
+For historical import failures and text display problems, TechSmith's
 [caption troubleshooting procedure](https://support.techsmith.com/hc/en-us/articles/43374924720397-Captions-Troubleshooting-for-Camtasia-Editor)
 recommends saving a separate SRT/VTT copy as UTF-8 with BOM and importing that
-copy. Keep the original, use the dedicated caption importer, and check cue text
-and timings after import and export.
+copy. Preserve the original. Record a residual if no verified non-UI importer
+is available. Check saved cue text and timing against the source.
 
 ## SAMI and native RTF strings
 
-The current editor also exports and imports SAMI. Its native `.smi` export uses
+The historical probe also exported and imported SAMI. Its native `.smi` export uses
 millisecond `SYNC Start` values and HTML entities. Reimport stores caption text
 as **RTF strings** inside `value.text`, while `textAttributes` remains null.
 Native rendering interprets those strings correctly, including the accented
 text and quotes. A string-valued caption field is therefore not necessarily
-plain text. Preserve the RTF payload and use an RTF-aware editing route or the
-native caption editor; do not apply plain-text replacements or byte-range
+plain text. Preserve the RTF payload and use an RTF-aware editing route or record a
+residual. Do not apply plain-text replacements or byte-range
 assumptions from the separate `Callout` representation.
 
 The native SAMI export of the retimed probe omitted a final clearing entry.
@@ -341,11 +338,10 @@ independent project reopen has identical decoded video and audio to the first
 corrected export. Take the end time and language class from the actual source;
 do not hardcode this probe's values into another SAMI file.
 
-Before editing recognition data, establish that Camtasia has generated it and
-saved the project. Missing transcription requires an editor transcription or
-an explicitly chosen external workflow; inventing keyframes from text is not
-equivalent to measuring the recording. Validate the staged project and inspect
-caption blocks and highlighting in Camtasia playback.
+Use actual saved recognition data or stage externally measured words with
+`captions.py set-transcription`. Never invent keyframes from text. Validate the
+candidate with `native_roundtrip.py` and inspect caption blocks and highlights
+in decoded frames from `export.py`.
 
 ## Reusable caption helper verification
 
@@ -1006,7 +1002,7 @@ and native save drops its second scene. Its four-second movie contains only
 the first recording. The schema's scene array does not establish native
 preservation. The project/schema auditors now refuse that unsafe multiscene
 input on this exact build. Stage its explicit single-timeline composition
-before opening a copy in the editor.
+before running `native_roundtrip.py` on a disposable copy.
 
 The positive workflow keeps each scene's local tracks and clips inside a
 native Group and places those Groups in supplied order. A recording scene and
@@ -1070,19 +1066,18 @@ appearance independently of cue content, timing and dynamic-caption Callouts.
 RTF bodies are preserved; the separate text editor below handles supported RTF
 content. Resolving local rich-style overrides and physical font closure are unchanged.
 
-Locally observed in Camtasia Mac 2026.2.4 (2026.132), format 10. The native
-caption-options menu opens **Caption Settings**, with font, size, text color,
-background color and background opacity. Native size 32→48 changes only
-`fontSize`; `defaultFontSize` remains true. The font picker shows Arial,
-Trebuchet MS and Verdana. A native Trebuchet/48/orange/blue control retains all
-cue points and the existing global flags, language and legacy opacity value.
+In the historical Mac 2026.2.4 (2026.132) format-10 probe, Caption Settings
+exposed font, size, text color, background color and background opacity.
+Changing size from 32 to 48 changed only `fontSize`. `defaultFontSize` stayed
+true. The available fonts were Arial, Trebuchet MS and Verdana. A native
+Trebuchet/48/orange/blue control retained all cue points and the existing
+global flags, language and legacy opacity value.
 
-The native background-opacity slider changes the alpha byte of
-`backgroundColor`. Moving its saved value from 204 to 128 leaves the separate
-legacy `opacity: 0.5` unchanged. Setting it to zero removes the panel. Changing
-background RGB through the color picker preserves that opacity when the dialog
-is applied. Foreground-alpha controls are JSON-authored and natively saved,
-reopened and rendered; no native foreground-opacity slider is inferred.
+Background opacity changed the alpha byte of `backgroundColor` from 204 to
+128, leaving `opacity: 0.5` unchanged. Zero alpha removed the panel. A change
+to background RGB preserved opacity. The foreground-alpha controls were
+JSON-authored, natively saved, reopened and rendered. No native foreground
+opacity slider was established.
 
 An orange Verdana/40 control with transparent background has three foreground
 alpha states. Full and intermediate alpha produce different visible fills.
@@ -1340,7 +1335,7 @@ inspected contacts for these unclipped layouts, with the expected active-word
 highlights. Width and height control reflow and page capacity here; no separate
 line-count field was observed in the native panel.
 
-The native **Auto-resize text** checkbox saves `resizeText` versus `resizeCallout`.
+In the historical probe, **Auto-resize text** saved `resizeText` versus `resizeCallout`.
 Both settings produce identical decoded output in the 600×40, size-96 control;
 both clip. Setting `word-wrap` to zero also produces identical decoded output
 to the wrapped 240×160 control. These retained flags do not establish automatic

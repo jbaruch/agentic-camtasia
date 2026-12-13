@@ -15,7 +15,9 @@ server. The editor must be the sole running editor and match the project's
 authoring identity (native_roundtrip
 select_editor), with no open documents, and its agentic workflows enabled:
 defaults keys EnableAgenticWorkflows and CMACFSAgenticWorkflows in
-com.techsmith.camtasia. If a Script Execution Request blocks automation,
+com.techsmith.camtasia. The verification host stored ScriptExecutionPermission=2
+after Always Allow. Writing it on a fresh profile is unverified.
+If a Script Execution Request blocks automation,
 report it as a residual.
 
 Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
@@ -276,8 +278,8 @@ def workflows_enabled(read=subprocess.run) -> None:
         if result.returncode or result.stdout.strip() not in ("1", "true", "YES"):
             raise ValueError(
                 f"Camtasia agentic workflows are off: run `defaults write {PREFERENCES} {key} "
-                "-bool YES` for EnableAgenticWorkflows and CMACFSAgenticWorkflows, then relaunch "
-                "Camtasia"
+                "-bool YES` for EnableAgenticWorkflows and CMACFSAgenticWorkflows while closed. "
+                "Start the matching bundle with open -a."
             )
 
 

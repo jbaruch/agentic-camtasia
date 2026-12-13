@@ -23,7 +23,8 @@ a probe. Its effect on a fresh profile is unverified.
 defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2
 ```
 
-Relaunch Camtasia after changing preferences. If a **Script Execution Request**
+Change preferences with the editor closed, then start the exact app with
+`open -a`. If a **Script Execution Request**
 appears, stop the Lua operation and record the request as a residual. Use
 `native_lua.py readback` on one disposable openable project as the smallest
 probe. The agent must neither click the request nor ask someone to click it.
@@ -115,4 +116,4 @@ AppleScript `open` sometimes stalled Camtasia's Opening window with an empty
 progress bar, needing a relaunch. LaunchServices `open -a` opened the same
 files reliably, so `native_lua.py` opens that way and brings Camtasia to the
 front. A long editor session that had run many scripts produced the stall more
-often. Relaunch Camtasia before a batch.
+often. Start each batch with the [health preflight](native-verification.md#serialized-native-work-and-stability).

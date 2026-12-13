@@ -235,7 +235,7 @@ duplication and populated-folder **Copy To**, five resource files share device
 and inode with their originals: both asset JSON documents, both thumbnails and
 the source MP4. The two `.info.json` files have independent identities. Native
 copies can share underlying resource files even when their directories differ.
-Close the editor, retain a full backup and stage independent files outside the
+With the editor closed, retain a full backup and stage independent files outside the
 installed Library. Installation and archive intake remain pending without
 a verified non-UI route.
 

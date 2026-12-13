@@ -163,7 +163,7 @@ def stage_bundle(source: Path, output: Path, expected: str, selected: list[int])
         raise ValueError("project changed; inspect the saved bundle and supply its current SHA-256")
     if not project.is_native_format10(doc):
         raise ValueError(
-            "use a verified Mac format-10 project; convert a separate copy in Camtasia first"
+            "use a verified Mac format-10 project saved by Camtasia 2027.0.2 or record a residual"
         )
     project.ensure_closed(source / "project.tscproj")
     rows = report["sources"]["sources"]

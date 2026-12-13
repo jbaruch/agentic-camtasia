@@ -48,8 +48,8 @@ five- and eight-property rich sets; preserve the actual set and its unknown data
 A Mac `.cmproj` bundle contains `project.tscproj`; saved working bundles also
 have `bookmarks.plist`, `docPrefs`, and media/recording directories. Preserve
 these companions. Windows and exported interchange projects may expose a
-standalone `.tscproj`. Legacy `.camproj` is a separate historical format; open
-and migrate it through the editor rather than treating it as current JSON.
+standalone `.tscproj`. Legacy `.camproj` is unsupported. Record a residual
+if the owner cannot supply a project saved by Camtasia Mac 2027.0.2.
 
 Root fields observed locally include `width`, `height`, `version`, `editRate`,
 `videoFormatFrameRate`, `audioFormatSampleRate`, `authoringClientName`,

@@ -888,10 +888,13 @@ def ensure_closed(target: Path) -> None:
     """Check marker plus macOS process handles; uncertainty refuses writes."""
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
-        raise ValueError(f"{marker} has recovery/live data; save and close the project in Camtasia")
+        raise ValueError(
+            f"{marker} has recovery/live data. Preserve it. Have the owner save and close "
+            "the sole matching document with native_lua.applescript save or record a recovery residual."
+        )
     if sys.platform != "darwin":
         raise ValueError(
-            "live project ownership checks support macOS only; stage the candidate and save through Camtasia on this platform"
+            "live project ownership checks support macOS only; stage here and run native_roundtrip.py on macOS"
         )
     for name in ("pgrep", "lsof"):
         if shutil.which(name) is None:
@@ -910,7 +913,9 @@ def ensure_closed(target: Path) -> None:
         check=False,
     )
     if held.returncode != 0 or not held.stdout:
-        raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
+        raise ValueError(
+            "cannot inspect Camtasia file handles; stop and record an ownership residual"
+        )
     bundle = target.parent if target.parent.suffix.lower() == ".cmproj" else None
     for line in held.stdout.splitlines():
         if line.startswith("n/"):
@@ -919,8 +924,8 @@ def ensure_closed(target: Path) -> None:
                 bundle is not None and opened.is_relative_to(bundle.resolve())
             ):
                 raise ValueError(
-                    f"Camtasia holds {opened}; save and close the target before applying. "
-                    "If it is already closed, quit Camtasia normally to release cached handles"
+                    f"Camtasia holds {opened}; Have the owner save and close the target. "
+                    "If already closed, stop and record the cached handle as a residual."
                 )
 
 

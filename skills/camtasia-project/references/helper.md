@@ -60,8 +60,8 @@ file handles prevent a write. Inspection failures also prevent a write. An
 empty marker alone is inconclusive. No filesystem transaction can lock
 Camtasia's in-memory state: keep the project closed throughout the operation.
 The editor can retain media handles after document closure. If that blocks a
-closed candidate, save and close any other work, quit Camtasia normally, and
-repeat the ownership check. Do not bypass it by deleting recovery markers.
+closed candidate, stop and record the cached handle as a residual. Preserve
+recovery markers. Have the owner save and close any open work.
 
 For Lottie sources, `allSourcesBundled` covers the JSON itself. The
 [native Lottie dependency cases](lottie.md#internal-images-glyphs-and-project-relocation)
@@ -72,7 +72,8 @@ For SVG sources, `allSourcesBundled` covers the SVG file itself. The
 [native dependency probe](media.md#svg-image-and-font-dependencies) passes that
 source-only check while linked PNG content is absent. Inspect internal image/font
 references and verify the rendered result with original locations unavailable.
-Other platforms can stage and validate JSON, then save through their editor.
+Other platforms can stage and validate JSON. Use `native_roundtrip.py` on
+macOS for native saves.
 
 Validation is deliberately partial. It checks core shape, positive dimensions
 and clocks, parseable rational timing, IDs, local source existence, and
@@ -240,9 +241,10 @@ For full upstream-schema checks and the tested compatibility profile, use
 For backed-up editor save/reopen checks, use `scripts/native_roundtrip.py`.
 Its structured result separates native save acceptance from rendered support.
 The result identifies the selected editor and includes before/after native health.
-Start the matching editor build and close its other documents before invocation;
+Use `open -a` for the matching build. Have the owner save and close other
+documents before invocation. Follow
 the [native verification procedure](native-verification.md#serialized-native-work-and-stability)
-and [adapter contract](native-verification.md#native-adapter-procedure) define
+and [adapter contract](native-verification.md#native-adapter-procedure) for
 editor selection, inputs, outputs, exits, side effects and recovery.
 
 ## Transition JSON editing
@@ -282,7 +284,7 @@ and choose its zero-based transition inventory index with `--template-index`.
 That route preserves the complete saved transition, including opaque fields and
 custom attributes, while replacing endpoints and duration for the destination.
 Neither route copies external resources. Keep any template resource dependencies
-available and verify the candidate in the matching native editor.
+available and verify the candidate with `native_roundtrip.py` and `export.py`.
 
 ## Caption JSON editing
 
@@ -366,7 +368,7 @@ substring replacements, for example:
 Read the RTF anchors above before selecting ranges or relying on style inheritance.
 Edits retain existing formatting controls, groups, untouched text, opaque point
 fields, timings, global style and unrelated project data. They stage JSON only;
-save/reopen and render in the matching editor to check native glyphs and layout.
+use `native_roundtrip.py` and inspect the MP4 from `export.py` for glyphs and layout.
 
 Clock edits take
 `{"schema_version":1,"start":1,"duration":3,"media_start":2,"scalar":"1/2"}`.
@@ -451,7 +453,7 @@ a display spec can supply `{"schema_version":1,"rich":{"kerning":"1/10"}}`.
 `DISPLAY_KERNING_VERSIONS` and `set_display` in
 `skills/camtasia-project/scripts/captions.py` own build scope and full-placeholder
 coverage checks. Preserve the saved units; confirm the resulting letter gaps,
-line breaks and highlight timing in the matching editor.
+line breaks and highlight timing in decoded frames from `export.py`.
 
 A global style spec supplies a nonempty `style` object, for example:
 `{"schema_version":1,"style":{"fontName":"Trebuchet MS","fontSize":48,"foregroundColor":[255,128,64,255],"backgroundColor":[32,48,96,128]}}`.
@@ -529,7 +531,7 @@ Dynamic captions use this definition route for
 [native line spacing](captions.md#dynamic-caption-line-spacing), for example
 `{"schema_version":1,"definition":{"line-spacing":"3/2"}}`.
 The annotation contract above owns accepted values and parameter forms. Verify
-line gaps, complete text and word highlights in the matching editor.
+line gaps, complete text and word highlights in decoded frames from `export.py`.
 
 Definition edits also expose the existing native text-layout switches:
 
@@ -806,7 +808,8 @@ The schema-version-one spec accepts `source`, `intensity`, `range`, `easeIn`,
 `{"schema_version":1,"source":"Basic Black & White.cube","intensity":"1/2","range":"grey-shadows","easeIn":1,"easeOut":"3/2"}`.
 Use an exact filename from `resources`; `--app` is required when changing it.
 Discovery reads the selected installation and the observed native user Color
-LUTs directory. Import new CUBE files in Camtasia first. No file is copied,
+LUTs directory. The CUBE file must already exist in one of those locations.
+Otherwise record a missing-resource residual. No file is copied,
 installed or modified. Same-name/case aliases with different hashes refuse.
 
 Edits return a separate candidate, hashes, inventory, `changed`, `written` and

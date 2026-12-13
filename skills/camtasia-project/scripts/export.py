@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
             args.timeout,
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        action = "fix the project, app or output path and rerun"
+        action = "preserve diagnostics and check the project, app and output path"
         print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))

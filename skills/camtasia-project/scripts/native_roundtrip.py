@@ -2,7 +2,7 @@
 """Back up a closed candidate, then save/close/reopen it through Camtasia.
 
 macOS only. Native save acceptance does not certify rendered behavior or absence
-of an unsupported-feature warning. Continue through the editor's export checks.
+of an unsupported-feature warning. Check the headless MP4 from export.py.
 The AppleScript touches only the document whose file URL matches the candidate.
 """
 
@@ -36,7 +36,7 @@ def editor_recovery(error: str = "") -> str:
     return guidance + (
         "Do not retry or write again until the failure has been investigated. "
         "Observe the operation already in progress and preserve project state and diagnostics. "
-        "Run native_health.py and follow the failure procedure in the "
+        "Run native_health.py to confirm one healthy editor and follow the failure procedure in the "
         "'Serialized native work and stability' section of references/native-verification.md. "
         "If a modal blocks automation, report it as a residual."
     )
@@ -129,7 +129,11 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
                 f"backup collision at {backup}; preserve that file and choose another candidate"
             )
     script = Path(__file__).with_suffix(".applescript")
-    backup_notice = f"Original JSON is at {backup}. Preserve that backup."
+    backup_notice = (
+        f"Original JSON is at {backup}. Preserve that backup. "
+        "Once stable, use project.py validate on the candidate and project.py diff "
+        "to compare the backup with the candidate."
+    )
     try:
         result = subprocess.run(
             ["osascript", str(script), str(path), editor["app"]],
@@ -162,7 +166,8 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         after, saved = project.load(target)
     except (OSError, ValueError) as exc:
         raise ValueError(
-            f"cannot read the native-saved candidate: {exc}. {backup_notice} {editor_recovery()}"
+            f"cannot read the native-saved candidate: {exc}. {backup_notice} {editor_recovery()} "
+            "After investigation, restage a new candidate from the preserved backup."
         ) from exc
     if after.get("authoringClientName") != before.get("authoringClientName") or after.get(
         "version"
@@ -183,7 +188,7 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         "nativeHealth": {"before": health_before, "after": health_after},
         "authoringClient": after.get("authoringClientName"),
         "validation": after_report,
-        "next": "Check export warnings, render, and inspect the requested native behavior.",
+        "next": "Render with export.py and inspect the decoded MP4 for the requested behavior.",
     }
 
 

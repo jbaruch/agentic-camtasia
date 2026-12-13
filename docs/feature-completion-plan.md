@@ -30,7 +30,11 @@ verified. Start with the smallest probe below.
 | Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
 | New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
 | Cursor Path Creator | Probe whether a Lua or AppleScript document command can add a `CursorPath` effect to a disposable `ScreenVMFile`; `cursor_paths.py` edits only existing effects. |
-| Caption SRT/VTT export | Outside the local-MP4 delivery scope. If ever needed, probe a Lua caption-export call on a disposable project; `captions.py` has no export command. |
+## Backlog candidate
+
+Caption SRT/VTT export is derivable from project JSON (`captionData` and
+`AMFile.parameters.captions` points). It falls outside local-MP4 delivery.
+`captions.py` has no sidecar export command.
 
 ## Out of scope
 

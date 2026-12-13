@@ -208,7 +208,7 @@ def cleared(node: dict[str, Any]) -> None:
         "fill-color-opacity",
         "stroke-width",
     }:
-        raise ValueError("preserve unfamiliar clear definitions through the editor")
+        raise ValueError("preserve unfamiliar clear definitions and record a replacement residual")
 
 
 def clean(owner: dict[str, Any], *, donor: bool = False) -> None:
@@ -253,7 +253,9 @@ def clean(owner: dict[str, Any], *, donor: bool = False) -> None:
     if "sourceEffect" in node:
         raise ValueError("preserve source-specific dynamic controls through their feature contract")
     if not isinstance(params, dict) or params.keys() - GEOMETRY:
-        raise ValueError("preserve unfamiliar media parameter companions through the native editor")
+        raise ValueError(
+            "preserve unfamiliar media parameter companions and record a replacement residual"
+        )
     for key, value in params.items():
         number = static(value)
         if (key.startswith("geometryCrop") or key.startswith("rotation")) and number != 0:

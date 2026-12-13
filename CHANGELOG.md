@@ -4,7 +4,10 @@
 
 ### Changed
 
-- Support only Camtasia Mac 2027 and drop UI clicking.
+- Support only Camtasia Mac 2027.0.2 and drop UI clicking. Native Lua and
+  roundtrip commands require a single matching editor (build 2027.147) and
+  a Mac project saved by 2027.0.2 in format 10.0. Refusals protect open
+  documents and direct recovery to the retained roundtrip backup.
 - Limit delivery to local export: headless MP4 through `export.py`. Smart
   Player, web-page export, SCORM/LMS packaging and player checks are out of
   scope; other formats come from the local MP4 with local ffmpeg. Transparent

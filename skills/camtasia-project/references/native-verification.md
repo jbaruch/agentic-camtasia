@@ -82,21 +82,18 @@ Stop native work on a failed preflight. From a successful report, record the
 owned editor PID and the privacy-service PID. Pass the first healthy privacy PID with `--expected-tcc-pid` on later
 preflights in the same session. Check health again after each native operation.
 
-If a command times out, check the saved candidate, recovery files and any
-export destination before retrying. A healthy preflight only confirms process
-and service state. Use the AppleScript `check` command in
-[Document commands](native-lua.md#document-commands) to confirm the path of a
-responsive open document. Preserve the original backup and any recovery data.
-If Camtasia requires a repair, recovery or other prompt with no document
-command, stop and record the named residual and the smallest probe that
-reproduces it.
+On failure, observe any operation in progress. Stop further writes and preserve
+the named backup, candidate, recovery files, export output and diagnostics.
+For a stalled editor, collect a read-only process sample if available.
+Run `native_health.py` to check editor and privacy-service health. Confirm
+one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
+to identify the sole open document when responsive. Have the owner save and
+close other documents. Record any blocking prompt as a residual with its
+smallest probe.
 
-For an unresponsive editor you started, preserve the disposable input and
-collect a read-only process sample when available. Confirm the PID still
-identifies your exact app process before running `kill <recorded pid>`.
-Confirm the old PID exits before restarting the exact bundle. If the privacy
-service changes or native helpers persist, continue only with independent
-file and schema checks until preflight passes.
+Once stable, use `project.py validate` on the candidate and `project.py diff`
+with the backup first and candidate second. If the saved JSON is unreadable,
+restage a new candidate from the preserved backup after investigation.
 
 The save/reopen adapter records `nativeHealth.before` and
 `nativeHealth.after`. A failed preflight leaves the candidate and backup

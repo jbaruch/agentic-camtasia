@@ -106,6 +106,8 @@ class NativeRoundtripTests(unittest.TestCase):
             ):
                 native_roundtrip.roundtrip(self.bundle)
             self.assertIn(refusal, str(raised.exception))
+            self.assertIn("project.py validate", str(raised.exception))
+            self.assertIn("project.py diff", str(raised.exception))
             if refusal.startswith("Save and close"):
                 self.assertIn(
                     "Have the owner save and close any other Camtasia documents",
@@ -301,6 +303,22 @@ class NativeRoundtripTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "editor instance changed.*Original JSON"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
+
+    def test_unreadable_native_save_points_to_restage_from_original(self) -> None:
+        def native(args, **kwargs):
+            self.target.write_bytes(b"{")
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run", side_effect=native),
+            self.assertRaisesRegex(ValueError, "cannot read.*restage.*backup") as raised,
+        ):
+            native_roundtrip.roundtrip(self.bundle)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertIn(str(backup), str(raised.exception))
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertEqual(self.target.read_bytes(), b"{")
 
     def test_native_format_conversion_is_reported_instead_of_certified(self) -> None:
         def native(args, **kwargs):
