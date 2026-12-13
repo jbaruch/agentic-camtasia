@@ -17,16 +17,25 @@ The observed files establish only the asset fields and companions listed below.
 
 ## Insert a staged asset by path
 
-Camtasia Mac 2027.0.2 (build 2027.147) read a staged source-free asset by path
-without relaunching and saved a Group containing its callout. Use
-[`native_lua.py library-insert`](native-lua.md#library-insertion) for the
-same constructor on a single-scene project. Pass an explicit internal
-`.assetproj` if the staged `.asset` directory contains multiple projects.
+Use [`native_lua.py library-insert`](native-lua.md#library-insertion) on a
+single-scene project. Pass an explicit internal `.assetproj` if the staged
+`.asset` directory contains multiple projects.
+
+The foreman's local headless run at `75e2be2` used Camtasia Mac 2027.0.2
+(build 2027.147), macOS 27.2 and format 10.0 assets and projects. The callout-only
+asset saved as a Group from 3 to 5 s, passed the schema roundtrip and rendered
+the callout at 3.5 s. For the relative-media asset, the initial candidate
+failed validation with a missing `green.png`. After the foreman copied the
+PNG into the target bundle, validation and the schema roundtrip passed, and
+the headless MP4 showed the image beside the callout at 3.5 s. Native
+verification of automatic media staging at the current PR head is pending
+the foreman's rerun.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677560860)
 
 Stage any source-bin files beside the asset or in a subdirectory, using their
-stored relative paths. The command refuses missing sources or references
-outside the staged asset directory. Camtasia assigns IDs and saves relative
-media references against the target bundle. The command stages those media
+stored relative paths. The command requires the asset project and its source
+files to resolve inside the staged asset directory. Camtasia assigns IDs and
+saves relative media references against the target bundle. The command stages those media
 files in the target bundle at the same normalized relative paths before
 insertion. Existing files must have identical bytes. Keep the reported
 `stagedFiles` with the candidate and inspect its saved source paths and rendered

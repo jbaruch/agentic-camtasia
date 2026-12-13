@@ -193,6 +193,12 @@ if that comparison is unavailable. Exit 0 reports success, 1 reports a
 refusal or native failure, and 2 reports invalid CLI syntax. Errors go to
 stderr.
 
+After a confirmed Lua failure in an edit session, the runner attempts to
+close the candidate unsaved. The discard command requires the candidate's
+file path to match the sole open document. The candidate file stays on disk.
+If the outcome is unknown or the discard fails, preserve the document state
+and follow the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
+
 Reinspect the saved candidate for renumbered IDs and export it to verify
 rendered timing. See `split`, `trim`, `stretch` and `ripple` in
 `skills/camtasia-project/scripts/native_lua.py` for argument validation and

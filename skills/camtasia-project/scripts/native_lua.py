@@ -545,15 +545,20 @@ def session(
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         recovery = native_roundtrip.editor_recovery()
         detail = str(exc).removesuffix(recovery).rstrip()
-        if scratch_identity is not None and isinstance(exc, (LuaScriptError, DonorSaveError)):
+        if (scratch_identity is not None and isinstance(exc, (LuaScriptError, DonorSaveError))) or (
+            not fresh and save and isinstance(exc, LuaScriptError)
+        ):
+            discard_action = "discard-new" if fresh else "discard"
+            document = "Scratch document" if fresh else "Candidate document"
+            cleanup = "Donor cleanup" if fresh else "Candidate cleanup"
             try:
-                applescript("discard-new", path, editor, scratch_identity)
+                applescript(discard_action, path, editor, scratch_identity)
             except ValueError as cleanup_error:
                 cleanup_detail = str(cleanup_error).removesuffix(recovery).rstrip()
-                detail += f" Donor cleanup could not close the scratch document. {cleanup_detail}"
+                detail += f" {cleanup} could not close the {document.lower()}. {cleanup_detail}"
             else:
                 raise ValueError(
-                    f"Preserve any output at {path}. {detail} Scratch document closed."
+                    f"Preserve any output at {path}. {detail} {document} closed."
                 ) from exc
         raise ValueError(f"Preserve {path} and the document state. {detail} {recovery}") from exc
     return result, editor
@@ -844,12 +849,18 @@ def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) ->
     start = whole_ticks(seconds, rate, "--at")
     require_cut_frame(doc, "Group", seconds, "--at")
 
-    asset = args.asset.expanduser().resolve()
+    asset = args.asset.expanduser()
     if asset.suffix == ".asset" and asset.is_dir():
+        asset = asset.resolve()
         files = sorted(path for path in asset.glob("*.assetproj") if path.is_file())
         if len(files) != 1:
             raise ValueError(f"{asset}: select one internal .assetproj explicitly")
-        asset = files[0].resolve()
+        asset = files[0]
+    asset_dir = asset.parent.resolve()
+    resolved = asset.resolve()
+    if not resolved.is_relative_to(asset_dir):
+        raise ValueError(f"{asset}: select a project file inside the staged asset directory")
+    asset = resolved
     if asset.suffix != ".assetproj" or not asset.is_file():
         raise ValueError(f"{asset}: select an existing staged .assetproj or .asset directory")
     source, raw = project.load(asset)

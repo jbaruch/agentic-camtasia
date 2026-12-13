@@ -780,6 +780,63 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(self.actions, [])
 
+    def test_confirmed_edit_failure_discards_only_the_open_candidate(self) -> None:
+        original = self.project.read_bytes()
+        reply = "Camtasia's Library asset duration differs from its staged timeline\n--- stderr ---"
+        for matches in (True, False):
+            output = self.project.with_name(f"candidate-{matches}.tscproj").resolve()
+            args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+            opened = None
+            self.actions.clear()
+
+            def run(command, **_):
+                nonlocal opened
+                if command[0] == "open":
+                    opened = Path(command[-1])
+                    return subprocess.CompletedProcess(command, 0)
+                action, path = command[2], Path(command[3])
+                self.record(action)
+                if action == "empty":
+                    self.assertIsNone(opened)
+                elif action == "check":
+                    self.assertEqual(path, opened)
+                elif action == "discard":
+                    if path != opened:
+                        return subprocess.CompletedProcess(
+                            command, 1, "", "Camtasia's open document is not the requested project"
+                        )
+                    opened = None
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            def fail(*_):
+                nonlocal opened
+                self.assertEqual(opened, output)
+                if not matches:
+                    opened = self.project
+                return reply
+
+            with (
+                self.subTest(matches=matches),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(native_lua, "call_mcp", side_effect=fail) as mcp,
+            ):
+                with self.assertRaisesRegex(ValueError, "duration differs") as error:
+                    native_lua.edit(self.project, "", args)
+                self.assertEqual(self.actions, ["empty", "check", "discard"])
+                self.assertEqual(output.read_bytes(), original)
+                self.assertEqual(self.project.read_bytes(), original)
+                if matches:
+                    self.assertIn("Candidate document closed", str(error.exception))
+                    mcp.side_effect = None
+                    mcp.return_value = native_lua.SENTINEL + "{}"
+                    native_lua.session(output, "", False, None, 5)
+                    self.assertIsNone(opened)
+                else:
+                    self.assertIn("not the requested project", str(error.exception))
+                    self.assertIn("native-verification.md", str(error.exception))
+                    self.assertEqual(opened, self.project)
+
     def test_timeouts_preserve_the_candidate_and_stop_document_commands(self) -> None:
         original = self.project.read_bytes()
         for stage in ("script", "save"):
@@ -1273,6 +1330,29 @@ class CommandTests(unittest.TestCase):
         self.assertFalse((self.root / "first.png").exists())
         self.assertFalse(output.exists())
         native.assert_not_called()
+
+    def test_library_insert_refuses_an_asset_project_symlink_outside_staging(self) -> None:
+        external = self.staged_library_asset("./picture.png")
+        (external.parent / "picture.png").write_bytes(b"external image")
+        staged = self.root / "Staged.asset"
+        staged.mkdir()
+        link = staged / external.name
+        link.symlink_to(external)
+        output = self.root / "candidate.tscproj"
+
+        for selection in (staged, link):
+            with (
+                self.subTest(selection=selection),
+                patch.object(project, "load", wraps=project.load) as load,
+                patch.object(native_lua, "session") as native,
+            ):
+                code, report = self.insert_library(selection, output)
+            self.assertEqual(code, 1, report)
+            self.assertIn("project file inside the staged asset directory", report["error"])
+            load.assert_called_once_with(self.project)
+            native.assert_not_called()
+            self.assertFalse(output.exists())
+            self.assertFalse((self.root / "picture.png").exists())
 
     def test_library_insert_refuses_media_destination_outside_bundle(self) -> None:
         bundle = self.root / "Target.cmproj"
