@@ -13,6 +13,7 @@ native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--s
     --output CANDIDATE
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
     --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
+native_lua.py audio-split PROJECT --track N --at SECONDS --mode separate|remove --output CANDIDATE
 native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
@@ -66,6 +67,7 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack
 from fractions import Fraction
@@ -1226,6 +1228,172 @@ finish({{before = before, after = timings()}})
     )
 
 
+def audio_split_target(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    tracks = single_scene_lanes(doc, "audio-split")
+    if not 1 <= args.track <= len(tracks):
+        raise ValueError("--track must identify an existing scene-0 lane (1-based)")
+    ticks = whole_ticks(rational(args.at), project.number(doc.get("editRate")), "--at")
+    matches = []
+    for row in top_clips(doc):
+        if row["lane"] == args.track:
+            start = project.number(row["media"].get("start"))
+            end = start + project.number(row["media"].get("duration"))
+            if start <= ticks < end:
+                matches.append(row)
+    if len(matches) != 1:
+        raise ValueError("--at must identify exactly one top-level clip on the selected lane")
+    row = matches[0]
+    media = row["media"]
+    if row["type"] != "UnifiedMedia" or any(
+        not isinstance(media.get(key), dict) or media[key].get("_type") != kind
+        for key, kind in (("video", "VMFile"), ("audio", "AMFile"))
+    ):
+        raise ValueError("select a top-level linked A/V file clip on the scene-0 lane")
+    return row
+
+
+def audio_split(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    row = audio_split_target(doc, args)
+    action = "P:separateAudioVideo(m)" if args.mode == "separate" else "m:removeAudio()"
+    return (
+        CUT_TIMING
+        + clip_binding(row)
+        + f"""\
+if not m:hasAudio() then error("Camtasia sees no audio on the selected linked clip", 0) end
+local before = timing(m)
+before.lane = {row["lane"]}
+before.position = {row["position"]}
+{action}
+local after = {{}}
+for lane, track in ipairs(P.tracks) do
+  for position, current in ipairs(track.mediaVector) do
+    local row = timing(current)
+    if row.start == before.start and row.duration == before.duration then
+      row.lane = lane
+      row.position = position
+      row.hasAudio = current:hasAudio()
+      after[#after + 1] = row
+    end
+  end
+end
+finish({{before = before, after = after}})
+"""
+    )
+
+
+def audio_split_saved(
+    before: dict[str, Any],
+    saved: dict[str, Any],
+    result: Any,
+    candidate: Path,
+    args: argparse.Namespace,
+) -> list[dict[str, Any]]:
+    """Match the saved file streams to the selected linked clip and live timing."""
+    target = audio_split_target(before, args)
+    media = target["media"]
+    timing = {key: project.number(media.get(key)) for key in ("start", "duration", "mediaStart")}
+    old_sources = project.clip_sources(before, candidate.parent)
+    new_sources = project.clip_sources(saved, candidate.parent)
+    old_counts = Counter(key for _, key, _ in old_sources.values())
+    new_counts = Counter(key for _, key, _ in new_sources.values())
+    old_clips, new_clips = top_clips(before), top_clips(saved)
+    observed = result.get("after") if isinstance(result, dict) else None
+    saved_rows = []
+
+    def same_timing(clip: dict[str, Any]) -> bool:
+        return all(project.number(clip.get(key)) == value for key, value in timing.items())
+
+    def same_stream(
+        clip: dict[str, Any], stream: str, sources: dict[int, project.ClipSource]
+    ) -> bool:
+        original = media[stream]
+        source = old_sources.get(original["src"])
+        source_id = clip.get("src")
+        return (
+            clip.get("trackNumber", 0) == original.get("trackNumber", 0)
+            and source is not None
+            and type(source_id) is int
+            and project.same_clip_source(
+                source, sources.get(source_id), old_counts, new_counts, str(candidate)
+            )
+        )
+
+    def linked_count(clips: list[dict[str, Any]], sources: dict[int, project.ClipSource]) -> int:
+        return sum(
+            row["type"] == "UnifiedMedia"
+            and same_timing(row["media"])
+            and all(same_stream(row["media"][key], key, sources) for key in ("video", "audio"))
+            for row in clips
+        )
+
+    if linked_count(new_clips, new_sources) != linked_count(old_clips, old_sources) - 1:
+        raise ValueError(f"Preserve {candidate}. The selected linked A/V entry was not replaced.")
+
+    for stream, kind in (("video", "VMFile"), ("audio", "AMFile")):
+        prior, matches_saved = (
+            [
+                row
+                for row in clips
+                if row["type"] == kind
+                and same_timing(row["media"])
+                and same_stream(row["media"], stream, sources)
+            ]
+            for clips, sources in ((old_clips, old_sources), (new_clips, new_sources))
+        )
+        expected = stream == "video" or args.mode == "separate"
+        if len(matches_saved) != len(prior) + int(expected):
+            raise ValueError(
+                f"Preserve {candidate}. Saved {kind} count, timing or source differs from "
+                "the expected audio split result."
+            )
+        if not expected:
+            continue
+        if stream == "video":
+            # Separation inserts the audio lane above the selected lane, so the
+            # replacement video keeps the original lane index and clip position.
+            matches_saved = [
+                row
+                for row in matches_saved
+                if (row["lane"], row["position"]) == (target["lane"], target["position"])
+            ]
+            if not matches_saved:
+                raise ValueError(
+                    f"Preserve {candidate}. The selected linked A/V entry was not replaced "
+                    f"at lane {target['lane']}, position {target['position']}."
+                )
+        if len(matches_saved) != 1:
+            raise ValueError(
+                f"Preserve {candidate}. Cannot identify the new {kind} among identical saved takes."
+            )
+        row = matches_saved[0]
+        live = dict(
+            lane=row["lane"],
+            position=row["position"],
+            start=int(timing["start"]),
+            duration=int(timing["duration"]),
+            hasAudio=stream == "audio",
+        )
+        if not isinstance(observed, list) or live not in observed:
+            raise ValueError(
+                f"Preserve {candidate}. Saved {kind} timing differs from Lua readback."
+            )
+        saved_rows.append(
+            dict(
+                lane=row["lane"],
+                position=row["position"],
+                type=kind,
+                start=row["media"]["start"],
+                duration=row["media"]["duration"],
+                mediaStart=row["media"]["mediaStart"],
+                source=new_sources[row["media"]["src"]][0],
+            )
+        )
+
+    if len(saved_rows) == 2 and saved_rows[0]["lane"] == saved_rows[1]["lane"]:
+        raise ValueError(f"Preserve {candidate}. Camtasia saved both streams on the same lane.")
+    return saved_rows
+
+
 def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> list[dict[str, Any]]:
     clips = []
     for row in top_clips(doc):
@@ -1472,6 +1640,8 @@ def edit_candidate(
                 )
             )
         fields["volumeKeyframes"] = keyframes
+    if args.command == "audio-split" and before is not None:
+        fields["savedStreams"] = audio_split_saved(before, saved, result, candidate, args)
     return fields
 
 
@@ -1520,6 +1690,7 @@ EDIT_OPS = {
     "transition": transition,
     "captions": captions,
     "audio-range": audio_range,
+    "audio-split": audio_split,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -1544,7 +1715,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             path,
             EDIT_OPS[name](doc, args),
             args,
-            doc if name in (*CUT_OPS, "audio-range") else None,
+            doc if name in (*CUT_OPS, "audio-range", "audio-split") else None,
         )
     else:
         fields = READ_OPS[name](path, doc, args)
@@ -1570,6 +1741,7 @@ def main(argv: list[str] | None = None) -> int:
         "captions",
         *CUT_OPS,
         "audio-range",
+        "audio-split",
         "library-insert",
         *READ_OPS,
     ):
@@ -1591,7 +1763,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
-        if name in ("split", "library-insert"):
+        if name in ("split", "library-insert", "audio-split"):
             command.add_argument("--at", required=True)
         if name == "library-insert":
             command.add_argument("--asset", type=Path, required=True)
@@ -1613,6 +1785,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--mode", choices=("silence", "volume", "restore"), required=True)
             command.add_argument("--ramp", required=True)
             command.add_argument("--volume")
+        if name == "audio-split":
+            command.add_argument("--track", type=int, required=True)
+            command.add_argument("--mode", choices=("separate", "remove"), required=True)
         if name == "frame":
             command.add_argument("--time", required=True)
             command.add_argument("--width", type=int)

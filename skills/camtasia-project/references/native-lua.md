@@ -319,6 +319,30 @@ with explicit ramps reproduced the same keyframes and RMS levels. There,
 | Volume 0.4 at 4 s for 1 s with `--ramp 0.1` | 0→1, 2.9→1, 3→0.4, 4→0.4, 4.1→1 | −28.75 to −28.77 dB in the range windows |
 | Restore the silenced range with `--ramp 0.05` | None | −20.78 dB throughout the clip |
 
+## Separate or remove linked audio
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" audio-split PROJECT \
+  --track N --at SECONDS --mode separate --output CANDIDATE
+```
+
+Use a single-scene Camtasia Mac 2027.0.2 project and a new sibling `.tscproj`
+for the candidate. Select one top-level linked A/V file clip with a 1-based
+lane and an absolute timeline time in whole project ticks. The start is
+inclusive and the end is exclusive. Groups, stitched clips, standalone
+streams, and ambiguous selections are refused before opening the candidate.
+
+`--mode separate` produces a video clip and an audio clip on distinct lanes.
+`--mode remove` leaves only the selected clip's picture on its original lane.
+The report includes Lua timing before and after the edit, the ID-insensitive
+saved diff, and `savedStreams` with the matched `VMFile` and, after separation,
+`AMFile`. The runner checks that the saved streams retain the linked clip's
+start, duration, and media start and refer to the original source streams even
+if Camtasia renumbers IDs. An ambiguous saved stream match or a mismatch fails
+the command and preserves the candidate for inspection. Loudness
+normalization is outside this command. Use a headless MP4 export to verify
+playback after the edit.
+
 ## Library insertion
 
 ```bash
