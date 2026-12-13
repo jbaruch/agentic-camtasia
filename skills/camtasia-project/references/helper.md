@@ -1,10 +1,5 @@
 # Project helper contract
 
-For Mac 2025.0.3 format 9, validation also warns about rich-text ranges that
-end before the text's UTF-8 byte length. This advisory detects the reproduced
-missing-suffix case; it does not rewrite text, choose fonts, or prove complete
-styling coverage. See [native verification](native-verification.md).
-
 `scripts/project.py` requires Python 3.11+. All output is JSON; errors also
 produce stderr diagnostics. Success exits 0, operational/validation failure 1,
 and argument errors 2. No `project.py` command launches Camtasia, edits media, or exports video;
@@ -35,6 +30,14 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 | `diff BEFORE AFTER [--limit N]` | Two bundles or JSON files | Change count, JSON pointers, bounded before/after previews, truncation flag. Read-only. Array changes are positional, not a semantic ID diff. |
 | `diff BEFORE AFTER --ignore-ids [--limit N]` | Two bundles or JSON files with matching positive edit rates | Read-only comparison of top-level clips across Camtasia saves that renumber IDs. |
 | `apply TARGET CANDIDATE --expected-sha256 HASH [--preserve-track S:T] [--contiguous-track S:T]` | Existing target, staged full JSON candidate, inspection hash | Validates destination references; checks unchanged identity, selected preserved data, live ownership, and baseline; writes backup and atomic replacement. |
+
+Apply requires the target and candidate to identify Camtasia Mac 2027.0.2
+and project format 10.0. The matching application is build 2027.147.
+For pre-2027 projects, inspect, validate, and diff provide structural reads
+and comparisons. Inspect reports the saved identity. A successful read or
+validation leaves the project unsupported for writing. Apply reports that
+refusal and exits 1 before any backup or replacement. The project owner must
+open and save the project in Camtasia Mac 2027.0.2 before using apply.
 
 ### Comparing clips across ID renumbering
 
@@ -114,10 +117,10 @@ macOS for native saves.
 
 Validation is deliberately partial. It checks core shape, positive dimensions
 and clocks, parseable rational timing, IDs, local source existence, and
-track-local transition references. Its native guards include the Mac 2026.2.4
-scene-lane collision and reproduced Group reopen-drift checks; see
-`scripts/project.py` — `native_hazards`, `native_lane_collisions` and
-`native_group_reopen_hazards` for their supported scope.
+track-local transition references. Native hazard checks, including duplicate
+sibling track indices, scene-lane collisions, geometry warnings and Group
+reopen drift, apply only to supported Camtasia Mac 2027.0.2 format 10.0
+projects.
 It preserves unfamiliar fields and warns
 on unknown clip types. Nonlocal/foreign-platform paths are reported as
 unchecked. It does not certify source-stream bounds, local clock mapping,
@@ -775,7 +778,7 @@ text glyph ordering and new parameter combinations retain their own checks.
 ## Visual-effect JSON editing
 
 Use `scripts/effects.py` for construction from a saved native template, existing
-static scalar edits, bypass and removal. Its module docstring, `CLIENT_FORMATS`,
+static scalar edits, bypass and removal. Its module docstring, `require_native`,
 `EFFECT_TYPES`, `LINKED_RECORDING_TYPES`, `constructor_owners`, `add_effect`,
 `owner_defaults` and `patch_parameter` own the
 build, owner, parameter, reset and preservation contracts. Read the relevant

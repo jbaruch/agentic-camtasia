@@ -84,7 +84,7 @@ def lookup_roots(app: Path, user_root: Path | None = None) -> list[Path]:
         or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
         or not isinstance(info.get("CFBundleShortVersionString"), str)
         or (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
-        not in project.NATIVE_FORMAT10_BUILDS.items()
+        != project.SUPPORTED_BUILD
     ):
         raise ValueError("select a verified Camtasia Mac build for LUT resource lookup")
     installed = app / "Contents/Resources/Color LUTs"

@@ -165,9 +165,9 @@ curve repairs and thumbnail cache. A third fresh-process save is byte-identical
 to the reconstructed second save. The existing schema/profile accepts both
 supplied and saved shapes, so conformance does not establish timed movement.
 
-The project validator reports these observed translation-point shapes as
-warnings; see `project.py` — `native_geometry_warnings`. It does not rewrite or
-reject the document. Interval mutation continues to refuse point-shaped geometry
+For supported Camtasia Mac 2027.0.2 projects, the project validator reports
+these translation-point shapes as warnings. See `project.py` —
+`native_geometry_warnings`. Interval mutation refuses point-shaped geometry
 instead of guessing a timed-step or spline conversion. Use positive-duration
 intervals for timed geometry. Other properties, clip owners, point positions,
 interpolations and curve arrangements require separate native cases; this does

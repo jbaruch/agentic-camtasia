@@ -6,6 +6,13 @@ This is a working map, not TechSmith's specification. Evidence and upstream
 links are in [sources](sources.md). Match the format and authoring-client build
 before reusing any structure.
 
+Pre-2027 projects are read-only. Inspect identifies the saved format and
+client, and read-only commands provide structural checks or comparisons.
+Apply reports these projects as unsupported for writing. The owner must open
+and save them in Camtasia Mac 2027.0.2 before applying edits. Native hazard
+checks apply only to supported 2027.0.2 format 10.0 projects. See the
+[helper contract](helper.md).
+
 ## Native numeric precision
 
 A native Mac 2026.2.4 WebM import writes

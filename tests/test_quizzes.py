@@ -971,7 +971,8 @@ class QuizCLITests(unittest.TestCase):
         self.doc["sourceBin"][0]["sourceTracks"] = [
             {"type": 2, "integratedLUFS": project.NativeLoudnessSentinel("-1.79769313486232e+308")}
         ]
-        self.file.write_bytes(project.encode_document(self.doc))
+        raw = project.encode_document(self.doc)
+        self.file.write_bytes(raw)
         status, _, err = self.invoke(
             "upsert",
             str(self.source),
@@ -985,6 +986,7 @@ class QuizCLITests(unittest.TestCase):
         self.assertEqual((status, err), (0, ""))
         self.assertIn(b'"integratedLUFS":-1.79769313486232e+308', self.output.read_bytes())
         self.assertEqual(project.load(self.output)[0]["future"], self.doc["future"])
+        self.assertEqual(self.file.read_bytes(), raw)
 
 
 if __name__ == "__main__":

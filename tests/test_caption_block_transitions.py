@@ -112,7 +112,7 @@ class CaptionBlockTransitionTests(unittest.TestCase):
         target, donor = fixture("Fade"), fixture("SlideLeft")
         donor["authoringClientName"]["version"] = "2026.2.4"
         before = copy.deepcopy((target, donor))
-        with self.assertRaisesRegex(ValueError, "same authoring build"):
+        with self.assertRaisesRegex(ValueError, r"verified Mac 2027\.0\.2"):
             captions.copy_block_transition(target, 6, donor, 6)
         self.assertEqual((target, donor), before)
         with self.assertRaisesRegex(ValueError, "same authoring build"):

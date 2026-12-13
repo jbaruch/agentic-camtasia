@@ -76,16 +76,16 @@ NATIVE_LUFS_BUILD_FORMATS = {
     "2026.2.5": "10.0",
     "2027.0.2": "10.0",
 }
-NATIVE_FORMAT10_BUILDS = {"2026.2.4": "2026.132", "2026.2.5": "2026.136", "2027.0.2": "2027.147"}
+SUPPORTED_BUILD = ("2027.0.2", "2027.147")
 
 
 def is_native_format10(doc: dict[str, Any]) -> bool:
-    """Recognize only explicitly checked Mac format-10 authoring identities."""
-    return doc.get("version") == "10.0" and any(
-        doc.get("authoringClientName")
-        == {"name": "Camtasia", "platform": "Mac", "version": version}
-        for version in NATIVE_FORMAT10_BUILDS
-    )
+    """Recognize the supported Mac authoring version and project format."""
+    return doc.get("version") == "10.0" and doc.get("authoringClientName") == {
+        "name": "Camtasia",
+        "platform": "Mac",
+        "version": SUPPORTED_BUILD[0],
+    }
 
 
 def require_same_authoring_build(doc: dict[str, Any], template: dict[str, Any]) -> None:
@@ -135,7 +135,7 @@ def invalid_constant(value: str) -> Any:
     raise ValueError(f"non-finite JSON token {value}; replace it with a finite value")
 
 
-def load(path: Path) -> tuple[dict[str, Any], bytes]:
+def load(path: Path, *, for_write: bool = False) -> tuple[dict[str, Any], bytes]:
     raw = project_file(path).read_bytes()
     doc = json.loads(
         raw,
@@ -145,6 +145,11 @@ def load(path: Path) -> tuple[dict[str, Any], bytes]:
     )
     if not isinstance(doc, dict):
         raise ValueError(f"{path}: project root must be an object")
+    if for_write and not is_native_format10(doc):
+        raise ValueError(
+            f"{path}: older projects and other authoring identities are unsupported for writes. "
+            "Use a Camtasia Mac 2027.0.2 (build 2027.147) format 10.0 project."
+        )
     errors = nonfinite_errors(doc)
     if errors:
         raise ValueError(f"{path}: {errors[0]}")
@@ -162,9 +167,8 @@ def pointer(path: str, key: Any) -> str:
 def nonfinite_errors(doc: dict[str, Any]) -> list[str]:
     """Reject nonfinite numbers; scope the observed large native LUFS literal.
 
-    Native Opus and legacy stitched saves contain NATIVE_LUFS_LITERAL in the
-    exact builds/formats listed in NATIVE_LUFS_BUILD_FORMATS. This finite decimal
-    metadata overflows an ordinary float parser.
+    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS can
+    contain NATIVE_LUFS_LITERAL. This finite decimal overflows a float parser.
     All literal infinities and other numeric overflow remain invalid.
     """
     allowed: set[str] = set()
@@ -474,79 +478,7 @@ def native_hazards(doc: dict[str, Any]) -> list[str]:
                         "point keyframe reproduces a Mac 2026.2.4 parse rejection; "
                         "use a verified positive-duration intensity interval"
                     )
-    client = {"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"}
-    if doc.get("version") != "9.0" or doc.get("authoringClientName") != client:
-        return errors
-    for path, node in objects(doc.get("timeline", {}), "/timeline"):
-        if node.get("_type") != "GenericBehaviorEffect":
-            continue
-        for phase in ("in", "center", "out"):
-            phase_data = node.get(phase, {})
-            if not isinstance(phase_data, dict):
-                errors.append(f"{path}/{phase}: behavior phase must be an object")
-                continue
-            parameters = phase_data.get("parameters", {})
-            if not isinstance(parameters, dict):
-                errors.append(f"{path}/{phase}/parameters: expected an object")
-                continue
-            for name, parameter in parameters.items():
-                if not isinstance(parameter, dict) or parameter.get("type") != "double":
-                    continue
-                frames = parameter.get("keyframes")
-                if (
-                    not isinstance(frames, list)
-                    or len(frames) != 1
-                    or not isinstance(frames[0], dict)
-                ):
-                    continue
-                frame = frames[0]
-                if (
-                    frame.get("time") == 0
-                    and frame.get("duration", 0) == 0
-                    and frame.get("endTime", 0) == 0
-                    and frame.get("value") == parameter.get("defaultValue")
-                ):
-                    errors.append(
-                        f"{path}/{phase}/parameters/{name}: redundant static double behavior "
-                        "keyframe reproduces a Camtasia 2025.0.3 crash; retain the default "
-                        "without that redundant keyframe and verify the native behavior"
-                    )
     return errors
-
-
-def native_text_warnings(doc: dict[str, Any]) -> list[str]:
-    """Flag incomplete byte-range coverage from the exercised Mac text renderer."""
-    client = {"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"}
-    if doc.get("version") != "9.0" or doc.get("authoringClientName") != client:
-        return []
-    warnings = []
-    for path, node in objects(doc.get("timeline", {}), "/timeline"):
-        if node.get("_type") != "Callout" or not isinstance(node.get("def"), dict):
-            continue
-        definition = node["def"]
-        text = definition.get("text")
-        attributes = definition.get("textAttributes")
-        if not isinstance(text, str) or not isinstance(attributes, dict):
-            continue
-        frames = attributes.get("keyframes", [])
-        if not isinstance(frames, list):
-            continue
-        for index, frame in enumerate(frames):
-            if not isinstance(frame, dict) or not isinstance(frame.get("value"), list):
-                continue
-            ends = [
-                value["rangeEnd"]
-                for value in frame["value"]
-                if isinstance(value, dict) and type(value.get("rangeEnd")) is int
-            ]
-            size = len(text.encode("utf-8"))
-            if ends and max(ends) < size:
-                warnings.append(
-                    f"{path}/def/textAttributes/keyframes/{index}: rich-text ranges end at "
-                    f"{max(ends)} before the UTF-8 byte length {size}; this native build can "
-                    "omit the suffix. Verify byte offsets, styling coverage, and rendered text"
-                )
-    return warnings
 
 
 def native_geometry_warnings(doc: dict[str, Any]) -> list[str]:
@@ -595,7 +527,7 @@ def validate(
     doc: dict[str, Any], media_root: Path, contiguous: list[str] | None = None
 ) -> dict[str, Any]:
     errors: list[str] = native_hazards(doc) + nonfinite_errors(doc)
-    warnings: list[str] = native_text_warnings(doc) + native_geometry_warnings(doc)
+    warnings: list[str] = native_geometry_warnings(doc)
     for key in ("editRate", "width", "height"):
         try:
             if number(doc.get(key)) <= 0:
@@ -608,7 +540,7 @@ def validate(
         scene_tracks(doc)
     except ValueError as exc:
         errors.append(str(exc))
-    # Camtasia 2025.0.3 omits sourceBin when saving a new empty project.
+    # An empty saved project may omit sourceBin.
     sources = doc.get("sourceBin", [])
     source_ids: set[int] = set()
     if not isinstance(sources, list):
@@ -1271,8 +1203,8 @@ def apply_candidate(
     target = project_file(target)
     if target.is_symlink():
         raise ValueError("refusing a symlink target; use the real project path")
-    before, raw = load(target)
-    after, candidate_raw = load(candidate)
+    before, raw = load(target, for_write=True)
+    after, candidate_raw = load(candidate, for_write=True)
     report = validate(after, target.parent, contiguous)
     if not report["ok"]:
         return {"changed": False, "validation": report}
@@ -1352,29 +1284,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--preserve-track", action="append", default=[])
     args = parser.parse_args(argv)
     try:
-        doc, raw = load(args.project)
-        root = project_file(args.project).parent
-        if args.command == "inspect":
-            result = inventory(doc, raw, root)
-        elif args.command == "validate":
-            result = validate(doc, args.media_root or root, args.contiguous_track)
-        elif args.command == "source-manifest":
-            result = source_manifest(doc, raw, args.media_root or root)
-        elif args.command == "diff":
-            if args.limit < 1:
-                parser.error("--limit must be positive")
-            after, _ = load(args.candidate)
-            changes = list(
-                clip_differences(doc, after, root, project_file(args.candidate).parent)
-                if args.ignore_ids
-                else differences(doc, after)
-            )
-            result = {
-                "count": len(changes),
-                "changes": changes[: args.limit],
-                "truncated": len(changes) > args.limit,
-            }
-        else:
+        if args.command == "apply":
             result = apply_candidate(
                 args.project,
                 args.candidate,
@@ -1382,6 +1292,29 @@ def main(argv: list[str] | None = None) -> int:
                 args.preserve_track,
                 args.contiguous_track,
             )
+        else:
+            doc, raw = load(args.project)
+            root = project_file(args.project).parent
+            if args.command == "inspect":
+                result = inventory(doc, raw, root)
+            elif args.command == "validate":
+                result = validate(doc, args.media_root or root, args.contiguous_track)
+            elif args.command == "source-manifest":
+                result = source_manifest(doc, raw, args.media_root or root)
+            elif args.command == "diff":
+                if args.limit < 1:
+                    parser.error("--limit must be positive")
+                after, _ = load(args.candidate)
+                changes = list(
+                    clip_differences(doc, after, root, project_file(args.candidate).parent)
+                    if args.ignore_ids
+                    else differences(doc, after)
+                )
+                result = {
+                    "count": len(changes),
+                    "changes": changes[: args.limit],
+                    "truncated": len(changes) > args.limit,
+                }
         print(json.dumps(result, ensure_ascii=False))
         report = result.get("validation", result)
         return 1 if report.get("ok") is False else 0

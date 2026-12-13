@@ -93,7 +93,7 @@ def installed(app: Path) -> list[dict[str, Any]]:
         or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
         or not isinstance(info.get("CFBundleShortVersionString"), str)
         or (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
-        not in project.NATIVE_FORMAT10_BUILDS.items()
+        != project.SUPPORTED_BUILD
     ):
         raise ValueError("select a verified Camtasia Mac installation")
     presets = []
