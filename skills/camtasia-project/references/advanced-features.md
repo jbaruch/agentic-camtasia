@@ -628,6 +628,7 @@ saved verbatim to `def.fill-style`, and each rendered the same solid fill in a
 headless `export.py` MP4. No other value was tested. Bundled presets use only
 `solid`. Every non-solid fill style is a named residual. The smallest probe is a
 Camtasia-saved preset whose non-solid fill renders differently.
+[Fill-style probe record](https://github.com/jbaruch/agentic-camtasia/pull/130#issuecomment-7677645156)
 
 Read resource definitions rather than inferring semantics from filenames:
 `AnnotationsBin/Shape/18-abstract-octagon.json` defines `shape-triangle`, and its
