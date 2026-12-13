@@ -7,6 +7,16 @@ Manager; no theme-duplication CLI or complete official theme schema is asserted.
 The [theme reference](advanced-features.md#themes) owns application, package,
 missing-theme and preexisting-file normalization contracts.
 
+## Local file copy
+
+Copy the source `.tsctheme` to a new path and replace the copy's top-level
+`id` with a new UUID (for example, from `uuidgen`). Edit the copy's color
+and font resources as needed. Apply the copy by path with
+[`quick_properties.py apply-theme`](quick-properties.md#theme-slots-and-application).
+This workflow requires no Theme Manager registration. The theme file copy
+retains its existing media references. Logo replacement follows the separate
+[media contract](media-quick-properties.md#logo-mapping-application-and-images).
+
 ## UUID and label behavior
 
 In both the Default and an owned custom-theme probe, **Duplicate** produced a
@@ -38,12 +48,6 @@ wrote files before Theme Manager Save. The test checked source bytes and
 copy identity before editing the copy's colors, fonts and logo. A and B were
 applied to separate controls with explicit mappings. Saved theme IDs,
 concrete values, logo source references and renders established the result.
-
-For current work, inspect owned theme definitions and logo resources on disk.
-Native theme duplication remains pending. Theme application has no verified non-UI route.
-Investigate the `run_camtasia_lua` surface and
-look for a Lua or AppleScript call that applies a `.tsctheme` file to an
-open document.
 
 For binding shapes and theme coverage, use the
 [text/color contracts](quick-properties.md) and

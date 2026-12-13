@@ -396,6 +396,164 @@ class QuickPropertyTests(unittest.TestCase):
             quick.link_rows(doc, 30, 1, spec(expected=rows(doc)))
 
 
+def theme_fixture():
+    doc = text_fixture()
+    rows(doc)[0].update(
+        objects=[3, 8],
+        themeMappings={"font-color": "foreground-1", "font-family": "font-1"},
+    )
+    rows(doc)[1]["objects"] = [33]
+    unmapped = copy.deepcopy(children(doc)[0])
+    unmapped["id"] = 33
+    children(doc).append(unmapped)
+    fill = {
+        f"fill-color-{channel}": dict(type="double", defaultValue=1.0, interp="linr")
+        for channel in ("red", "green", "blue", "opacity")
+    }
+    shape = dict(id=6, _type="Callout", **{"def": {"kind": "remix", **fill}})
+    children(doc).extend([shape, dict(id=9, _type="IMFile", src=1)])
+    rows(doc).extend(
+        [
+            dict(type=1, name="Accent", objects=[6], themeMappings={"fill": "accent-1"}),
+            dict(type=2, name="Logo", objects=[9], themeMappings={"logo-1": "logo-1"}),
+        ]
+    )
+    theme = {
+        "id": "e59eeb42-ccf0-4a36-bdf9-e630fdab686d",
+        "colorSettings": {
+            "resources": [
+                {"name": "accent-1", "value": "#80FF00FF"},
+                {"name": "foreground-1", "value": "#FF051020"},
+            ]
+        },
+        "fontSettings": {"resources": [{"name": "font-1", "value": {"fontName": "Georgia"}}]},
+        "mediaSettings": {"resources": []},
+        "version": "0.0.1",
+    }
+    return doc, theme
+
+
+class ApplyThemeTests(unittest.TestCase):
+    def test_cli_applies_shared_bindings_and_preserves_other_bytes(self):
+        doc, theme = theme_fixture()
+        raw = json.dumps(doc).encode()
+        raw = b"\xef\xbb\xbf" + raw.replace(b'"width": 350.0', b'"width" : 3.50e2') + b"\r\n"
+        expected = raw.replace(b'"value": "Arial"', b'"value": "Georgia"', 2)
+        expected = expected.replace(b'"(47,59,68,255)"', b'"(5,16,32,255)"', 2)
+        for channel, value in (("green", b"0.0"), ("opacity", str(128 / 255).encode())):
+            prefix = f'"fill-color-{channel}": {{"type": "double", "defaultValue": '.encode()
+            expected = expected.replace(prefix + b"1.0", prefix + value, 1)
+        expected = expected.replace(
+            b'{"keep": [1]}',
+            b'{"keep": [1],"AppliedThemeId":' + json.dumps(theme["id"]).encode() + b"}",
+            1,
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, theme_path, output = (
+                root / name for name in ("source.tscproj", "demo.tsctheme", "candidate.tscproj")
+            )
+            source.write_bytes(raw)
+            theme_raw = json.dumps(theme).encode()
+            theme_path.write_bytes(theme_raw)
+            args = [
+                "apply-theme",
+                str(source),
+                "--group-id",
+                "30",
+                "--theme",
+                str(theme_path),
+                "--output",
+            ]
+            for written in (True, False):
+                stdout = io.StringIO()
+                with patch("sys.stdout", stdout):
+                    self.assertEqual(quick.main([*args, str(output)]), 0)
+                report = json.loads(stdout.getvalue())
+                self.assertEqual(report["written"], written)
+                self.assertEqual(report["skippedLogoMappings"], ["logo-1"])
+                self.assertFalse(report["nativeVerified"])
+                self.assertEqual(report["candidateSha256"], project.digest(expected))
+                self.assertEqual(output.read_bytes(), expected)
+            stderr = io.StringIO()
+            with patch("sys.stderr", stderr):
+                self.assertEqual(quick.main([*args, str(theme_path)]), 1)
+            self.assertIn("separate from the theme", json.loads(stderr.getvalue())["error"])
+            self.assertEqual(source.read_bytes(), raw)
+            self.assertEqual(theme_path.read_bytes(), theme_raw)
+
+    def test_refusals_leave_no_candidate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, theme_path, output = (
+                root / name for name in ("source.tscproj", "demo.tsctheme", "candidate.tscproj")
+            )
+            for case, error in (
+                ("outline", "outline"),
+                ("accent-1", "accent-1"),
+                ("#AARRGGBB", "#AARRGGBB"),
+                ("font-1", "font-1"),
+                ("UUID", "UUID"),
+                ("descendant", "descendant"),
+                ("partial", "partial"),
+                ("unknown logo key", "logo theme mapping"),
+                ("unknown logo slot", "logo theme mapping"),
+                ("utf-16-le", "UTF-8"),
+                ("utf-16-be", "UTF-8"),
+                ("utf-16", "UTF-8"),
+            ):
+                doc, theme = theme_fixture()
+                if error == "outline":
+                    rows(doc)[2]["themeMappings"]["outline"] = "accent-1"
+                elif error == "accent-1":
+                    theme["colorSettings"]["resources"].pop(0)
+                elif error == "#AARRGGBB":
+                    theme["colorSettings"]["resources"][0]["value"] = "#FFFF"
+                elif error == "font-1":
+                    theme["fontSettings"]["resources"].clear()
+                elif error == "UUID":
+                    theme["id"] = "invalid"
+                elif error == "descendant":
+                    rows(doc)[2]["objects"] = [88]
+                elif error == "partial":
+                    children(doc)[0]["def"]["textAttributes"]["keyframes"][0]["value"][0][
+                        "rangeEnd"
+                    ] = 1
+                elif case == "unknown logo key":
+                    rows(doc)[3]["themeMappings"] = {"logo-unknown": "other"}
+                elif case == "unknown logo slot":
+                    rows(doc)[3]["themeMappings"] = {"logo-1": "unsupported"}
+                raw = (
+                    json.dumps(doc).encode(case)
+                    if error == "UTF-8"
+                    else project.encode_document(doc)
+                )
+                source.write_bytes(raw)
+                theme_raw = json.dumps(theme).encode()
+                theme_path.write_bytes(theme_raw)
+                stderr = io.StringIO()
+                with self.subTest(case=case), patch("sys.stderr", stderr):
+                    self.assertEqual(
+                        quick.main(
+                            [
+                                "apply-theme",
+                                str(source),
+                                "--group-id",
+                                "30",
+                                "--theme",
+                                str(theme_path),
+                                "--output",
+                                str(output),
+                            ]
+                        ),
+                        1,
+                    )
+                    self.assertIn(error, json.loads(stderr.getvalue())["error"])
+                    self.assertFalse(output.exists())
+                    self.assertEqual(source.read_bytes(), raw)
+                    self.assertEqual(theme_path.read_bytes(), theme_raw)
+
+
 class MediaReplacementTests(unittest.TestCase):
     def test_media_link_first_source_second_mapping_and_unlink_retains_shared_content(self):
         doc = media_fixture()

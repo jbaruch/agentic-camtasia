@@ -81,6 +81,29 @@ bound child ID along with the child; retain array order and local child clocks.
 
 ## Theme slots and application
 
+Stage a color and font application from a local theme file on Camtasia Mac
+2027.0.2 projects. Use `quick_properties.py inspect` to locate the Group ID.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/quick_properties.py" apply-theme PROJECT \
+  --group-id ID --theme PATH.tsctheme --output CANDIDATE
+```
+
+The command resolves `fill` to normalized Callout or dynamic color channels,
+`font-color` to the rich RGBA byte tuple, and `font-family` to the existing
+rich font name. It writes each mapped value to every bound child and sets
+the Group's `metadata.AppliedThemeId` to the theme UUID. Camtasia retains the
+saved child values on reopen, so updating only the UUID leaves their styling
+as it was. The UTF-8 candidate preserves surrounding JSON bytes. Both input
+files are read-only.
+
+Unknown mappings (including `outline`), missing or ambiguous referenced
+resources, and unsupported native value shapes are refused. Logo mappings on
+media rows are skipped and reported in `skippedLogoMappings`. Use the
+[media Quick Properties contract](media-quick-properties.md) for logo
+replacement. Validate the candidate with `native_roundtrip.py` and inspect a
+local MP4 from `export.py` to confirm the rendered color and font.
+
 The native editor exposes five fill mappings:
 
 | Native choice | Saved `themeMappings.fill` |

@@ -330,9 +330,12 @@ def edit_hotspot(
 
 def stage(source: Path, output: Path, candidate: dict[str, Any]) -> bool:
     """Write a new full candidate; accept an identical rerun without overwriting."""
+    return stage_bytes(source, output, project.encode_document(candidate))
+
+
+def stage_bytes(source: Path, output: Path, raw: bytes) -> bool:
     if output.is_symlink() or output.resolve() == project.project_file(source).resolve():
         raise ValueError("choose a separate nonsymlink candidate file outside the source document")
-    raw = project.encode_document(candidate)
     try:
         with output.open("xb") as stream:
             stream.write(raw)
