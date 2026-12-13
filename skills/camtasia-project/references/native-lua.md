@@ -343,6 +343,46 @@ the command and preserves the candidate for inspection. Loudness
 normalization is outside this command. Use a headless MP4 export to verify
 playback after the edit.
 
+## Place a placeholder or empty Group
+
+Use an existing 1-based lane in a single-scene project. The start and duration
+must be whole project frames and ticks, with a nonnegative start and positive
+duration. The interval must be clear on the selected lane. Clips on other lanes
+can occupy the same interval.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" place "<project.tscproj>" --kind placeholder --track 1 --at 3 --duration 2 --output "<placeholder.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" place "<project.tscproj>" --kind group --track 1 --at 3 --duration 2 --output "<group.tscproj>"
+```
+
+Each command writes a new sibling candidate. The Group starts empty, even if
+other lanes contain clips in its interval. Success reports `savedEntry` with
+the saved `type` (`PlaceholderMedia` or `Group`), `start`, and `duration` in
+project ticks, plus the ID-insensitive clip comparison. A placeholder also
+reports its saved `width` and `height`. Verification requires the native
+placeholder shape recorded below: no source, an empty `ident`, the canvas
+dimensions, `scalar` 1, `mediaStart` 0 and `mediaDuration` equal to the
+duration. Exit 1 reports a
+refusal or native failure. The helper removes the copy after a preflight
+refusal and preserves a candidate when the saved placement fails verification.
+Use headless MP4 export to verify the rendered result.
+
+An unreplaced placeholder renders into the MP4 as Camtasia's dashed card that
+reads "Drag and drop media or assets here." Replace every placeholder before
+delivery. An empty Group renders nothing.
+
+The foreman verified this on Camtasia Mac 2027.0.2 (build 2027.147), macOS 27.2
+and format 10.0 at `5c1eb60`. The input was a source-free callout project from
+`native_lua.py donor`. A 2 s placeholder and a 2 s empty Group were placed on an
+empty lane at 3 s. Each saved as `PlaceholderMedia` or `Group` from 3 to 5 s and
+left the existing callout unchanged. The saved `PlaceholderMedia` had no
+source-bin entry, an empty `attributes.ident`, `attributes.width` 1920 and
+`attributes.height` 1080 (the canvas), `scalar` 1 and `mediaDuration` equal to
+its duration. Each passed `native_roundtrip.py --schema`
+with `saveReopen` and no readback mismatches. At 4 s the headless MP4 showed the
+placeholder card and nothing for the Group.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/135#issuecomment-7680261944)
+
 ## Library insertion
 
 ```bash

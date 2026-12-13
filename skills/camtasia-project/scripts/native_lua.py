@@ -14,6 +14,8 @@ native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--s
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
     --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
 native_lua.py audio-split PROJECT --track N --at SECONDS --mode separate|remove --output CANDIDATE
+native_lua.py place PROJECT --kind placeholder|group --track N --at SECONDS
+    --duration SECONDS --output CANDIDATE
 native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
@@ -106,6 +108,7 @@ CONSTRUCTORS = {
     "effect": ("effectLibrary.visualEffectNames", "Effect"),
     "behavior": ("behaviorLibrary.behaviorNames", "BehaviorEffect"),
 }
+PLACE_TYPES = {"placeholder": "PlaceholderMedia", "group": "Group"}
 DONOR_KINDS = (*CONSTRUCTORS, "transition", "callout")
 DONOR_ANCHOR = "32-basic-speech-bubble"
 CAPTION_STYLES = ("block", "scrolling")
@@ -175,6 +178,32 @@ end
 class ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:  # type: ignore[override]
         self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
+
+
+def placeholder_size(media: dict, document: dict) -> tuple[float, float] | None:
+    """Return the saved placeholder's canvas size when it has the native shape.
+
+    The Mac 2027.0.2 native placeholder has no source, an empty ident, canvas-sized
+    attribute dimensions, scalar 1, mediaStart 0 and mediaDuration equal to its duration.
+    """
+    attributes = media.get("attributes")
+    if not isinstance(attributes, dict) or attributes.get("ident") != "" or "src" in media:
+        return None
+    size: list[float] = []
+    for key in ("width", "height"):
+        value, canvas = attributes.get(key), document.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            return None
+        if isinstance(canvas, bool) or not isinstance(canvas, (int, float)) or value != canvas:
+            return None
+        size.append(float(value))
+    if (
+        project.number(media.get("scalar", 1)) != 1
+        or project.number(media.get("mediaStart", 0)) != 0
+        or project.number(media.get("mediaDuration")) != project.number(media.get("duration"))
+    ):
+        return None
+    return size[0], size[1]
 
 
 def lua_string(text: str) -> str:
@@ -853,11 +882,77 @@ def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]
     return tracks
 
 
-def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
-    tracks = single_scene_lanes(doc, "library-insert")
-    lane = args.track
-    if not 1 <= lane <= len(tracks):
+def insertion_lane(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    tracks = single_scene_lanes(doc, args.command)
+    if not 1 <= args.track <= len(tracks):
         raise ValueError("--track must select an existing 1-based scene-0 lane")
+    return tracks[args.track - 1]
+
+
+def clear_insertion(
+    doc: dict[str, Any], track: dict[str, Any], planned: dict[str, Any], lane: int, label: str
+) -> int:
+    existing = track.get("medias", [])
+    if not isinstance(existing, list):
+        raise ValueError("repair the target lane's medias array before inserting")
+    scene = {"csml": {"tracks": [{"medias": [*existing, planned]}]}}
+    if project.native_lane_collisions(doc | {"timeline": {"sceneTrack": {"scenes": [scene]}}}):
+        raise ValueError(f"{label} overlaps a clip on track {lane}; choose a clear interval")
+    return len(existing)
+
+
+def insertion_binding(lane: int, count: int) -> str:
+    return f"""\
+local track = P.tracks[{lane}]
+if not track then error("Camtasia cannot find the requested scene-0 lane", 0) end
+local before = #list(track.mediaVector)
+if before ~= {count} then error("Camtasia sees a different lane clip count", 0) end
+"""
+
+
+def placement_timing(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, int]:
+    rate = project.number(doc.get("editRate"))
+    at, length = rational(args.at), rational(args.duration)
+    if rate <= 0 or length <= 0:
+        raise ValueError("place needs a positive project edit rate and --duration")
+    start = whole_ticks(at, rate, "--at")
+    duration = whole_ticks(length, rate, "--duration")
+    require_cut_frame(doc, PLACE_TYPES[args.kind], at, "--at")
+    require_cut_frame(doc, PLACE_TYPES[args.kind], length, "--duration")
+    return {"start": start, "duration": duration}
+
+
+def place(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    track = insertion_lane(doc, args)
+    planned = placement_timing(doc, args)
+    start, duration = planned["start"], planned["duration"]
+    count = clear_insertion(
+        doc, track, {"_type": PLACE_TYPES[args.kind], **planned}, args.track, "the placement"
+    )
+    constructor = (
+        f"P:createPlaceholder({duration})"
+        if args.kind == "placeholder"
+        else f"P:createGroup(Camtasia.TimeRange({start}, {duration}))"
+    )
+    return (
+        CUT_TIMING
+        + insertion_binding(args.track, count)
+        + f"""\
+local item = {constructor}
+if not item then error("Camtasia could not construct the requested media", 0) end
+track:addMediaAtTime({start}, item)
+local after = timing(item)
+if #list(track.mediaVector) ~= before + 1 or after.start ~= {start} or after.duration ~= {duration} then
+  error("Camtasia did not place the requested media at the requested timing", 0)
+end
+finish({{before = before, after = after}})
+"""
+    )
+
+
+def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    track = insertion_lane(doc, args)
+    lane = args.track
     seconds = rational(args.at)
     rate = project.number(doc.get("editRate"))
     start = whole_ticks(seconds, rate, "--at")
@@ -887,8 +982,8 @@ def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) ->
     if len(scenes) != 1:
         raise ValueError(f"{asset}: select a Library asset with one scene")
     end = Fraction(0)
-    for track in scenes[0]:
-        medias = track.get("medias", [])
+    for asset_track in scenes[0]:
+        medias = asset_track.get("medias", [])
         if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
             raise ValueError(f"{asset}: expected a list of clip objects on each lane")
         for media in medias:
@@ -903,15 +998,8 @@ def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) ->
     if not duration:
         raise ValueError(f"{asset}: the asset timeline contains no timed clips")
 
-    existing = tracks[lane - 1].get("medias", [])
-    if not isinstance(existing, list):
-        raise ValueError("repair the target lane's medias array before inserting")
     planned = {"_type": "Group", "start": start, "duration": duration}
-    scene = {"csml": {"tracks": [{"medias": [*existing, planned]}]}}
-    if project.native_lane_collisions(doc | {"timeline": {"sceneTrack": {"scenes": [scene]}}}):
-        raise ValueError(
-            f"the Library asset overlaps a clip on track {lane}; choose a clear interval"
-        )
+    count = clear_insertion(doc, track, planned, lane, "the Library asset")
 
     sources = project.source_manifest(source, raw, asset.parent)
     for row in sources["sources"]:
@@ -930,11 +1018,8 @@ def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) ->
 
     body = (
         CUT_TIMING
+        + insertion_binding(lane, count)
         + f"""\
-local track = P.tracks[{lane}]
-if not track then error("Camtasia cannot find the requested scene-0 lane", 0) end
-local before = #list(track.mediaVector)
-if before ~= {len(existing)} then error("Camtasia sees a different lane clip count", 0) end
 local group = P:createGroupFromAssetProj({lua_string(str(asset))})
 if not group then error("Camtasia could not load the staged Library asset", 0) end
 if timing(group).duration ~= {duration} then
@@ -1606,6 +1691,31 @@ def edit_candidate(
             fields["diffIgnoreIds"] = dict(
                 count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
             )
+    if args.command == "place":
+        assert before is not None
+        planned = placement_timing(before, args)
+        kind = PLACE_TYPES[args.kind]
+        clips = [c["media"] for c in top_clips(saved) if c["lane"] == args.track]
+        matches = [
+            m
+            for m in clips
+            if m["_type"] == kind and all(project.number(m[k]) == v for k, v in planned.items())
+        ]
+        if (
+            not isinstance(result, dict)
+            or result.get("after") != planned
+            or len(clips) != len(insertion_lane(before, args).get("medias", [])) + 1
+            or len(matches) != 1
+            or (kind == "Group" and any(t.get("medias") for t in matches[0]["tracks"]))
+            or (kind == "PlaceholderMedia" and placeholder_size(matches[0], saved) is None)
+        ):
+            raise ValueError(
+                f"Preserve {candidate}. Saved placement does not match the requested type, "
+                "timing, native placeholder shape or empty Group contents."
+            )
+        fields["savedEntry"] = {"type": kind, **planned}
+        if kind == "PlaceholderMedia" and (size := placeholder_size(matches[0], saved)) is not None:
+            fields["savedEntry"].update(width=size[0], height=size[1])
     if args.command == "library-insert":
         after = result.get("after") if isinstance(result, dict) else None
         clips = [c for c in top_clips(saved) if c["lane"] == args.track]
@@ -1691,6 +1801,7 @@ EDIT_OPS = {
     "captions": captions,
     "audio-range": audio_range,
     "audio-split": audio_split,
+    "place": place,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -1715,7 +1826,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             path,
             EDIT_OPS[name](doc, args),
             args,
-            doc if name in (*CUT_OPS, "audio-range", "audio-split") else None,
+            doc if name in (*CUT_OPS, "audio-range", "audio-split", "place") else None,
         )
     else:
         fields = READ_OPS[name](path, doc, args)
@@ -1743,6 +1854,7 @@ def main(argv: list[str] | None = None) -> int:
         "audio-range",
         "audio-split",
         "library-insert",
+        "place",
         *READ_OPS,
     ):
         command = commands.add_parser(name)
@@ -1763,11 +1875,15 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
-        if name in ("split", "library-insert", "audio-split"):
+        if name in ("split", "library-insert", "audio-split", "place"):
             command.add_argument("--at", required=True)
         if name == "library-insert":
             command.add_argument("--asset", type=Path, required=True)
             command.add_argument("--track", type=int, required=True)
+        if name == "place":
+            command.add_argument("--kind", choices=PLACE_TYPES, required=True)
+            command.add_argument("--track", type=int, required=True)
+            command.add_argument("--duration", required=True)
         if name == "trim":
             command.add_argument("--start", default="0")
             command.add_argument("--end", default="0")
