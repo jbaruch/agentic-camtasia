@@ -255,15 +255,26 @@ class LuaTextTests(unittest.TestCase):
                 self.body(op, doc, **values)
 
     def test_video_cuts_refuse_subframes_on_each_new_edge(self) -> None:
-        for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout"):
-            doc = document([media(4, TICKS, 2 * TICKS, _type=kind)])
+        audio_stitch = media(
+            4,
+            TICKS,
+            2 * TICKS,
+            _type="StitchedMedia",
+            medias=[media(5, 0, TICKS, _type="AMFile"), media(6, TICKS, TICKS, _type="AMFile")],
+        )
+        clips = [
+            media(4, TICKS, 2 * TICKS, _type=kind)
+            for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout")
+        ]
+        for clip in [*clips, audio_stitch]:
+            doc = document([clip])
             for op, values in (
                 ("split", {"at": "1.01"}),
                 ("trim", {"start": "0.01", "end": "0"}),
                 ("trim", {"start": "0", "end": "0.01"}),
             ):
                 with (
-                    self.subTest(kind=kind, op=op, values=values),
+                    self.subTest(kind=clip["_type"], op=op, values=values),
                     self.assertRaisesRegex(ValueError, "whole project frame"),
                 ):
                     self.body(op, doc, **values)
@@ -274,6 +285,51 @@ class LuaTextTests(unittest.TestCase):
         body = self.body("trim", doc, start="1/1000", end="911/30000")
         self.assertIn(f"m:trimStart({TICKS // 1000})", body)
         self.assertIn(f"m:trimEnd({911 * TICKS // 30000})", body)
+
+    def test_ripple_uses_native_scope_and_stitch_and_reports_timing(self) -> None:
+        doc = document([media(2, 0, TICKS)], [media(4, TICKS, 2 * TICKS)])
+        for lane, target, scope in (
+            (None, "P", "ipairs(P.tracks)"),
+            (2, "track", "pairs({[2] = P.tracks[2]})"),
+        ):
+            for stitch, method in ((False, "rippleDelete"), (True, "rippleDeleteAndStitch")):
+                with self.subTest(lane=lane, stitch=stitch):
+                    body = self.body(
+                        "ripple", doc, start="3/2", duration="1.5", track=lane, stitch=stitch
+                    )
+                    ticks = 3 * TICKS // 2
+                    self.assertIn(scope, body)
+                    self.assertIn(f"if row.start + row.duration > {ticks} then", body)
+                    self.assertIn(
+                        f"local before = timings()\n{target}:{method}({ticks}, {ticks})\n"
+                        "finish({before = before, after = timings()})",
+                        body,
+                    )
+
+    def test_ripple_refuses_invalid_ranges_and_lanes(self) -> None:
+        doc = document([media(4, 0, 3 * TICKS, _type="AMFile")])
+        for start, duration, lane, error in (
+            ("invalid", "1", None, "rational number"),
+            ("0", "1/0", None, "rational number"),
+            ("-1", "1", None, "--start.*nonnegative whole"),
+            ("0", "-1", None, "--duration.*nonnegative whole"),
+            ("0", "0", None, "positive --duration"),
+            ("1e-10", "1", None, "--start.*whole number of project ticks"),
+            ("0", "1e-10", None, "--duration.*whole number of project ticks"),
+            ("0.01", "1", None, "--start.*whole project frame"),
+            ("0", "1.01", 1, "range end.*whole project frame"),
+            ("2", "2", None, "exceeds the timeline"),
+            ("3", "1", None, "exceeds the timeline"),
+            ("0", "1", 0, "existing scene-0 lane"),
+            ("0", "1", 2, "existing scene-0 lane"),
+        ):
+            with (
+                self.subTest(start=start, duration=duration, lane=lane),
+                self.assertRaisesRegex(ValueError, error),
+            ):
+                self.body("ripple", doc, start=start, duration=duration, track=lane, stitch=False)
+        with self.assertRaisesRegex(ValueError, "exceeds the timeline"):
+            self.body("ripple", document([]), start="0", duration="1", track=None, stitch=False)
 
     def test_trim_passes_only_positive_removed_amounts_in_ticks(self) -> None:
         doc = document([media(4, TICKS, 2 * TICKS)])
@@ -758,6 +814,42 @@ class CommandTests(unittest.TestCase):
         self.assertIn("remove some time", report["error"])
         self.assertFalse(output.exists())
         session.assert_not_called()
+
+    def test_ripple_cli_reports_timing_and_saved_diff(self) -> None:
+        self.project.write_text(json.dumps(document([media(4, TICKS, TICKS)])))
+        output = self.root / "ripple.tscproj"
+        result = {
+            "before": [{"lane": 1, "position": 1, "start": TICKS, "duration": TICKS}],
+            "after": [{"lane": 1, "position": 1, "start": 0, "duration": TICKS}],
+        }
+
+        def save(candidate, body, should_save, *_):
+            self.assertTrue(should_save)
+            self.assertIn(f"track:rippleDeleteAndStitch(0, {TICKS})", body)
+            candidate.write_text(json.dumps(document([media(20, 0, TICKS)])))
+            return result, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=save),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(
+                "ripple",
+                str(self.project),
+                "--start",
+                "0",
+                "--duration",
+                "1",
+                "--track",
+                "1",
+                "--stitch",
+                "--output",
+                str(output),
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"], result)
+        self.assertEqual(report["diffIgnoreIds"]["count"], 2)
+        self.assertEqual(json.loads(self.project.read_bytes()), document([media(4, TICKS, TICKS)]))
 
     def test_cut_reports_diff_errors_and_keeps_the_saved_candidate(self) -> None:
         for exception in (ValueError, KeyError, TypeError):

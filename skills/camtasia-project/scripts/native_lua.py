@@ -7,6 +7,8 @@ native_lua.py captions PROJECT --clip-id ID [--style block|scrolling] --output C
 native_lua.py split PROJECT --clip-id ID --at SECONDS --output CANDIDATE
 native_lua.py trim PROJECT --clip-id ID [--start SECONDS] [--end SECONDS] --output CANDIDATE
 native_lua.py stretch PROJECT --clip-id ID --factor RATIONAL --output CANDIDATE
+native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--stitch]
+    --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -24,7 +26,7 @@ If a Script Execution Request blocks automation,
 report it as a residual.
 
 Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
-generated script, then saves (construct, captions, split, trim, stretch) or closes unsaved (others)
+generated script, then saves edits or closes read-only operations unsaved
 through native_lua.applescript; the project opens through
 LaunchServices (`open -a`), which brings Camtasia to the front. Edits first copy a .tscproj
 file byte-for-byte to CANDIDATE, a new file in the same directory, so relative
@@ -37,7 +39,8 @@ display for an audio-bearing clip's transcription. Camtasia renumbers IDs on
 save, so read IDs again from the candidate.
 
 split takes absolute timeline seconds. trim takes seconds to remove from either
-end. stretch takes a rational duration multiplier. See split, trim and stretch
+end. stretch takes a rational duration multiplier. ripple deletes an absolute
+timeline range and closes the gap. See split, trim, stretch and ripple
 for input validation and edit and session for reporting and candidate retention.
 
 readback compares Camtasia's loaded view of each top-level clip (lane, start,
@@ -572,7 +575,9 @@ def timing_target(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     )
 
 
-def require_cut_frame(doc: dict[str, Any], media_type: str, seconds: Fraction, label: str) -> None:
+def require_cut_frame(
+    doc: dict[str, Any], media_type: str | None, seconds: Fraction, label: str
+) -> None:
     if media_type == "AMFile":
         return
     fps = project.number(doc.get("videoFormatFrameRate"))
@@ -668,6 +673,64 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
 local before = timing(m)
 m:stretch({factor.numerator} / {factor.denominator})
 finish({{before = before, after = timing(m)}})
+"""
+    )
+
+
+def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    edit_rate = project.number(doc.get("editRate"))
+    start_seconds = rational(args.start)
+    duration_seconds = rational(args.duration)
+    start = whole_ticks(start_seconds, edit_rate, "--start")
+    duration = whole_ticks(duration_seconds, edit_rate, "--duration")
+    if duration == 0:
+        raise ValueError("ripple needs a positive --duration")
+    require_cut_frame(doc, None, start_seconds, "--start")
+    require_cut_frame(doc, None, start_seconds + duration_seconds, "range end")
+    lane = args.track
+    if lane is not None and not 1 <= lane <= len(lanes(doc)):
+        raise ValueError("--track must identify an existing scene-0 lane (1-based)")
+    timeline_end = max(
+        (
+            project.number(c["media"]["start"]) + project.number(c["media"]["duration"])
+            for c in top_clips(doc)
+        ),
+        default=0,
+    )
+    if start + duration > timeline_end:
+        raise ValueError("ripple range exceeds the timeline; choose a range within the project")
+
+    method = "rippleDeleteAndStitch" if args.stitch else "rippleDelete"
+    target = "P" if lane is None else "track"
+    binding = (
+        ""
+        if lane is None
+        else f"local track = P.tracks[{lane}]\n"
+        f"if not track then error('Camtasia sees no lane {lane}; reopen the source to check lanes', 0) end\n"
+    )
+    scope = "P.tracks" if lane is None else f"{{[{lane}] = P.tracks[{lane}]}}"
+    iteration = "ipairs" if lane is None else "pairs"
+    return (
+        CUT_TIMING
+        + binding
+        + f"""\
+local function timings()
+  local rows = {{}}
+  for lane, track in {iteration}({scope}) do
+    for position, m in ipairs(track.mediaVector) do
+      local row = timing(m)
+      if row.start + row.duration > {start} then
+        row.lane = lane
+        row.position = position
+        rows[#rows + 1] = row
+      end
+    end
+  end
+  return rows
+end
+local before = timings()
+{target}:{method}({start}, {duration})
+finish({{before = before, after = timings()}})
 """
     )
 
@@ -832,7 +895,7 @@ def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str
     return dict(editor=editor, output=str(output), ticks=ticks, result=result)
 
 
-CUT_OPS = {"split": split, "trim": trim, "stretch": stretch}
+CUT_OPS = {"split": split, "trim": trim, "stretch": stretch, "ripple": ripple}
 EDIT_OPS = {
     "effect": partial(add_effect, "effect", "effectLibrary.visualEffectNames", "Effect"),
     "behavior": partial(add_effect, "behavior", "behaviorLibrary.behaviorNames", "BehaviorEffect"),
@@ -879,7 +942,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
         if name in ("construct", "frame") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
-        if name == "construct" or name in EDIT_OPS:
+        if name == "construct" or (name in EDIT_OPS and name != "ripple"):
             command.add_argument("--clip-id", type=int, required=True)
         if name == "construct":
             kind = command.add_mutually_exclusive_group(required=True)
@@ -896,6 +959,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--end", default="0")
         if name == "stretch":
             command.add_argument("--factor", required=True)
+        if name == "ripple":
+            command.add_argument("--start", required=True)
+            command.add_argument("--duration", required=True)
+            command.add_argument("--track", type=int)
+            command.add_argument("--stitch", action="store_true")
         if name == "frame":
             command.add_argument("--time", required=True)
             command.add_argument("--width", type=int)

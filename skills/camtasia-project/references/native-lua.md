@@ -112,8 +112,8 @@ A native save after any of these renumbers IDs from 1. Read IDs again.
 
 ## Timing edits
 
-Pass a saved `.tscproj`, the source project’s scene-0 top-level `--clip-id`
-and a new sibling `--output` file.
+Pass a saved `.tscproj` and a new sibling `--output` file. Split, trim and
+stretch also take the source project’s scene-0 top-level `--clip-id`.
 
 - `split --at SECONDS` takes an absolute timeline position.
 - `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
@@ -126,17 +126,26 @@ and a new sibling `--output` file.
   numerator and denominator as integer literals for Lua to divide at the
   native call. A clip can end at the next clip's start. See `stretch` in the
   script for the supported range and refusals.
+- `ripple --start SECONDS --duration SECONDS [--track N] [--stitch]` deletes
+  a range and moves later media earlier. Pass a 1-based scene-0 lane with
+  `--track` or omit it for project scope. Pass `--stitch` to request native
+  stitching of eligible survivors. Both edges must land on whole project
+  frames, including on audio-only lanes. Ripple refuses invalid lanes,
+  nonpositive durations and ranges outside the project timeline.
 
 Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
 `result.after` carry Lua-read `start` and `duration` in ticks. Split returns
-both pieces in timeline order in `result.after`. `diffIgnoreIds` reports
+both pieces in timeline order in `result.after`. Ripple returns timing
+lists for clips extending beyond the cut start within the selected scope.
+Each row includes the 1-based `lane` and `position` at the time of the read.
+Edits save to the candidate and preserve the source. `diffIgnoreIds` reports
 `count`, `changes` and `truncated` from the saved candidate or an `error`
 if that comparison is unavailable. Exit 0 reports success, 1 reports a
 refusal or native failure, and 2 reports invalid CLI syntax. Errors go to
 stderr.
 
 Reinspect the saved candidate for renumbered IDs and export it to verify
-rendered timing. See `split`, `trim` and `stretch` in
+rendered timing. See `split`, `trim`, `stretch` and `ripple` in
 `skills/camtasia-project/scripts/native_lua.py` for argument validation and
 refusals, and `edit` and `session` for reporting and candidate retention.
 
@@ -154,6 +163,9 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    clip through its verified lane, position, start and duration.
 
 ### Native timing evidence
+
+Native verification of the ripple command on Camtasia Mac 2027.0.2 is
+pending with the foreman.
 
 In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
 2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
