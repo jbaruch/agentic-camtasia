@@ -21,23 +21,43 @@ describe historical observations.
 ## UI-only residuals
 
 These operations stay pending outside the 1.0 gate unless a non-UI route is
-verified. Start with the smallest probe below.
+verified. The [60-item route inventory](ui-route-inventory.md) records the
+original IDs and the verified parts of mixed operations.
 
-| Residual | Smallest probe |
+| Residual | Inventory IDs | Smallest non-UI probe |
+| --- | --- | --- |
+| Blocking document prompts | 3, 14 | Withhold one scratch source or stage one disposable recovery snapshot. Compare AppleScript `check`, timed Lua `readback` and headless export with a healthy control. Use one unknown effect to check whether loaded state or the render reveals a silent loss. [Prompt procedure](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts) |
+| Closing among multiple open documents | 9 | With two owned scratch documents, confirm that `native_lua.applescript empty` refuses and check for an AppleScript close addressed by document path that preserves the other document. |
+| Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
+| Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
+| New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
+| Template-free caption block transition | 31 | Set transition name, duration and reversal through Lua on one block caption. Compare its saved fields and boundary frames with the saved-transition route. |
+| Template-free bound-media clearing | 31 | Generate a transparent clear callout through Lua and use it with `media_replacement.py clear` on one bound child. Check the saved binding, blank frames and silence against the clear specimen. |
+| Automatic Group visible bounds | 32 | Use one scratch Group with a clipped caption background and known visible bounds. Look for a Lua bounds query, then compare the calculated size applied via `setGroupWidthAndHeight` with the unclipped reference. [Group sizing](../skills/camtasia-project/references/captions.md#dynamic-caption-outline-placement) |
+| First-host transcription consent | 33 | Run one timed `native_lua.py captions` with known staged words on a fresh host. If blocked, use native recovery to identify the consent state. Only the operator gives consent. [Operator decision](../AGENTS.md#release-scope) |
+| Native caption file intake | 34 | Inspect the Lua command surface for a caption importer. If exposed, try one disposable two-cue SRT and compare the saved timing and text. [Cue interchange](../skills/camtasia-project/references/captions.md#historical-vtt-interchange) |
+| Stitching existing clips without deletion | 35 | Try the Lua `track:stitchMedia` lead on two adjacent same-source A/V spans. Verify the saved parent, source offsets and decoded join. [Verified ripple-and-stitch](../skills/camtasia-project/references/native-lua.md#timing-edits) |
+| Grouping an existing selection | 36 | Place two existing clips in one Lua-created scratch Group. Compare root and child clocks and decoded output with the ungrouped control. [Empty Group placement](../skills/camtasia-project/references/native-lua.md#place-a-placeholder-or-empty-group) |
+| Linked A/V and stretched frame holds | 37 | Export one linked A/V `hold` to verify the held frame and continuous audio. Test one stretched clip with a nonzero source in-point against its expected frame. [Frame hold](../skills/camtasia-project/references/native-lua.md#frame-hold) |
+| Unstitch | 37 | Inspect the command surface for `UnstitchMediaCmd`. If callable, apply it to one two-segment scratch parent, then save and compare its segment clocks and output. |
+| Convert and refill an existing placeholder | 42 | Probe conversion of one scaled clip and replacement from source start. Compare timing, transforms and effects after save and export. [Placeholder contract](../skills/camtasia-project/references/advanced-features.md#placeholder-replacement) |
+| Fresh SVG and Lottie import and placement | 43 | Test `P:canLoadSource` on one self-contained example of each. If accepted, use `P:createMedia` and check saved tracks and headless frames. |
+| Automatic audio sync | 48 | Cross-correlate two short decoded tracks with a known delay. Apply the measured offset to a staged clip start and verify transient alignment in the decoded export. [Audio alignment](../skills/camtasia-project/references/audio.md#audio-based-media-alignment) |
+| New custom CUBE intake | 49 | Stage one inversion CUBE in a disposable profile's LUT lookup directory, select it with `luts.py set`, and compare a fresh export frame with the unfiltered control. |
+| Author an editable Library asset | 50 | Assemble one text-only `.asset` with its documented companions. Use `native_lua.py library-insert` and verify its saved Group and rendered text. [Asset layout](../skills/camtasia-project/references/library.md#create-and-export-an-editable-asset) |
+| Library archive export and intake | 51, 52, 57 | Build and unpack a one-asset `.libzip` in an isolated Library. Check IDs and companion hashes after restart. Repeat intake with a colliding outer label and distinct internal stem, and with one direct PNG asset. [Archive collisions](../skills/camtasia-project/references/library.md#archive-import-collisions-and-isolated-intake) |
+| Ungroup | 54 | Lift one unity-speed Group's children into scratch root lanes. Compare absolute bounds and group-end audio with the saved control. [Ungroup contract](../skills/camtasia-project/references/library.md#rendering-audio-endpoints-and-ungrouping) |
+| Installed Library management and permanent deletion | 55, 56 | Stage one uniquely named Library and folder offline and compare inventory and hashes after restart. Move that owned root aside and verify absence and restoration before considering permanent deletion. [Library probes](../skills/camtasia-project/references/library.md#pending-library-probes) |
+| Library modifier and multi-selection drag outcomes | 56 | Use explicit path copy/move on two staged assets. Check both resulting inserts and compare companion hashes and independent copy inodes. [Path moves](../skills/camtasia-project/references/library.md#move-an-owned-asset-by-path) |
+| Template packages | 59 | Pass one known-good `.camtemplate` to LaunchServices and check AppleScript document state or resulting files. Compare a one-project ZIP with the native package layout for the export half. [Template format](../skills/camtasia-project/references/advanced-features.md#template-package-roundtrip) |
+
+Additional named residuals from the related completion probes:
+
+| Residual | Smallest non-UI probe |
 | --- | --- |
-| Library drag gestures | See the [pending Library probes](../skills/camtasia-project/references/library.md#pending-library-probes). |
-| Template packages | Give one known-good `.camtemplate` to LaunchServices with the matching editor and check for a usable import through AppleScript document state or the resulting template files. |
-| Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
-| New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
-| Cursor Path Creator | Probe whether a Lua or AppleScript document command can add a `CursorPath` effect to a disposable `ScreenVMFile`; `cursor_paths.py` edits only existing effects. |
-| Library asset lifecycle | See the [pending Library probes](../skills/camtasia-project/references/library.md#pending-library-probes). |
-| Theme application for duplication. Theme application has no verified non-UI route. | Investigate the `run_camtasia_lua` surface and look for a Lua or AppleScript call that applies a `.tsctheme` file to an open document. |
-| Blocking document prompts | See [Blocking document prompts](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts). |
-| Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
-| Frame extension | The native probe inserted a detached `IMFile` overlay from an unstretched video with a nonzero source in-point and matched the held render to the source frame. Verify the [hold command](../skills/camtasia-project/references/native-lua.md#frame-hold) on a linked A/V clip with headless export. For stretched timing, repeat the probe on one stretched video with a nonzero source in-point. |
-| Unstitch | Inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
-| SVG/Lottie native import | Probe `P:canLoadSource` on one self-contained file of each type. If accepted, use `P:createMedia` and compare saved source tracks and headless frames. |
-| Template-free caption transition and media clearing | Probe the `mediaAsCallout` transition setters on one caption and the `setQuickProperty*` family on one bound media property. Compare each save with a same-build specimen. |
+| Native matte intensity points | Take one Camtasia-saved 2027 point-form specimen if one becomes available. Roundtrip and compare an intermediate frame with a working positive-duration interval. [#142](https://github.com/jbaruch/agentic-camtasia/pull/142) records rejection of the tested linear point form. |
+| Non-solid annotation fill | Obtain one Camtasia-saved non-solid preset and compare a decoded frame with the solid control. [#130](https://github.com/jbaruch/agentic-camtasia/pull/130) records that the tested alternate values saved but rendered as solid. |
+| Automatic caption fit and disabled wrapping | On one constrained block display, compare rendered lines and clipping with an explicit `annotations.py set` width edit. [#144](https://github.com/jbaruch/agentic-camtasia/pull/144) establishes width-driven box reflow and records no visible change from the tested wrap flag. |
 
 ## Caption sidecar delivery
 
@@ -103,7 +123,7 @@ independent style preservation and native root/Group reopen output.
 | Pending | Staged source-bundle packing with explicit selection, independent media copies, companion preservation and native relocation ships in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0; native font-present activation/recovery, complete font closure, internal/installation resources and other transport guarantees remain pending. | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12), [media](../skills/camtasia-project/references/media.md), [Lottie](../skills/camtasia-project/references/lottie.md), [SVG](../skills/camtasia-project/references/svg-images.md). |
 | Out of scope | Rev/Zoom/cloud integrations, excluded on 2026-12-12. The local-MP4 Rev import, populated Effects tab and saved-project rerender verified on 2026.2.5 in 0.62.0 stay as historical evidence. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
 | Deferred | Audiate and Snagit companion handoffs. Operator deferred both on 2026-11-07; skip this work for 1.0. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
-| Pending | Remaining Library lifecycle operations, including permanent deletion and root/ancestor return. Modifier and multi-selection drag gestures are UI-only residuals. | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
+| Pending | Owned assets can return to the Library root or an ancestor by path. Installed Library lifecycle, permanent deletion and modifier/multi-selection outcomes remain pending. | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
 
 ## Caption completion tasks
 
