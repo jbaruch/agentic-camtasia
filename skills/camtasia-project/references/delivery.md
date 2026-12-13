@@ -46,7 +46,9 @@ using the same project and time range as the MP4.
 
 To include a selectable subtitle track in the container, mux the WebVTT as
 `mov_text` with ffmpeg. The command copies the existing video and audio.
-Use a `.mov` output path for MOV.
+Use a `.mov` output path for MOV. `mov_text` holds one cue at a time: muxing
+overlapping cues shortens or empties them. Mux only a sidecar without
+overlapping cues, or ship the `.srt`/`.vtt` file beside the MP4 instead.
 
 ```bash
 ffmpeg -i master.mp4 -i master.vtt -map 0:v:0 -map '0:a?' -map 1:s:0 -c:v copy -c:a copy -c:s mov_text with-captions.mp4
