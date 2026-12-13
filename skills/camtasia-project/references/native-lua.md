@@ -226,9 +226,9 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    linked A/V, address the top-level wrapper in Lua and read the saved audio
    parameters from its audio payload.
 5. For `hold`, refuse projects with more than one scene. The selected source
-   must be a scene-0 top-level `VMFile` or `UnifiedMedia` clip, the types
-   verified in the native evidence on PR #136
-   (https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692).
+   must be a scene-0 top-level `VMFile` or `UnifiedMedia` clip. Both types were
+   verified natively on PR #136: [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692)
+   and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
    Refuse `Group`, `StitchedMedia` and other containers at the selected time.
 
 ### Native timing evidence
