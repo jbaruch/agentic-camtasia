@@ -157,3 +157,22 @@ contains only the known timeline-metadata omission. No schema correction is
 added. Completed disposable inputs, renders and measurements are deleted after
 incorporating the findings. Further presets, phase-style changes and linked
 owner forms retain their separate contracts.
+
+## Top-level linked A/V stitches
+
+On Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2, format 10.0), a
+one-second ripple deletion starting at 2 s in a six-second linked A/V take
+produced a five-second `StitchedMedia` parent with two `UnifiedMedia` children.
+Native Fade construction saved a single parent `GenericBehaviorEffect`, with
+a null inventory token and all three phases. Its interval starts at zero and
+spans the five-second virtual stitch clock. The two children retained their
+source intervals. Native save/reopen reported no mismatches. Headless MP4
+showed a first-second fade-in, steady luma across the join at 2 s, and a final
+fade-out.
+
+Select the parent ID for `copy-phase` or `set`. For phase copies, use a saved
+behavior on another matching linked stitch. The complete parent clocks and
+behavior intervals must match. The phase copy preserves the target's other
+phases and effect metadata. Both operations preserve child clocks, cursor data
+and audio. Hidden descendants, nested stitches, and linked frozen or held
+variants are outside this contract.

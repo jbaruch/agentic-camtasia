@@ -11,6 +11,7 @@ from unittest.mock import patch
 from test_animation_freezes import owner_document, RATE
 from test_animations import visual
 from test_behaviors import native, fixture as linked_fixture
+from test_caption_stitches import parent, stitched
 import behaviors
 import effects
 import project
@@ -65,6 +66,92 @@ def recipient(kind):
         )
     )
     return doc
+
+
+def linked_stitch_fixture(*, group=False):
+    doc = stitched(skip=True, group=group)
+    owner = parent(doc)
+    owner.update(duration=5 * RATE, mediaDuration=5 * RATE)
+    owner["parameters"]["smoothCursorAcrossEditDuration"] = 0
+    owner["parameters"].pop("captions")
+    for child, start, inpoint, duration in zip(owner["medias"], (0, 2), (0, 3), (2, 3)):
+        for stream in (child, child["video"], child["audio"]):
+            stream.update(
+                start=start * RATE,
+                duration=duration * RATE,
+                mediaStart=inpoint * RATE,
+                mediaDuration=duration * RATE,
+            )
+    behavior = native()
+    behavior.pop("metadata")
+    behavior["duration"] = owner["duration"]
+    for phase in ("in", "out"):
+        behavior[phase]["attributes"]["suggestedDurationPerCharacter"] = RATE
+    owner["effects"] = [behavior]
+    return doc
+
+
+class LinkedStitchBehaviorTests(unittest.TestCase):
+    def test_copy_each_phase_changes_only_the_parent_phase(self):
+        for phase in ("in", "center", "out"):
+            with self.subTest(phase=phase):
+                dest, source = linked_stitch_fixture(), linked_stitch_fixture()
+                native_phase = parent(source)["effects"][0][phase]
+                native_phase["attributes"]["offsetBetweenCharacters"] = 35280000
+                source_before, dest_before = copy.deepcopy((source, dest))
+                expected = copy.deepcopy(dest)
+                parent(expected)["effects"][0][phase] = copy.deepcopy(native_phase)
+                result = behaviors.copy_phase(dest, 3, "fade", phase, source, 3)
+                self.assertEqual(result, expected)
+                self.assertEqual((source, dest), (source_before, dest_before))
+                self.assertIsNone(effects.token_of(parent(result)["effects"][0]))
+
+    def test_set_uses_parent_virtual_ticks_and_preserves_children(self):
+        doc = linked_stitch_fixture()
+        expected = copy.deepcopy(doc)
+        owner = parent(expected)
+        owner["effects"][0]["in"]["attributes"]["suggestedDurationPerCharacter"] = RATE // 2
+        owner["metadata"]["default-Speed-fade"] = str(RATE)
+        result = behaviors.edit_behavior(
+            doc,
+            3,
+            "fade",
+            dict(
+                schema_version=1,
+                phases={"in": {"attributes": {"suggestedDurationPerCharacter": "1/2"}}},
+            ),
+        )
+        self.assertEqual(result, expected)
+
+    def test_refuses_hidden_held_nested_mismatched_and_invalid_intervals(self):
+        valid = linked_stitch_fixture()
+        held, partial, shifted = (linked_stitch_fixture() for _ in range(3))
+        parent(held)["medias"][1]["video"]["_type"] = "ScreenIMFile"
+        parent(partial)["effects"][0]["duration"] -= RATE
+        parent(shifted)["start"] += RATE
+        for doc, clip_id, error in (
+            (valid, 5, "stitched parent"),
+            (held, 3, "same-source VMFile"),
+            (linked_stitch_fixture(group=True), 3, "top-level"),
+            (partial, 3, "virtual stitch clock"),
+            (shifted, 3, "matching owner clocks"),
+            (donor("StitchedMedia"), 3, "matching native phase owner"),
+        ):
+            before = copy.deepcopy((valid, doc))
+            for src, src_id, dest, dest_id in (
+                (valid, 3, doc, clip_id),
+                (doc, clip_id, valid, 3),
+            ):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    behaviors.copy_phase(dest, dest_id, "fade", "in", src, src_id)
+            self.assertEqual((valid, doc), before)
+
+    def test_add_and_remove_refuse_linked_stitch_parents(self):
+        doc = linked_stitch_fixture()
+        with self.assertRaisesRegex(ValueError, "copy-phase or set"):
+            behaviors.add_behavior(doc, 3, doc, 3, "fade")
+        with self.assertRaisesRegex(ValueError, "copy-phase or set"):
+            behaviors.remove_behavior(doc, 3, "fade")
 
 
 class RecordingBehaviorTests(unittest.TestCase):
