@@ -1159,6 +1159,173 @@ class CommandTests(unittest.TestCase):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
 
+    def structural_source(self, name: str, ident: int, kind: int) -> dict:
+        path = self.root / name
+        path.write_bytes(b"fixture source")
+        return {
+            "id": ident,
+            "src": "./" + name,
+            "rect": [0, 0, 320, 180],
+            "sourceTracks": [{"type": kind, "range": [0, 10], "editRate": 1}],
+        }
+
+    def structural_edit(self, before: dict, after: dict, *flags: str) -> tuple[int, dict]:
+        self.project.write_text(json.dumps(before))
+        output = self.root / "candidate.tscproj"
+        entry = native_lua.lanes(after)[0]["medias"][0]
+
+        def save(candidate, _body, _save, _app, _timeout):
+            candidate.write_text(json.dumps(after))
+            return {"after": {key: entry[key] for key in ("start", "duration")}}, {"pid": 42}
+
+        with patch.object(native_lua, "session", side_effect=save) as session:
+            code, report = self.run_main(
+                flags[0], str(self.project), "--track", "1", *flags[1:], "--output", str(output)
+            )
+        session.assert_called_once()
+        self.assertEqual(json.loads(self.project.read_text()), before)
+        self.assertEqual(json.loads(output.read_text()), after)
+        output.unlink()
+        return code, report
+
+    def test_stitch_reports_saved_child_source_clocks_and_effective_end(self) -> None:
+        take = self.structural_source("take.mov", 1, 0)
+        first = saved_media(2, 0, 2 * TICKS, _type="VMFile", src=1)
+        second = saved_media(3, 2 * TICKS, 2 * TICKS, _type="VMFile", src=1) | {
+            "mediaStart": 2 * TICKS
+        }
+        before = document([first, second]) | {"sourceBin": [take]}
+        children = [
+            first | {"id": 91, "src": 90},
+            second | {"id": 92, "src": 90, "duration": 4 * TICKS, "mediaDuration": 4 * TICKS},
+        ]
+        entry = saved_media(80, 0, 4 * TICKS, _type="StitchedMedia", medias=children)
+        after = document([entry]) | {"sourceBin": [take | {"id": 90}]}
+        args = ("stitch", "--first-at", "2", "--second-at", "0")
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(
+            report["savedEntry"]["children"][1],
+            dict(
+                type="VMFile",
+                start=2 * TICKS,
+                duration=4 * TICKS,
+                effectiveDuration=2 * TICKS,
+                mediaStart=2 * TICKS,
+            ),
+        )
+        children[1]["mediaStart"] = TICKS
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved child differs", report["error"])
+
+    def test_group_verifies_relative_clocks_and_renumbered_sources(self) -> None:
+        sources = [
+            self.structural_source("take.mov", 1, 0),
+            self.structural_source("art.svg", 2, 1),
+            self.structural_source("audio.wav", 3, 2),
+        ]
+        clips = [
+            saved_media(i + 4, (2 * i + 2) * TICKS, TICKS, _type=kind, src=i + 1)
+            for i, kind in enumerate(("VMFile", "IMFile", "AMFile"))
+        ]
+        clips[0]["mediaStart"] = TICKS
+        clips[1]["mediaDuration"] = 1
+        clips[2]["mediaStart"] = 2 * TICKS
+        outside = saved_media(7, 7 * TICKS, TICKS)
+        before = document([*clips, outside]) | {"sourceBin": sources}
+        children = [
+            item | {"id": item["id"] + 50, "src": item["src"] + 20, "start": item["start"] - TICKS}
+            for item in clips
+        ]
+        parent = saved_media(
+            30,
+            TICKS,
+            6 * TICKS,
+            _type="Group",
+            tracks=[{"medias": children}],
+            attributes={"widthAttr": 320.0, "heightAttr": 180.0},
+        )
+        after = document([parent, outside | {"id": 90}]) | {
+            "sourceBin": [source | {"id": source["id"] + 20} for source in sources]
+        }
+        args = ("group", "--start", "1", "--duration", "6", "--width", "320", "--height", "180")
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["savedEntry"]["width"], 320)
+        self.assertEqual(
+            [item["start"] for item in report["savedEntry"]["children"]],
+            [TICKS, 3 * TICKS, 5 * TICKS],
+        )
+        children[1]["start"] += 1
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved child differs", report["error"])
+
+    def test_import_reports_svg_and_lottie_using_native_saved_sources(self) -> None:
+        for name, kind, length, flags in (
+            ("art.svg", "IMFile", 3, ("--duration", "3")),
+            ("animation.json", "VMFile", 2, ()),
+        ):
+            with self.subTest(name=name):
+                source = self.structural_source(name, 1, int(kind == "IMFile"))
+                placed = saved_media(2, TICKS, length * TICKS, _type=kind, src=1)
+                code, report = self.structural_edit(
+                    document([]),
+                    document([placed]) | {"sourceBin": [source]},
+                    "import",
+                    "--media",
+                    str(self.root / name),
+                    "--at",
+                    "1",
+                    *flags,
+                )
+                self.assertEqual(code, 0, report)
+                self.assertEqual(
+                    report["savedEntry"],
+                    dict(
+                        type=kind,
+                        start=TICKS,
+                        duration=length * TICKS,
+                        source=str(self.root / name),
+                    ),
+                )
+
+    def test_structural_input_refusals_leave_no_candidate_or_session(self) -> None:
+        source = self.structural_source("art.svg", 1, 1)
+        take = self.structural_source("take.mov", 2, 0)
+        second_take = self.structural_source("other.mov", 3, 0)
+        left = saved_media(4, 0, TICKS, _type="VMFile", src=2)
+        right = saved_media(5, TICKS, TICKS, _type="VMFile", src=2)
+        output = self.root / "candidate.tscproj"
+        stitch = ("stitch", "--first-at", "0", "--second-at", "1")
+        group = ("group", "--start", "0", "--duration", "1")
+        import_args = ("import", "--media", str(self.root / "art.svg"), "--at")
+        cases = (
+            ([left, right], stitch, "contiguous source"),
+            ([left, right | {"src": 3}], stitch, "same source"),
+            ([left, right | {"start": 2 * TICKS}], (*stitch[:-1], "2"), "touching timeline"),
+            ([left], ("group", "--start", "1/2", "--duration", "1"), "partially overlaps"),
+            ([saved_media(4, 0, TICKS)], group, "supports top-level"),
+            ([left | {"parameters": {"translation0": 40}}], group, "edited parameters"),
+            ([left], (*group, "--width", "320"), "both positive"),
+            ([left], (*import_args, "1"), "duration for still"),
+            ([left], (*import_args, "1/31", "--duration", "1"), "whole project frame"),
+            ([left], (*import_args, "0", "--duration", "1"), "overlaps"),
+        )
+        for clips, (command, *flags), message in cases:
+            with self.subTest(message=message), patch.object(native_lua, "session") as session:
+                self.project.write_text(
+                    json.dumps(document(clips) | {"sourceBin": [source, take, second_take]})
+                )
+                code, report = self.run_main(
+                    command, str(self.project), "--track", "1", *flags, "--output", str(output)
+                )
+                self.assertEqual(code, 1, report)
+                self.assertIn(message, report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
+
     def test_edits_report_missing_top_level_clip_start_before_session(self) -> None:
         del project.scene_tracks(self.doc)[0][0]["medias"][0]["start"]
         self.project.write_text(json.dumps(self.doc))
@@ -1208,6 +1375,9 @@ class CommandTests(unittest.TestCase):
             "trim": ("trim", "--clip-id", "4", "--end", "1/2"),
             "stretch": ("stretch", "--clip-id", "4", "--factor", "2"),
             "ripple": ("ripple", "--start", "0", "--duration", "1"),
+            "stitch": ("stitch", "--track", "1", "--first-at", "0", "--second-at", "1"),
+            "group": ("group", "--track", "1", "--start", "0", "--duration", "1"),
+            "import": ("import", "--track", "1", "--at", "0", "--media", "test.svg"),
         }
         self.assertEqual(cases.keys(), native_lua.EDIT_OPS.keys())
         for op, (command, *flags) in cases.items():

@@ -407,6 +407,66 @@ with `saveReopen` and no readback mismatches. At 4 s the headless MP4 showed the
 placeholder card and nothing for the Group.
 [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/135#issuecomment-7680261944)
 
+## Stitch adjacent clips
+
+`stitch` joins two existing top-level clips on a single-scene lane without
+deleting time. Give their exact start times in either order. The clips must be
+touching, unity-speed VMFile or AMFile spans on the same source stream, with the
+first source out-point equal to the second source in-point. Clips with lane
+transitions are outside this route.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" stitch "<project.tscproj>" --track 1 --first-at 0 --second-at 2 --output "<stitch.tscproj>"
+```
+
+The report's `savedEntry` gives the saved StitchedMedia timing and both
+children's stored timing and source offsets in project ticks. If the final
+child's stored duration extends beyond the parent end, `effectiveDuration`
+gives its playable duration. Check frames on both sides of the join after
+headless export.
+
+## Group existing clips
+
+Select a nonempty half-open interval on an existing single-scene lane. The
+Group occupies the entire interval, including any gaps. Each child starts at
+its original timeline offset from the Group start. Partial overlaps are
+refused. Use plain unity-speed VMFile, IMFile or AMFile clips on source track
+zero. Image and audio clips need single-stream sources. Linked A/V clips,
+containers, transitions, and clips with effects, animations or edited
+geometry are outside this route.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" group "<project.tscproj>" --track 1 --start 1 --duration 4 --output "<group.tscproj>"
+```
+
+The native edit recreates the source ranges on one Group lane and removes the
+original entries. The Group uses the canvas dimensions by default. Pass both
+`--width` and `--height` to set explicit bounds. The report confirms the saved
+dimensions, relative child clocks, source in-points and ID-insensitive
+comparison. Export the input and candidate to check visible equivalence at
+the default size.
+
+## Import and place media
+
+Use a local media file on a clear single-scene lane. Camtasia checks
+`canLoadSource` before constructing the media. Supply `--duration` for
+still images such as SVG. With no override, moving media such as Lottie
+uses its native duration. An override for moving media must fit within its
+native duration. Both the placement and duration must land on whole project
+frames. When the native duration is needed to check for overlap or frame
+alignment, Lua checks it before adding the clip to the lane.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" import "<project.tscproj>" --media "<graphic.svg>" --track 1 --at 0 --duration 3 --output "<svg.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" import "<project.tscproj>" --media "<animation.json>" --track 1 --at 0 --output "<lottie.tscproj>"
+```
+
+As with `timeline.py add-source`, keep the source file in place. The sibling
+candidate references it from its current location and the report confirms
+that the saved source resolves to the requested file. Use self-contained
+SVG or Lottie files or retain their dependencies alongside them. Run a
+schema roundtrip and headless export to check the imported artwork.
+
 ## Library insertion
 
 ```bash
