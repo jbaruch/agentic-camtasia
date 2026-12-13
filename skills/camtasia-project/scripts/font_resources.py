@@ -28,6 +28,8 @@ symlinks, hard links and input/output aliases refuse; identical reruns are no-op
 A temporary sibling and reserved empty output precede atomic directory publication.
 verify DIRECTORY re-reads its manifest, every file/hash and physical face metadata.
 Extra files, unrecognized schema, unsafe paths and changed content refuse.
+The verification report includes `fontFolders`, the absolute directories
+containing verified font files, for headless export.
 
 font-handoff.json schema_version 1, owner camtasia-font-resources, is written and
 read only by this module. It records projectSha256, redistributionConfirmed,
@@ -362,6 +364,7 @@ def verify_handoff(root: Path) -> dict[str, Any]:
         raise ValueError("retain the font and copyright/license inventories")
     expected = {MANIFEST}
     licenses, physical_names = set(), set()
+    font_folders: set[str] = set()
     for kind in ("licenses", "fonts"):
         for row in manifest[kind]:
             required = {"relativePath", "sha256", "sizeBytes"} | (
@@ -409,6 +412,7 @@ def verify_handoff(root: Path) -> dict[str, Any]:
                     raise ValueError(
                         "restore selected physical face identities and their license associations"
                     )
+                font_folders.add(str((root / name).parent.absolute()))
     expected_dirs = {
         str(p) for name in expected for p in PurePosixPath(name).parents if str(p) != "."
     }
@@ -418,7 +422,14 @@ def verify_handoff(root: Path) -> dict[str, Any]:
         or any((root / name).stat().st_nlink != 1 for name in files)
     ):
         raise ValueError("retain only independent regular handoff files and their directories")
-    return dict(schema_version=1, owner=OWNER, ok=True, manifest=manifest, nativeVerified=False)
+    return dict(
+        schema_version=1,
+        owner=OWNER,
+        ok=True,
+        manifest=manifest,
+        fontFolders=sorted(font_folders),
+        nativeVerified=False,
+    )
 
 
 def stage_handoff(source: Path, spec_path: Path, output: Path, expected: str) -> dict[str, Any]:

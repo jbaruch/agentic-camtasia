@@ -434,6 +434,308 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(changes[0]["path"], "/a~1b~0c")
         self.assertLess(len(changes[0]["after"]), 200)
 
+    def compare_clips(self, before: dict, after: dict, *args: str) -> subprocess.CompletedProcess:
+        self.target.write_bytes(project.encode_document(before))
+        self.candidate.write_bytes(project.encode_document(after))
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                project.__file__,
+                "diff",
+                str(self.target),
+                str(self.candidate),
+                "--ignore-ids",
+                *args,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_clip_diff_ignores_renumbering_and_normalized_fields(self) -> None:
+        media = self.lane()["medias"][0]
+        media["parameters"] = {"geometryCrop0": {"type": "double", "defaultValue": 12.0}}
+        media["effects"] = [{"_type": "GlowEffect", "id": 29}]
+        self.lane()["medias"].append(clip(20, start=100))
+        candidate = copy.deepcopy(self.doc)
+        first, second = self.lane(candidate)["medias"]
+        first.update(id=1, src=99, duration="200/2", parameters={"geometryCrop0": 12, "scale0": 1})
+        first["effects"][0]["id"] = 100
+        second.update(id=2, src=99)
+        candidate["sourceBin"][0].update(id=99, sourceTracks=[{"type": 2}])
+        (self.root / "media/source.mp4").unlink()
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"count": 0, "changes": [], "truncated": False})
+
+    def native_relocation_projects(self) -> tuple[dict, dict]:
+        # Minimized from the Camtasia Mac 2027.0.2 native save/reopen pair.
+        def native_document(src: str, crop: dict | float) -> dict:
+            media = {
+                "_type": "UnifiedMedia",
+                "start": 0,
+                "duration": 2822400000,
+                "video": {
+                    "_type": "VMFile",
+                    "src": 1,
+                    "parameters": {"geometryCrop0": crop},
+                },
+                "audio": {"_type": "AMFile", "src": 1},
+            }
+            tracks = [{"medias": [media]}, {"medias": []}]
+            return {
+                "editRate": 705600000,
+                "sourceBin": [
+                    {
+                        "id": 1,
+                        "src": src,
+                        "rect": [0, 0, 1280, 720],
+                        "sourceTracks": [
+                            {"type": kind, "range": [0, 176400], "editRate": 44100}
+                            for kind in (0, 2)
+                        ],
+                    }
+                ],
+                "timeline": {"sceneTrack": {"scenes": [{"csml": {"tracks": tracks}}]}},
+            }
+
+        return (
+            native_document(
+                "../clip.mp4", {"type": "double", "defaultValue": 0.0, "interp": "eioe"}
+            ),
+            native_document("./media/1797119235.330913/clip.mp4", 0.0),
+        )
+
+    def test_clip_diff_ignores_native_bundle_relocation(self) -> None:
+        before, after = self.native_relocation_projects()
+        result = self.compare_clips(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"count": 0, "changes": [], "truncated": False})
+
+    def test_clip_diff_normalizes_stream_ticks_and_reports_stored_paths(self) -> None:
+        before, after = self.native_relocation_projects()
+        source = after["sourceBin"][0]
+        source["sourceTracks"][0].update(editRate=48000, range=[48000, 240000])
+        self.lane(after)["medias"][0]["video"]["parameters"]["scale0"] = 2
+        result = self.compare_clips(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (change,) = json.loads(result.stdout)["changes"]
+        self.assertEqual(change["change"], "changed")
+        self.assertEqual(change["before"]["identity"]["sources"]["video"], "../clip.mp4")
+        self.assertEqual(change["after"]["identity"]["sources"]["video"], source["src"])
+
+    def test_clip_diff_distinguishes_same_name_sources(self) -> None:
+        before, after = self.native_relocation_projects()
+        for field in ("dimensions", "duration"):
+            with self.subTest(field=field):
+                candidate = copy.deepcopy(after)
+                source = candidate["sourceBin"][0]
+                if field == "dimensions":
+                    source["rect"][2] = 1920
+                else:
+                    source["sourceTracks"][1]["range"][1] += 44100
+                result = self.compare_clips(before, candidate)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [c["change"] for c in json.loads(result.stdout)["changes"]],
+                    ["removed", "added"],
+                )
+
+    def test_clip_diff_reports_path_changes_outside_native_relocation(self) -> None:
+        for old_path, new_path in (
+            ("../take1/clip.mp4", "../take2/clip.mp4"),
+            ("./extras/clip.mp4", "./media/1/clip.mp4"),
+            ("./media/1/clip.mp4", "./media/2/clip.mp4"),
+            ("../clip.mp4", "./media/../../take2/clip.mp4"),
+        ):
+            with self.subTest(old_path=old_path, new_path=new_path):
+                before, after = self.native_relocation_projects()
+                before["sourceBin"][0]["src"] = old_path
+                after["sourceBin"][0]["src"] = new_path
+                result = self.compare_clips(before, after)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [c["change"] for c in json.loads(result.stdout)["changes"]],
+                    ["removed", "added"],
+                )
+
+    def test_clip_diff_reports_swapped_video_and_audio_durations(self) -> None:
+        before, after = self.native_relocation_projects()
+        before["sourceBin"][0]["sourceTracks"][0]["range"][1] += 44100
+        after["sourceBin"][0]["sourceTracks"][1]["range"][1] += 44100
+        result = self.compare_clips(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [c["change"] for c in json.loads(result.stdout)["changes"]],
+            ["removed", "added"],
+        )
+
+    def test_clip_diff_refuses_ambiguous_source_relocation(self) -> None:
+        before, after = self.native_relocation_projects()
+        for duplicate_in in ("before", "after"):
+            with self.subTest(duplicate_in=duplicate_in):
+                old, new = copy.deepcopy(before), copy.deepcopy(after)
+                sources = (old if duplicate_in == "before" else new)["sourceBin"]
+                sources.append(dict(sources[0], id=2, src="../other/clip.mp4"))
+                result = self.compare_clips(old, new)
+                self.assertEqual(result.returncode, 1)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["ok"])
+                self.assertIn("ambiguous source relocation", error["error"])
+
+    def test_clip_diff_compares_keyframed_geometry_defaults(self) -> None:
+        before, after = self.native_relocation_projects()
+        self.lane(after)["medias"][0]["video"]["parameters"]["scale0"] = {
+            "type": "double",
+            "defaultValue": 1.0,
+            "keyframes": [{"time": 0, "endTime": 100, "duration": 100, "value": 2.0}],
+        }
+        result = self.compare_clips(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["count"], 0)
+
+    def test_clip_diff_refuses_malformed_geometry_descriptors(self) -> None:
+        before, after = self.native_relocation_projects()
+        params = self.lane(after)["medias"][0]["video"]["parameters"]
+        for bad in (
+            {},
+            {"defaultValu": 2},
+            {"defaultValue": None},
+            {"defaultValue": 1, "keyframes": {}},
+        ):
+            with self.subTest(descriptor=bad):
+                params["scale0"] = bad
+                result = self.compare_clips(before, after)
+                self.assertEqual(result.returncode, 1)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["ok"])
+                self.assertIn("/medias/0/video/parameters/scale0", error["error"])
+
+    def test_clip_diff_refuses_malformed_linked_video_and_audio(self) -> None:
+        before, after = self.native_relocation_projects()
+        for child, bad, field in (
+            ("video", {}, "src"),
+            ("audio", {}, "src"),
+            ("audio", {"_type": "AMFile", "src": 99}, "src"),
+            ("video", {"src": 1}, "_type"),
+        ):
+            with self.subTest(child=child, value=bad):
+                candidate = copy.deepcopy(after)
+                self.lane(candidate)["medias"][0][child] = bad
+                result = self.compare_clips(before, candidate)
+                self.assertEqual(result.returncode, 1)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["ok"])
+                self.assertIn(f"/medias/0/{child}/{field}", error["error"])
+
+    def test_clip_diff_reports_move_trim_and_source_swap_as_removed_and_added(self) -> None:
+        for field, value in (("start", 2), ("duration", 80), ("src", 2)):
+            with self.subTest(field=field):
+                candidate = copy.deepcopy(self.doc)
+                candidate["sourceBin"].append({"id": 2, "src": "other.mp4"})
+                self.lane(candidate)["medias"][0][field] = value
+                result = self.compare_clips(self.doc, candidate)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["count"], 2)
+                self.assertEqual([c["change"] for c in report["changes"]], ["removed", "added"])
+                old, new = report["changes"]
+                self.assertIn("before", old)
+                self.assertIn("after", new)
+                self.assertEqual(
+                    old["path"], "/timeline/sceneTrack/scenes/0/csml/tracks/0/medias/0"
+                )
+                self.assertNotEqual(old["before"]["identity"], new["after"]["identity"])
+        capped = json.loads(self.compare_clips(self.doc, candidate, "--limit", "1").stdout)
+        self.assertEqual(
+            (capped["count"], len(capped["changes"]), capped["truncated"]), (2, 1, True)
+        )
+
+    def test_clip_diff_matches_by_lane_and_stored_clip_order(self) -> None:
+        tracks = project.scene_tracks(self.doc)[0]
+        tracks.append({"medias": [clip(20, start=100), clip(30, start=200)]})
+        candidate = copy.deepcopy(self.doc)
+        project.scene_tracks(candidate)[0][1]["medias"].reverse()
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changes = json.loads(result.stdout)["changes"]
+        paths = [f"/timeline/sceneTrack/scenes/0/csml/tracks/1/medias/{i}" for i in (0, 1)]
+        self.assertEqual([c["path"] for c in changes], [paths[0], paths[0], paths[1], paths[1]])
+
+    def test_clip_diff_counts_effects_behaviors_and_linked_visual_animations(self) -> None:
+        video = clip(31)
+        self.lane()["medias"] = [clip(30, "UnifiedMedia", video=video, audio=clip(32, "AMFile"))]
+        candidate = copy.deepcopy(self.doc)
+        media = self.lane(candidate)["medias"][0]
+        media["effects"] = [{"_type": "GlowEffect"}, {"_type": "GenericBehaviorEffect"}]
+        media["video"]["parameters"] = {"translation0": {"defaultValue": 3}}
+        media["video"]["animationTracks"] = {"visual": [{"duration": 5}]}
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["count"], 1)
+        change = report["changes"][0]
+        self.assertEqual(change["change"], "changed")
+        for key in ("effects", "behaviors", "visualAnimations"):
+            self.assertEqual((change["before"][key], change["after"][key]), (0, 1))
+        self.assertEqual(change["after"]["geometry"]["translation0"], 3)
+
+    def test_clip_diff_checks_group_wrapper_and_ignores_nested_clips(self) -> None:
+        inner = clip(30, "Group", tracks=[{"medias": [clip(31)]}])
+        outer = clip(20, "Group", tracks=[{"medias": [inner]}])
+        del inner["src"], outer["src"]
+        self.lane()["medias"] = [outer]
+        candidate = copy.deepcopy(self.doc)
+        group = self.lane(candidate)["medias"][0]
+        group["tracks"][0]["medias"][0]["tracks"][0]["medias"][0].update(id=1, duration=42)
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["count"], 0)
+        group["parameters"] = {"scale1": 2}
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c["change"] for c in json.loads(result.stdout)["changes"]], ["changed"])
+
+    def test_clip_diff_refuses_bad_inputs(self) -> None:
+        for field, value in (
+            ("src", 99),
+            ("duration", "1/0"),
+            ("effects", {}),
+            ("parameters", {"scale0": True}),
+            ("animationTracks", {"visual": "bad"}),
+        ):
+            with self.subTest(field=field):
+                candidate = copy.deepcopy(self.doc)
+                self.lane(candidate)["medias"][0][field] = value
+                result = self.compare_clips(self.doc, candidate)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(json.loads(result.stdout)["ok"])
+                self.assertIn(f"/medias/0/{field}", result.stderr)
+        candidate = copy.deepcopy(self.doc)
+        candidate["sourceBin"].append(copy.deepcopy(candidate["sourceBin"][0]))
+        result = self.compare_clips(self.doc, candidate)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("/sourceBin/1/id", result.stderr)
+        result = self.compare_clips(self.doc, dict(self.doc, editRate=200))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("/editRate", result.stderr)
+        result = self.compare_clips(self.doc, self.doc, "--limit", "0")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--limit must be positive", result.stderr)
+
+    def test_clip_diff_identifies_the_project_with_invalid_edit_rate(self) -> None:
+        for label, value in (("before", "bad"), ("after", 0)):
+            with self.subTest(label=label):
+                invalid = dict(self.doc, editRate=value)
+                before, after = (invalid, self.doc) if label == "before" else (self.doc, invalid)
+                result = self.compare_clips(before, after)
+                self.assertEqual(result.returncode, 1)
+                error = json.loads(result.stdout)
+                self.assertFalse(error["ok"])
+                self.assertIn(f"{label} project /editRate", error["error"])
+                self.assertIn("repair the edit rate", result.stderr)
+
     def test_apply_keeps_exact_backup_and_opaque_state(self) -> None:
         candidate = self.stage()
         report = self.apply(preserve=["0:0"])

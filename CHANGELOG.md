@@ -2,7 +2,18 @@
 
 ## 0.75.0 — 2026-12-12
 
+### Added
+
+- Pass `--font-folder` once per staged font directory to `export.py` to render
+  with those fonts without installing them (#111).
+- Use `project.py diff --ignore-ids` to compare top-level clips when Camtasia
+  renumbers IDs and moves external media into the project bundle (#112).
+
 ### Changed
+
+- Headless export now rejects missing referenced media and missing or dangling
+  timeline source IDs before rendering. Missing files for unused sources no
+  longer block export (#111).
 
 - Support only Camtasia Mac 2027.0.2 and drop UI clicking. Native Lua and
   roundtrip commands require a single matching editor (build 2027.147) and

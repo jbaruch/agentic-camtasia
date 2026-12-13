@@ -33,7 +33,40 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 | `source-manifest PROJECT [--media-root DIR]` | Bundle or JSON candidate, optional destination directory | Versioned project/source hashes, original references, resolved file paths, availability, bundle-relative containment, unresolved logical assets, and limits. Read-only; missing or unchecked sources exit 1. |
 | `validate PROJECT [--media-root DIR] [--contiguous-track S:T]` | JSON candidate, optional destination directory | `ok`, `errors`, `warnings`, `limits`. Read-only. Media resolves from the project document's parent unless overridden. |
 | `diff BEFORE AFTER [--limit N]` | Two bundles or JSON files | Change count, JSON pointers, bounded before/after previews, truncation flag. Read-only. Array changes are positional, not a semantic ID diff. |
+| `diff BEFORE AFTER --ignore-ids [--limit N]` | Two bundles or JSON files with matching positive edit rates | Read-only comparison of top-level clips across Camtasia saves that renumber IDs. |
 | `apply TARGET CANDIDATE --expected-sha256 HASH [--preserve-track S:T] [--contiguous-track S:T]` | Existing target, staged full JSON candidate, inspection hash | Validates destination references; checks unchanged identity, selected preserved data, live ownership, and baseline; writes backup and atomic replacement. |
+
+### Comparing clips across ID renumbering
+
+`diff --ignore-ids` compares top-level clips across Camtasia saves. When a stored
+path changes, metadata-only matching is limited to an external source relocated
+into the output bundle's `media/` directory. Other stored path changes report a
+source change. For the comparison logic, see
+`skills/camtasia-project/scripts/project.py` — `source_fingerprint`,
+`same_clip_source` and `clip_differences`.
+Linked AV requires resolvable video and audio sources. Reports show the
+stored source paths.
+
+Stdout contains `count`, `changes` and `truncated`. Each change includes
+`path`, a JSON pointer to the clip, and `change` with value `added`,
+`removed` or `changed`. The applicable `before` and `after` objects contain
+`identity` (start and duration as rational tick strings, `_type`, and
+`sources`), `geometry`, `effects`, `behaviors` and `visualAnimations`.
+`--limit` caps the number of returned entries. `count` gives the total.
+A change in clip identity reports a removal and an addition. The geometry
+input accepts bare numbers and descriptors with a numeric `defaultValue`,
+including keyframed descriptors.
+
+The comparison covers Group wrappers. Group descendants, other nested
+clip data, keyframes, effect settings, source in-points and media contents
+are outside its scope. Exit 0 means comparison completed, including when
+it finds changes. Unreadable inputs, invalid JSON, malformed compared fields,
+unresolvable source IDs, ambiguous relocations or incompatible edit rates
+exit 1 with a diagnostic on stderr and `{"ok": false, "error": "..."}`
+on stdout. Invalid arguments,
+including a nonpositive `--limit`, exit 2.
+
+### Track selectors and guarded apply
 
 `S:T` means scene-array position and track-array position, both zero-based.
 It does not mean clip `trackNumber` or the displayed lane label. Selectors repeat.
@@ -122,7 +155,7 @@ extra installs that same dependency. Core project inspection needs no font parse
 | --- | --- | --- |
 | `inspect PROJECT [--font FILE ...]` | Saved project; optional selected physical font files | Read-only project hash, font declarations, unresolved RTF paths and physical face/file metadata. |
 | `stage PROJECT --expected-sha256 HASH --spec SPEC --output DIRECTORY` | Closed project and inspection hash; explicit versioned font/license selections and redistribution confirmation | Independent complete font files and copyright/license notices, plus `font-handoff.json`, in a separate new directory. Original project and resources remain unchanged. Identical output is a no-op. |
-| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Read-only. |
+| `verify DIRECTORY` | Staged handoff | Rechecks the manifest, complete file inventory, hashes, independent regular files and physical face identities. Reports absolute `fontFolders` for headless export. Read-only. |
 
 Spec schema 1 carries `redistribution_confirmed`, `fonts` and `licenses`.
 Font selections provide `path`, `sha256`, `postscript_names` and `license_id`;
@@ -164,15 +197,30 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 `export` own the inputs, defaults, success detection and refusal rules.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--start 12.5 --duration 30] [--width 1080 --height 1920]
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
 Pass a saved format-10.0 project, the exact 2027 app via `--app` if it
-differs from the default, and a new output path. The wrapper publishes the
-temporary MP4 at that path after a successful render. See the
+differs from the default, and a new output path. Run `project.py validate`
+for structural checks and compare the effect names from `project.py inspect`
+with [`native_lua.py inventory`](#native-lua-authoring) before export.
+The renderer silently drops unknown effect identifiers.
+
+For a [verified font handoff](font-resources.md#headless-export), pass
+`--font-folder` for each directory in the verification report's `fontFolders`
+array. The exporter searches those directories alongside the app's bundled fonts
+without installing the staged faces.
+
+Preflight rejects missing or dangling timeline source IDs and missing
+referenced files. Missing files for unused sources do not block export.
+Relative paths resolve from the project JSON's parent.
+
+The wrapper publishes the temporary MP4 only after checking the exporter
+status, production summary, stderr and nonempty output. See the
 [export procedure](native-verification.md#native-adapter-procedure) for the
-stdout and exit contract. `renderVerified` is always false: decode the movie and inspect frames, captions
-and audio. Native observations are in [delivery](delivery.md#headless-mp4-export).
+stdout and exit contract. `renderVerified` is always false. Decode the movie
+and inspect frames, captions and audio before delivery. Native observations
+are in [delivery](delivery.md#headless-mp4-export).
 
 ## Native Lua authoring
 
@@ -183,8 +231,7 @@ adds a native dynamic-caption display; `readback` compares Camtasia's loaded
 view of every top-level clip with the JSON; `inventory` lists the build's
 effects (with parameter limits and defaults), behaviors, transitions, canned
 animations and caption styles; `frame` renders one PNG. Its module docstring,
-`session`, `construct_body`, `expected`/`compare` and `run` own the inputs,
-preconditions and refusal rules.
+`session`, `EDIT_OPS` and `READ_OPS` own the inputs, preconditions and refusal rules.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --behavior fade --output "<candidate.tscproj>"

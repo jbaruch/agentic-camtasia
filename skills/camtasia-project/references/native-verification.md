@@ -190,9 +190,16 @@ and with matching export settings.
    MP4 on success. It leaves the project, source media and app untouched. Exit 0 prints one JSON report with app identity, settings,
    project and output hashes, output path and byte count, exporter exit and
    timing. Exit 1 reports refusal, I/O error or timeout as JSON on stderr.
-   Correct the input, app or output path indicated by the diagnostic and use
+   Correct the input, app, font folder or output path indicated by the diagnostic and use
    the recovery procedure after a timeout. Exit 2 reports invalid CLI usage
    as JSON on stderr.
+
+   On Mac 2027.0.2 (2027.147), CLExporter returned exit 3 and produced
+   decodable MP4s for a valid control, a missing source rendered black and
+   an unknown effect silently dropped. The [wrapper](helper.md#headless-export)
+   checks timeline sources and rejects the missing source's
+   `No such file or directory` diagnostic on stderr. Compare saved effect
+   names with the same build's native inventory before rendering.
 
    Pass when the exact 2027 app's CLExporter completes without UI interaction,
    the resulting MP4 decodes without errors and stream inspection shows the
