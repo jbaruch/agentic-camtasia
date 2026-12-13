@@ -1230,6 +1230,13 @@ class CommandTests(unittest.TestCase):
             for i, kind in enumerate(("VMFile", "IMFile", "AMFile"))
         ]
         clips[0]["mediaStart"] = TICKS
+        # Native Camtasia 2027.0.2 clips carry this neutral metadata, including effectApplied.
+        clips[0]["metadata"] = {
+            "audiateLinkedSession": "",
+            "clipSpeedAttribute": {"type": "bool", "value": False},
+            "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+            "effectApplied": "none",
+        }
         clips[1]["mediaDuration"] = 1
         clips[2]["mediaStart"] = 2 * TICKS
         outside = saved_media(7, 7 * TICKS, TICKS)
@@ -1261,6 +1268,18 @@ class CommandTests(unittest.TestCase):
         code, report = self.structural_edit(before, after, *args)
         self.assertEqual(code, 1, report)
         self.assertIn("saved child differs", report["error"])
+
+    def test_group_uses_a_native_float_canvas_size(self) -> None:
+        doc = document([]) | {"width": 1920.0, "height": 1080.0}
+        size = native_lua.group_size(doc, argparse.Namespace(width=None, height=None))
+        self.assertEqual(size, (1920, 1080))
+        for bad in (1920.5, float("inf"), 0.0, True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    native_lua.group_size(
+                        document([]) | {"width": bad, "height": 1080.0},
+                        argparse.Namespace(width=None, height=None),
+                    )
 
     def test_import_reports_svg_and_lottie_using_native_saved_sources(self) -> None:
         for name, kind, length, flags in (

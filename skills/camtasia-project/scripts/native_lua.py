@@ -1120,6 +1120,7 @@ def plain_group_child(media: dict[str, Any]) -> None:
         "audiateLinkedSession": "",
         "clipSpeedAttribute": {"type": "bool", "value": False},
         "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+        "effectApplied": "none",
     }
     for key, parameter in parameters.items():
         value = parameter
@@ -1205,10 +1206,19 @@ def local_source(root: Path, stored: str) -> Path:
 def group_size(doc: dict[str, Any], args: argparse.Namespace) -> tuple[int, int]:
     if args.width is not None:
         return args.width, args.height
-    width, height = doc.get("width"), doc.get("height")
-    if type(width) is not int or type(height) is not int or min(width, height) <= 0:
-        raise ValueError("group needs positive integer canvas dimensions or an explicit size")
-    return width, height
+    size: list[int] = []
+    # Native 2027.0.2 saves integral canvas sizes as floats, for example 1920.0.
+    for value in (doc.get("width"), doc.get("height")):
+        if type(value) is int:
+            number = value
+        elif type(value) is float and value.is_integer():
+            number = int(value)
+        else:
+            number = 0
+        if number <= 0:
+            raise ValueError("group needs positive integer canvas dimensions or an explicit size")
+        size.append(number)
+    return size[0], size[1]
 
 
 def group(doc: dict[str, Any], args: argparse.Namespace) -> str:
