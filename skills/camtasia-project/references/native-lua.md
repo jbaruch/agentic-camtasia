@@ -30,6 +30,13 @@ appears, stop the Lua operation and record the request as a residual. Use
 probe. The agent must neither click the request nor ask someone to click it.
 The operator may independently enable **Always allow script execution** once as initial setup.
 
+Before the first Lua `captions` operation that calls `addDynamicCaptions` on a
+host, Camtasia may show a one-time **Enable audio transcription** consent modal
+for on-device Whisper.cpp. It blocks automation. The agent must not answer it;
+the operator gives consent once per host. Until consent is given, `captions`
+may time out with an unknown outcome. Do not infer whether the native operation
+completed; follow the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
+
 Lua requires an open document. A missing document or a pending approval can
 cause a timeout. Treat a timeout alone as an unconfirmed cause and follow the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
@@ -99,8 +106,12 @@ project for direct Lua or AppleScript work.
   takes a clip-relative range. `Scale Up` keyframes scale to 1.25 and holds
   there, so it is not an entrance.
 - `Camtasia.speech.addDynamicCaptions(media[, "block"|"scrolling"])` adds a
-  dynamic-caption Callout lane for the clip's source transcription, in the
-  build's default style.
+  dynamic-caption Callout for the clip's source transcription. Omitting the
+  style uses the build default. Use `native_lua.py captions PROJECT --clip-id
+  ID --style block|scrolling --output CANDIDATE` with a scene-0 clip carrying
+  audio and a new sibling `.tscproj` path. The saved callout has its own ID and
+  clock. Word points belong to the selected audio source track. Follow the [headless caption workflow](captions.md#headless-dynamic-caption-workflow)
+  for known-word staging and MP4 verification.
 - `Camtasia.speech.injectTranscription(media, transcript)` replaces the source
   transcription. `Camtasia.Transcript():addWord(text, startTicks, ticks,
   confidence)` builds the transcript. Only the onset is stored, and points are
