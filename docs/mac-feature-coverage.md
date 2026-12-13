@@ -7,6 +7,10 @@ includes all remaining gaps in the [completion plan](feature-completion-plan.md)
 
 ## Current coverage
 
+Native verification uses Camtasia Mac 2027.0.2, build 2027.147, format 10.0
+and command-only checks. Earlier-build and UI observations linked here are
+non-executable historical evidence.
+
 | Family | Reusable editing or documented native support |
 | --- | --- |
 | Projects and sources | Inspection, IDs/references, partial validation, exact numeric handling, source manifests, candidate staging, guarded writes and backups. |
@@ -16,11 +20,11 @@ includes all remaining gaps in the [completion plan](feature-completion-plan.md)
 | Annotations and behaviors | Native specimens for all 134 annotation entries and thirteen behaviors. Annotation template construction preserves clocks, drawing modifiers and one-sided Fades; root or Group-contained Sketch Motion drawing-time/thickness/RGB controls include trimmed/speed-adjusted clips; existing shape controls, text wrapping/outline placement, continuous text-outline width/RGBA and remix fill/stroke intervals with coupled geometry/easing/removal, Unicode text, static mixed rich-style ranges and styled substring edits are editable. Behavior template construction, phase timing/static edits, bypass and removal include direct moving/frozen recordings and stitched parents; [recording controls](../skills/camtasia-project/references/behavior-recordings.md) retain native clock origins. |
 | Captions and audio | Explicit caption-scene sequencing, closed cue/RTF/global-style editing, recognized-word edits, supported root/Group/stitched clocks, retained audio-file sample offsets and existing dynamic display controls. Native interchange and current audio processing, alignment, fades, ducking and outputs remain separately documented. |
 | Cursors and input | Explicit generated cursor point editing on root ordinary/linked video and complete path overrides/restoration on standalone moving recordings, including trimmed 2× clocks and static holds. Explicit left/right authored clicks support generated paths and standalone recordings. Smoothing, click presets, keystroke styles and Window Spotlight retain separate source clocks and output controls. |
-| Hotspots | JSON action editing and observed single-scene nested/retimed marker clocks, with actual browser click/seek tests and the Group reload-drift guard. |
-| Quizzes and surveys | JSON question/answer/feedback editing, supported owner transfers, four question/survey kinds, SCORM 1.2 and three 2004 edition outputs; fourth-edition session resume. |
-| Quick Properties and themes | Reusable Group binding, text/color and media replacement/clear helpers, native theme application and independent duplication, and resource/package contracts. |
-| Library and resources | Staged independent source bundles with native relocation verification; native archive reuse, names, sorting and copy/move identities; hard-link hazards, collision-safe intake and isolated rendering. Lottie/SVG image inspection and explicit PNG embedding with native relocation checks; fonts and other dependency limits remain explicit. |
-| Delivery | Native MP4, MOV codecs, WebM, GIF and audio outputs; Smart Player interactions, captions and quiz packages. Resource and codec limits are documented per specimen. |
+| Hotspots | JSON action editing and observed single-scene nested/retimed marker clocks, with a Group reload-drift guard. Earlier browser click/seek tests are historical. Hotspot player behavior is unverifiable within local MP4 delivery. |
+| Quizzes and surveys | JSON question/answer/feedback editing, supported owner transfers, and four question/survey kinds. Quiz work is deferred. SCORM outputs and fourth-edition session resume are historical evidence. |
+| Quick Properties and themes | Reusable Group binding, text/color and media replacement/clear helpers, and resource/package contracts. Native theme application and duplication are historical UI observations. |
+| Library and resources | Staged independent source bundles with native relocation verification; filesystem inspection and hard-link safeguards. Archive intake, sorting and copy/move observations are historical. Lottie/SVG image inspection and explicit PNG embedding with native relocation checks; fonts and other dependency limits remain explicit. |
+| Delivery | Local MP4 through headless `export.py`. WebM, GIF, MOV and audio outputs are ffmpeg from local MP4 (not native exports). Smart Player, web-page export, SCORM/LMS packages and player checks are out of scope; transparent WebM is out of scope because MP4 has no alpha. See [delivery](../skills/camtasia-project/references/delivery.md). |
 
 Individual helpers retain their named Mac build, format and owner restrictions.
 The [feature map](../skills/camtasia-project/references/features.md) and linked
@@ -38,7 +42,7 @@ The follow-ups below include those deferred capabilities for reference.
 - Further owner/container/scene clocks in matte, hotspot and quiz editing.
 - Further requested SCORM interrupted-session and resume behavior.
 - Dependency closure beyond source-bin files, including physical fonts and internal assets.
-- Actual companion-app and connected-import handoffs where those apps/services are available.
+- Companion-app and connected-import work follows the deferrals and exclusions in the completion plan.
 
 See [issues #1–#14](https://github.com/jbaruch/agentic-camtasia/issues) for concrete
 acceptance criteria and [the release scope](release-plan.md) for maintenance

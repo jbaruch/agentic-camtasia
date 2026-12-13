@@ -494,7 +494,7 @@ def add_effect(
             for k, v in companions.items()
         ):
             raise ValueError(
-                "preserve conflicting existing reset defaults; apply this preset through the native editor"
+                "preserve conflicting existing reset defaults; record preset application as a residual"
             )
         effect = copy.deepcopy(native)
         if token is not None:

@@ -202,13 +202,11 @@ Mac 2026.2.4 (2026.132), format 10, extends a linked moving recording into a
 one standalone `ScreenIMFile` hold. The hold has no audio child. Do not invent a
 linked frozen wrapper or apply the moving pair's mirror contract to the parent.
 
-Use native **Edit → Playhead → Extend Frame to Playhead** on a selected linked
-recording. Extend the timeline with a disposable lower clip, place the playhead
-past the recording endpoint and invoke the command. Saving can clear selection;
-reselect the recording if the command is disabled. Save the native result before
-JSON editing. Native **Modify → Remove → All Stitches** restores the moving
-linked root and a separate frozen root. The helper edits those existing owners;
-it does not extract frozen picture/cursor data from proprietary TREC files.
+In the non-executable historical UI probe, **Edit → Playhead → Extend Frame to
+Playhead** created the hold past the recording endpoint. **Modify → Remove →
+All Stitches** restored the moving linked root and a separate frozen root.
+For current work, use the helper on existing owners in a supported saved
+project. A new extension from proprietary TREC data requires a verified non-UI route.
 
 The exercised recording starts at timeline one second, selects source seconds
 two–ten and plays at 2×. Extension adds a two-second hold, ending at timeline

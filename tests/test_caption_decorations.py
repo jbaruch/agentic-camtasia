@@ -145,7 +145,7 @@ class CaptionDecorationTests(unittest.TestCase):
         doc = fixture()
         doc["authoringClientName"]["version"] = "2026.2.4"
         before = copy.deepcopy(doc)
-        with self.assertRaisesRegex(ValueError, "2026.2.5"):
+        with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
             captions.set_display(doc, 6, spec(fontSize=64, underline=1))
         self.assertEqual(doc, before)
         expected = copy.deepcopy(doc)

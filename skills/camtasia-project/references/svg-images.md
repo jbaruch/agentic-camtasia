@@ -71,14 +71,13 @@ Staging may succeed while other images remain external; inspect the report.
 
 1. Preserve the source SVG, intended PNG and original project. Inspect and hash
    each selected image reference, then stage a separate SVG candidate.
-2. Create a new project bundle with its required companions. Import the candidate
-   through the matching editor to obtain its native source/clip constructor.
-   A verified same-build template-derived replacement retains the source track,
-   still hold, source identity and opaque metadata through the ordinary
+2. Use a same-build Lua-authored or Camtasia-saved template with the required
+   bundle companions and source/clip constructor. If unavailable, record a
+   residual. Preserve clocks, source identity, holds and opaque metadata in the
    [candidate and guarded apply workflow](helper.md). Recheck all source hashes.
-3. Save and reopen in a fresh process, export, and inspect the affected image
+3. Use `native_roundtrip.py` and `export.py` in a fresh session, and inspect the affected image
    beside an independent native control. Retain audio and unrelated source data.
-4. Close the editor and physically move the owned test bundle. Make its old path
+4. Wait for editor exit before moving the owned test bundle. Make its old path
    and original image location unavailable, then reopen/export in a fresh process.
    Compare actual picture/audio and restore withheld inputs afterward.
 

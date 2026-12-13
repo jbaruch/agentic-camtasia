@@ -1,6 +1,16 @@
 # Native Library assets and archives
 
-Target: Camtasia Mac 2026.2.4, format-10 projects. TechSmith's
+The Mac 2026.2.4 format-10 observations below are historical evidence.
+All described UI operations are non-executable. For current work, inspect
+owned `.asset/` directories and `.libzip` archives on disk, resolve companions
+by actual internal stem and stage independent copies outside the installed
+Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
+full-project media. For editable asset insertion, the
+[pending Library residual](https://github.com/jbaruch/agentic-camtasia/blob/main/docs/feature-completion-plan.md#ui-only-residuals)
+tracks a Lua `createGroupFromAssetProj` probe. Record Library operations
+without a verified non-UI route there as pending.
+
+ TechSmith's
 [Mac Library overview](https://support.techsmith.com/hc/en-us/articles/229859268-Using-Camtasia-Editor-Media-Assets-on-Mac)
 describes the user-facing Library. The serialization below is locally observed
 through native creation, export, isolated import, insertion and ungrouping.
@@ -8,9 +18,9 @@ It is not an official complete asset schema or a Windows compatibility claim.
 
 ## Create and export an editable asset
 
-Select the intended timeline clips and use **Edit → Add Selection To Library**.
-Record the asset name, destination Library and **Use Canvas Size** versus
-**Use Visible Size** choice. The tested canvas-size asset includes an eight-second
+The original test selected timeline clips and used
+**Edit → Add Selection To Library**, recording the asset name, destination
+Library and the choice of **Use Canvas Size** or **Use Visible Size**. The tested canvas-size asset includes an eight-second
 linked video/audio clip and a separate five-second styled text group on a
 640×360 canvas. Its original source video, audio, Unicode text, rich properties,
 effects, timing and unknown media payload remain intact.
@@ -36,7 +46,7 @@ metadata/thumbnail; see [archive-import collisions](#archive-import-collisions-a
 Source media is copied beside this asset document and referenced as
 `./source.mp4`; it is not linked to the original project's media directory.
 
-Right-click the owned Library item and choose **Export Asset**. The resulting
+The original test invoked **Export Asset** from the owned item’s context menu. The resulting
 `.libzip` is a ZIP containing that complete `.asset/` directory and a root
 `Packages.json`. The native header has `LibraryVersion: "4.0"`, `Platform: "Mac"`,
 and `CamtasiaVersion: "2026.2.4"`. Library version, editor version and asset/project
@@ -70,14 +80,14 @@ Preserve the asset UUID separately from numeric project source/clip IDs.
 
 ## Import and insert with original paths absent
 
-Use **File → Library → Import Zipped Library**. The tested **Create New Library**
+The original test used **File → Library → Import Zipped Library**. The tested **Create New Library**
 choice creates a Library named from the archive basename. All four imported
 asset files and the asset UUID remain identical to the exported originals.
 The original installed item and author project are recoverably moved away;
 the destination project starts empty with no copied author media in its bundle.
 Importing the archive changes the Library, not that empty project's timeline.
 
-Right-click the imported item and choose **Add to Timeline at Playhead**.
+The original test chose **Add to Timeline at Playhead** from the imported item’s context menu.
 The native operation creates an outer `Group`, copies source bytes into the
 destination bundle's actual `./media/<native-directory>/source.mp4`, and remaps
 the shared numeric namespace. Recover that path from the native save instead of
@@ -127,8 +137,8 @@ the Callout ID. All original media/typography/other payload is preserved,
 apart from the verified source-copy path/addition time and bookkeeping.
 The ungrouped native MP4 pair matches the original author's complete decoded
 video and audio. Its independent WAV pair also matches every original PCM
-sample exactly. When this endpoint difference matters, ungroup the outer asset
-wrapper in a separate copy and verify the result before delivery. Retiming,
+sample exactly. For an equivalent edit through a verified non-UI route, compare the decoded
+audio endpoint against an independent control. Retiming,
 other group layouts and other sources need their own endpoint checks.
 
 The completed test retains eight MP4s, ten WAVs, the exact archive and recoverable
@@ -225,10 +235,9 @@ duplication and populated-folder **Copy To**, five resource files share device
 and inode with their originals: both asset JSON documents, both thumbnails and
 the source MP4. The two `.info.json` files have independent identities. Native
 copies can share underlying resource files even when their directories differ.
-Close the editor, retain a full backup and stage independent files outside the
-installed Library. Use the isolated archive-intake workflow below to install
-the staged result and verify the recipient; no direct installed-asset writer
-is provided by this plugin.
+With the editor closed, retain a full backup and stage independent files outside the
+installed Library. Installation and archive intake remain pending without
+a verified non-UI route.
 
 Populated-folder **Rename** and **Move To** retain all seven file bytes and
 filesystem identities. Move removes the old folder location; the exercised
@@ -276,8 +285,7 @@ Library already holding the populated folder and its `(1)` copy chooses
 copy/move collisions do not merge or replace existing contents. Keep the actual
 native chosen name; do not predict it from a single attempt or reuse a stale path.
 
-Both operations switch the Library browser to the destination. Reobserve the
-selected Library and its actual rows before the next operation. The suffixed
+Both operations switch the Library browser to the destination. The historical checks recorded the selected Library and its actual rows after each operation. The suffixed
 asset retains its original internal filenames, document ident, metadata UUID
 and all four file bytes. Its three resource files share original device/inode;
 its metadata file is independent. The seven-file populated copy shares five
@@ -294,16 +302,14 @@ populated folder:
 | Date Used | Newest `Asset Last Used Date` first; inserting the older AV asset updates only its metadata and moves it ahead of the text asset immediately. |
 | Reverse Order | Reverses sibling folders and the populated folder's child order while retaining hierarchy. |
 
-The AX menu's `selected` label can represent focus; verify the resulting rows
-against distinct names and metadata dates. Do not infer the active sort key
-from that label alone. Name/forward ordering is restored after these cases.
+In these controls the AX menu's `selected` label could represent focus.
+Actual row order was checked against distinct names and metadata dates. Name/forward ordering is restored after these cases.
 The direct-media controls below distinguish Media Type ordering. Date ties
 still need separate discriminating controls.
 
 The native **Manage Library → Delete Library** confirmation identifies the
 Library and warns that deletion permanently removes its contained folders and
-assets. Verify the exact selected Library, preserve complete independent copies
-and check receiving-project dependencies before committing it. The current
+assets. The historical
 collision test retains 29 owned files and every empty folder before that action;
 its native deletion and post-deletion render check are pending. No deletion
 or recovery behavior is asserted by the completed collision/sort evidence.
@@ -324,7 +330,7 @@ under `build/native-verification/`.
 
 ## Direct PNG, WAV and MP4 Library assets
 
-Use **File → Library → Import Media to Library**, then choose the destination in
+The historical probe used **File → Library → Import Media to Library** and chose the destination in
 **Add To Library**. Native direct-media constructors have the same nine root
 fields described above, with root `duration: -1` rather than the grouped
 specimen's zero. Each tested asset has four files: its original filename/media,
@@ -400,7 +406,7 @@ The ordinary-import route encountered three native import hangs, one per unique
 source, before decoding. Whole saved/recovery bundles were preserved; native
 Activity Monitor quit only each exact hung PID. **Project Recovered → Open →
 Save** retained and bundled each import without repeating it. See the
-[native import recovery procedure](native-verification.md) before responding to
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability) before responding to
 this observed stack; it does not establish cloud-hosted or corrupt sources.
 
 Evidence: `build/native-verification/library-direct-native-checks.json`, immutable
@@ -425,8 +431,7 @@ character or normalization rule.
 **Rename Library** and **Create New Library** show **This library name already
 exists** and disable their submission button for an existing Library name.
 Cancel retains both Libraries. The observed initial Rename field suggests the
-current Library name with `(1)` appended; inspect and set the intended name
-instead of accepting that suggestion implicitly. A valid new Library name
+current Library name with `(1)` appended. A valid new Library name
 changes only the outer directory, retaining all contained bytes and file IDs.
 
 **Equal display labels can still be valid.** Renaming a text asset to an existing
@@ -437,13 +442,13 @@ existing AV asset: `Agentic Library Contract 64/` and `Agentic Library Contract
 physical file identities are retained through these outer renames. Display-name
 uniqueness is not a safe selection rule.
 
-Before an action, establish the selected Library, parent path and item type from
-the actual rows. A collapsed folder and a `Group Icon` asset with the same label
+The historical control distinguished the Library, parent path and item type
+from the actual rows. A collapsed folder and a `Group Icon` asset with the same label
 expose different context commands. In the native control, selecting the root
 AV asset's typed row exposes **Add to Timeline at Playhead** and inserts the
 eight-second AV/text group; selecting its same-named folder would be a different
-operation. Reobserve after rename, Library selection or expansion. Do not use
-the first matching label or let a multiline match span unrelated rows.
+operation. For filesystem inspection, use the parent path and item type to
+distinguish equal labels.
 
 ## Start from Default, vendor and mixed Libraries
 
@@ -502,8 +507,7 @@ separate feature cases.
 **Import Zipped Library → Create New Library** suffixes an occupied Library
 basename: two completed imports create `Agentic Archive 70(1)` and `(2)` and
 select each newly created Library. **Add To Library → existing Library** leaves
-the browser on its previous Library in these controls. Reobserve the actual
-destination; import success does not establish the browser selection.
+the browser on its previous Library in these controls. The filesystem confirmed the destination independently of browser selection.
 
 Importing the same four-file AV asset into an occupied destination creates
 `Agentic Library Contract 64(1).asset/`. A populated-folder import similarly
@@ -534,30 +538,18 @@ Inserting the remaining text item also updates that text metadata. Exact byte
 preservation alone does not prove correct Library identity or persistent UI
 access to every internal project.
 
-Before a Library mutation or insertion:
+For archive inspection, enumerate the internal project stems and all their
+companions on disk. A single visible row after restart did not imply a single
+internal project. Renaming a shared container retained both projects, and
+**Export Asset** included both.
 
-- Enumerate all internal project stems and companions in the actual container.
-- Establish the selected item using native preview/content as well as Library,
-  parent and type. Those three selectors can still identify two same-label rows.
-- Do not treat a single row after restart as proof of a single internal project.
-- Retain all files before any repair. Renaming a shared container does not split
-  its projects, and Export Asset does not isolate the selected project here.
-
-For an incoming asset whose destination names might collide, use this tested
-native intake workflow:
-
-1. Import into a separate new Library and inspect its actual container. Confirm
-   the intended asset has one internal project and its complete companions.
-2. Rename that isolated asset to an unused destination display name through
-   Camtasia. Rename changes its outer directory; internal filenames, ident,
-   UUID and all bytes remain intact.
-3. Export the renamed isolated asset. Inspect the archive's unique outer path
-   and complete internal project/metadata/thumbnail/source inventory.
-4. Import that native export into the destination Library. Confirm the separate
-   actual container, preview it, restart the editor and confirm it stays visible.
-5. Insert into a disposable empty project, save/reopen/export, verify source
-   content and confirm only the intended asset's metadata advances. Verify reuse
-   again with the donor test Libraries absent before relying on portability.
+The historical collision control imported into a separate new Library,
+renamed the isolated asset to an unused display name, exported it and
+imported that package into the destination. Rename changed the outer path
+while preserving internal filenames, ident, UUID and file bytes. After restart,
+the test checked the separate container and inserted it into an empty project.
+Save/reopen and export checks observed source content and metadata advancement.
+Portability was checked again with the donor test Libraries absent.
 
 The independently named AV and text assets both import into separate containers,
 remain separately visible after restart and update only their own metadata.
@@ -592,8 +584,8 @@ complete import-collision algorithm, arbitrary resource or cross-host font proof
 
 ## Within-Library folder and asset drags
 
-Drag a populated folder onto an unused receiving folder to nest it within the
-same Library. The tested mixed folder moves all seven files, both asset
+The historical probe dragged a populated folder onto an unused receiving folder
+within the same Library. The tested mixed folder moved all seven files, both asset
 directories and its empty child directory; every byte and physical file identity
 is retained, and the old outer folder path disappears. A text asset can similarly
 move into that empty child folder, then into a separate sibling branch, retaining
@@ -601,7 +593,7 @@ all three companion bytes and identities. These operations move existing items;
 they do not duplicate metadata UUIDs or add media to the receiving timeline.
 The resulting locations remain visible after a full editor restart.
 
-Treat each drop's result separately. The tested occupied same-name folder target
+The tested occupied same-name folder target
 leaves every path, byte and identity unchanged; it does not create a `(1)` entry
 like the earlier cross-Library Move To case. Drops onto background space and
 back onto an ancestor also leave these resources unchanged. An attempted parent
@@ -609,12 +601,8 @@ folder drop toward its own child instead opens **Confirm Delete**. That alert
 was cancelled; the entire Library and empty timeline remain unchanged. This
 diagnostic does not establish a safe descendant rejection or its internal cause.
 
-- Use unused destination paths and observe the resulting hierarchy after a drop.
-- Verify full contents and empty folders before treating a move as successful.
-- Cancel an unexpected deletion confirmation and inspect the selected items.
-  A drag is not authorization to delete assets.
-- Do not infer a root-un-nesting gesture, modifier-copy behavior, multi-selection
-  semantics or universal collision policy from these finite attempts.
+Root un-nesting, modifier-copy, multi-selection and general collision
+behavior remained unverified.
 
 Insertion from the persisted moved folder creates the established eight-ID AV
 constructor and bundles the exact source in the recipient. Only that moved AV

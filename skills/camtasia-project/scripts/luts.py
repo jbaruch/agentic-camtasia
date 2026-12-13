@@ -174,7 +174,8 @@ def resolve_resource(app: Path, name: Any, user_root: Path | None = None) -> dic
     matches = [record for record in resources(app, user_root) if record["name"] == name]
     if len(matches) != 1:
         raise ValueError(
-            "select an existing filename from resources; import new CUBE files in Camtasia first"
+            "select a CUBE file already in the installed resources or the user's Color LUTs "
+            "directory, or record the missing resource as a residual"
         )
     record = matches[0]
     if record["ambiguous"]:

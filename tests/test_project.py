@@ -947,7 +947,7 @@ class ProjectTests(unittest.TestCase):
             patch.object(Path, "stat", deny_media),
         ):
             with self.assertRaisesRegex(
-                ValueError, "Cannot inspect Camtasia handle.*quit Camtasia"
+                ValueError, "Cannot inspect Camtasia handle.*ownership residual"
             ):
                 project.ensure_closed(target)
 

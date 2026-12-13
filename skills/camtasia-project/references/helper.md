@@ -98,6 +98,7 @@ files, recovery companions, `audiate/`, `bookmarks.plist`, and secondary
 projects. Inspection failures also block writes. An empty recovery marker alone
 is inconclusive. Preserve recovery markers for Camtasia to process and keep the
 project closed throughout the operation.
+Stop, change nothing and record unresolved handles as residuals; no non-UI route closes another person's work.
 
 For Lottie sources, `allSourcesBundled` covers the JSON itself. The
 [native Lottie dependency cases](lottie.md#internal-images-glyphs-and-project-relocation)
@@ -108,7 +109,8 @@ For SVG sources, `allSourcesBundled` covers the SVG file itself. The
 [native dependency probe](media.md#svg-image-and-font-dependencies) passes that
 source-only check while linked PNG content is absent. Inspect internal image/font
 references and verify the rendered result with original locations unavailable.
-Other platforms can stage and validate JSON, then save through their editor.
+Other platforms can stage and validate JSON. Use `native_roundtrip.py` on
+macOS for native saves.
 
 Validation is deliberately partial. It checks core shape, positive dimensions
 and clocks, parseable rational timing, IDs, local source existence, and
@@ -202,24 +204,27 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
+Pass a saved format-10.0 project, the exact 2027 app via `--app` if it
+differs from the default, and a new output path. Run `project.py validate`
+for structural checks and compare the effect names from `project.py inspect`
+with [`native_lua.py inventory`](#native-lua-authoring) before export.
+The renderer silently drops unknown effect identifiers.
+
 For a [verified font handoff](font-resources.md#headless-export), pass
 `--font-folder` for each directory in the verification report's `fontFolders`
 array. The exporter searches those directories alongside the app's bundled fonts
 without installing the staged faces.
 
-Dangling timeline source IDs and missing media referenced by timeline clips
-refuse before rendering. Relative paths resolve from the project JSON's parent.
-A missing-file diagnostic on exporter stderr also refuses. The requested output
-must be new.
+Preflight rejects missing or dangling timeline source IDs and missing
+referenced files. Missing files for unused sources do not block export.
+Relative paths resolve from the project JSON's parent.
 
-Exit 3 occurs on both successful and failed native renders. The wrapper checks
-the status, production summary, stderr and nonempty output before publishing
-the file. It reports `renderVerified: false`. Before delivery, decode the movie
-and inspect frames, captions and audio for the expected content. Run
-`project.py validate` for structural checks and compare the effect names from
-`project.py inspect` with the matching build's
-[`native_lua.py inventory`](#native-lua-authoring) before export. The renderer
-silently drops unknown effect identifiers.
+The wrapper publishes the temporary MP4 only after checking the exporter
+status, production summary, stderr and nonempty output. See the
+[export procedure](native-verification.md#native-adapter-procedure) for the
+stdout and exit contract. `renderVerified` is always false. Decode the movie
+and inspect frames, captions and audio before delivery. Native observations
+are in [delivery](delivery.md#headless-mp4-export).
 
 ## Native Lua authoring
 
@@ -239,11 +244,23 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
 ```
 
-It needs macOS, the matching Camtasia Mac 2027+ build as the sole editor with no
-open documents, agentic workflows enabled and a person's script approval; it
-brings Camtasia to the front. Candidates are saved by Camtasia, which renumbers
-IDs. Enablement, the object model and observed behavior are in
-[native Lua](native-lua.md).
+Use Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) on macOS
+as the sole editor with agentic workflows enabled and no open
+documents. Follow the [native Lua setup](native-lua.md#enabling-it).
+`defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2` is
+a probe based on the value observed after **Always Allow**. Its effect on a
+fresh profile is unverified. If a **Script Execution Request** appears, stop
+and record a residual. The agent must neither click the request nor ask someone
+to click it. The operator may independently enable **Always allow script execution**
+once as initial setup. `construct` and `captions` save and validate a new
+candidate. Pass a `.tscproj` file and choose a new `.tscproj` beside it. Read IDs again
+after the save. Their JSON report includes the candidate path and
+hash, native result and validation. The
+[Lua verification procedure](native-verification.md#native-adapter-procedure)
+documents readback and frame outputs, exits and recovery. Preflight failure
+removes the new copy. Once opening starts, a failure leaves the candidate in
+place. Stop and [observe the operation](native-verification.md#serialized-native-work-and-stability)
+before taking further action.
 
 ## Source bundle staging
 
@@ -278,9 +295,11 @@ For full upstream-schema checks and the tested compatibility profile, use
 For backed-up editor save/reopen checks, use `scripts/native_roundtrip.py`.
 Its structured result separates native save acceptance from rendered support.
 The result identifies the selected editor and includes before/after native health.
-Start the matching editor build and close its other documents before invocation;
+Use `open -a` for the matching build. If other documents are open, stop, change nothing and record the
+open-documents state as a residual. Follow
 the [native verification procedure](native-verification.md#serialized-native-work-and-stability)
-defines editor selection, optional app-path input, preflight use, and recovery.
+and [adapter contract](native-verification.md#native-adapter-procedure) for
+editor selection, inputs, outputs, exits, side effects and recovery.
 
 ## Transition JSON editing
 
@@ -319,7 +338,7 @@ and choose its zero-based transition inventory index with `--template-index`.
 That route preserves the complete saved transition, including opaque fields and
 custom attributes, while replacing endpoints and duration for the destination.
 Neither route copies external resources. Keep any template resource dependencies
-available and verify the candidate in the matching native editor.
+available and verify the candidate with `native_roundtrip.py` and `export.py`.
 
 ## Caption JSON editing
 
@@ -403,7 +422,7 @@ substring replacements, for example:
 Read the RTF anchors above before selecting ranges or relying on style inheritance.
 Edits retain existing formatting controls, groups, untouched text, opaque point
 fields, timings, global style and unrelated project data. They stage JSON only;
-save/reopen and render in the matching editor to check native glyphs and layout.
+use `native_roundtrip.py` and inspect the MP4 from `export.py` for glyphs and layout.
 
 Clock edits take
 `{"schema_version":1,"start":1,"duration":3,"media_start":2,"scalar":"1/2"}`.
@@ -488,7 +507,7 @@ a display spec can supply `{"schema_version":1,"rich":{"kerning":"1/10"}}`.
 `DISPLAY_KERNING_VERSIONS` and `set_display` in
 `skills/camtasia-project/scripts/captions.py` own build scope and full-placeholder
 coverage checks. Preserve the saved units; confirm the resulting letter gaps,
-line breaks and highlight timing in the matching editor.
+line breaks and highlight timing in decoded frames from `export.py`.
 
 A global style spec supplies a nonempty `style` object, for example:
 `{"schema_version":1,"style":{"fontName":"Trebuchet MS","fontSize":48,"foregroundColor":[255,128,64,255],"backgroundColor":[32,48,96,128]}}`.
@@ -502,8 +521,8 @@ for opacity ownership, persistent glyph outlines and rendered-color limits.
 Staging returns hashes, inventory, `changed`, `written` and
 `nativeVerified: false`. Original projects and media remain unchanged. Follow
 project validate/diff/apply and native save/reopen/export checks. Inspect actual
-cue boundaries, clearing and highlighted words. MP4 uses burned-in text;
-Smart Player CC delivery requires its web package and toggle/playback checks.
+cue boundaries, clearing and highlighted words. MP4 uses burned-in text.
+Smart Player CC delivery is out of scope.
 
 ## Annotation JSON editing
 
@@ -566,7 +585,7 @@ Dynamic captions use this definition route for
 [native line spacing](captions.md#dynamic-caption-line-spacing), for example
 `{"schema_version":1,"definition":{"line-spacing":"3/2"}}`.
 The annotation contract above owns accepted values and parameter forms. Verify
-line gaps, complete text and word highlights in the matching editor.
+line gaps, complete text and word highlights in decoded frames from `export.py`.
 
 Definition edits also expose the existing native text-layout switches:
 
@@ -843,7 +862,8 @@ The schema-version-one spec accepts `source`, `intensity`, `range`, `easeIn`,
 `{"schema_version":1,"source":"Basic Black & White.cube","intensity":"1/2","range":"grey-shadows","easeIn":1,"easeOut":"3/2"}`.
 Use an exact filename from `resources`; `--app` is required when changing it.
 Discovery reads the selected installation and the observed native user Color
-LUTs directory. Import new CUBE files in Camtasia first. No file is copied,
+LUTs directory. The CUBE file must already exist in one of those locations.
+Otherwise record a missing-resource residual. No file is copied,
 installed or modified. Same-name/case aliases with different hashes refuse.
 
 Edits return a separate candidate, hashes, inventory, `changed`, `written` and

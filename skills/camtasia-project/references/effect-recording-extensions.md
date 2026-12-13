@@ -1,5 +1,7 @@
 # Effects across linked recording frame extensions
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Use the existing [effect construction/lifecycle](helper.md#visual-effect-json-editing)
 and [typed curve](helper.md#visual-effect-curve-editing) routes. This workflow
 records native Sepia controls in Mac Camtasia 2026.2.5 (2026.136), format 10.

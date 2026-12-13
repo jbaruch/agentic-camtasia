@@ -1,5 +1,7 @@
 # Native animations and canvas geometry
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 These observations cover Camtasia Mac 2026.2.4, format 10.0. All twelve native
 animation presets, five easing choices, Auto Animate, crop, corner pin, a short
 clip, and a trimmed/retimed clip have saved native specimens. Twenty-five
@@ -417,9 +419,8 @@ The earlier non-oriented bypass/re-enable controls change only the selected
 effect's `bypassed` flag; oriented frozen/stitched coupling is recorded below.
 Delete Effect removes `MediaPath` and its Auto Orient rotation companion while
 retaining `effectApplied` and reset metadata. Other effects retain their order
-and tokens; deletion does not renumber them. With multiple effects visible,
-select the menu attached to the Motion Path header; the first generic Effect
-menu may belong to Clip Speed.
+and tokens; deletion does not renumber them. In the non-executable historical UI probe, the generic Effect menu could
+belong to Clip Speed when multiple effects were visible.
 
 The 150%-speed native control starts at timeline one second, uses source one–seven
 seconds and `scalar: "2/3"`. Adding Motion Path at timeline four seconds creates

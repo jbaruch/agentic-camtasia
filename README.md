@@ -16,8 +16,8 @@ acr realize
 ```
 
 Python 3.11+ is required. Core helpers use the standard library. Native
-save/reopen/export checks require a licensed matching Camtasia installation on
-macOS. Schema auditing uses the optional pinned `jsonschema` dependency.
+save/reopen/export checks require a licensed Camtasia Mac 2027.0.2 installation
+(build 2027.147). Schema auditing uses the optional pinned `jsonschema` dependency.
 
 ## What it does
 
@@ -28,7 +28,7 @@ macOS. Schema auditing uses the optional pinned `jsonschema` dependency.
 | Animations | Author and remove visual intervals, set easing, create empty markers and edit explicit Motion Path points and orientation. |
 | Effects and mattes | Create native-template effects on ordinary, direct moving/frozen/stitched and root or Group-contained linked moving recordings; edit static controls and supported nonlinear effect curves, including root and Group-contained linked moving recordings; edit Color LUT resources, ranges and easing; author media/track mattes and intensity curves, including root and Group-contained linked moving recordings with preserved recorded audio; edit native linked-recording stitched parents and unstitched silent holds; stage media and root/Group track controls atomically. |
 | Transitions | Discover installed presets, construct from matching local metadata or same-build saved transitions, edit duration/scalar controls and remove transitions. Preserve endpoint clocks and audio. |
-| Interactivity | Author and edit supported hotspots and quizzes, including existing frozen recordings and stitched parents; surveys, feedback and owner/clock transfers. |
+| Interactivity | Author and edit supported hotspots and quizzes, including existing frozen recordings and stitched parents; surveys, feedback and owner/clock transfers. Quiz work is deferred. Hotspot player behavior is unverifiable within local MP4 delivery. |
 | Behaviors | Create from native templates; copy a selected saved phase; edit phase timing/static controls, bypass and remove on ordinary media, direct moving/frozen recordings, stitched parents and root or Group-contained linked moving recordings. |
 | Annotations | Copy standalone native templates with drawing/Fade companions; edit Unicode text, mixed rich styles, styled substrings, timed rich styles with clearing, sizing/ligature switches, text wrapping/outline placement, continuous text-outline and remix fill/stroke animation with coupled geometry/easing/removal, static region controls, Sketch Motion drawing/stroke controls on root or Group-contained trimmed/speed-adjusted clips, and root or Group-contained keystroke keys/style/visibility with explicit layout geometry. |
 | Captions | Sequence caption scenes into native Groups; map closed cues and recognized words through root, mixed-source Group or ordinary AV/audio and moving/held recording stitched clocks, including Group-contained linked moving recordings and retained audio-file sample offsets; author cues, edit native RTF/global style, retime source clips and bound existing dynamic displays. |
@@ -36,7 +36,7 @@ macOS. Schema auditing uses the optional pinned `jsonschema` dependency.
 | Recorded cursors | Create or replace standalone recording path overrides with explicit points and handles; restore the original captured path while preserving clicks and TREC data. |
 | Cursor clicks | Author, replace and clear explicit left/right clicks on generated video paths and standalone recordings, preserving captured click deletions and cursor geometry. |
 | Quick Properties | Edit Group bindings and shared text/colors; replace or clear bound native media with preserved fitting, clocks and source ownership. |
-| Theme duplication | Follow the verified native workflow to preserve the source UUID and independently edit the copy's colors, font and logo. |
+| Theme resources | Inspect saved theme identities and logo dependencies. The historical duplication workflow is UI-only. |
 | Lottie images | Inspect internal image references and unresolved font declarations; stage explicitly selected PNG embedding and verify native relocation. |
 | SVG images | Inspect image and other resource references; embed explicitly selected PNGs while preserving surrounding SVG bytes and verify native relocation. |
 | Feature references | Captions, audio, annotations, behaviors, cursor/click effects, Quick Properties, themes, Library assets, Lottie/SVG dependencies and delivery formats. |
@@ -55,7 +55,9 @@ Example requests:
 1. Inspect the saved project and identify clips by ID and role.
 2. Read the relevant native feature contract and stage a separate candidate.
 3. Validate and diff it; apply only to a saved, closed project with its baseline hash.
-4. Reopen in the matching editor, inspect for repairs and verify the changed output.
+4. Verify save/reopen and loaded state through the native adapters. Inspect
+   decoded local MP4 output for affected picture and audio. Record operations
+   without a non-UI route as pending residuals.
 
 ```bash
 python3 -B skills/camtasia-project/scripts/project.py inspect "My Film.cmproj"
@@ -82,12 +84,12 @@ links each representation to its native evidence and limitations.
 
 ## Scope and limits
 
-Native contracts target Mac 2025.0.3/format 9 and Mac 2026.2.4–2026.2.5 and 2027.0.2/format 10;
-the [version guide](skills/camtasia-project/references/mac-versions.md) scopes
-the upgrade checks. Individual helpers retain their build/owner restrictions.
-Structural validation and
-successful saves do not establish rendered support. Source-bin closure does not
-establish fonts, installation assets or internal SVG/Lottie dependencies.
+Native work targets Camtasia Mac 2027.0.2, build 2027.147, project format 10.0.
+Use the [non-UI verification procedure](skills/camtasia-project/references/native-verification.md).
+Earlier builds and UI procedures appear in the references as non-executable
+historical evidence. Structural validation and successful saves do not establish
+rendered support. Source-bin closure does not establish fonts, installation
+assets or internal SVG/Lottie dependencies.
 
 No complete official project JSON schema is asserted. Community-schema omissions
 and native compatibility corrections remain separate. Vendor media, fonts,

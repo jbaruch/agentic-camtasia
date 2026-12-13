@@ -30,7 +30,7 @@ the 2027.0.2 native default metadata; IDs continue after the largest ID.
 
 Every command writes a new candidate (an identical existing file is a no-op)
 and never modifies the project, donor or media. Validate, diff and apply it as
-usual, then open/save it natively so the editor normalizes measured fields.
+usual, then use native_roundtrip.py to normalize measured fields.
 Stdout schema_version 1 owner camtasia-timeline reports the candidate hash and
 the new source or clip IDs. Exit 0 success, 1 refusal or I/O error, 2 syntax.
 Errors are JSON on stderr; --help is human-readable.

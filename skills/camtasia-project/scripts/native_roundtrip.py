@@ -2,7 +2,7 @@
 """Back up a closed candidate, then save/close/reopen it through Camtasia.
 
 macOS only. Native save acceptance does not certify rendered behavior or absence
-of an unsupported-feature warning. Continue through the editor's export checks.
+of an unsupported-feature warning. Check the headless MP4 from export.py.
 The AppleScript touches only the document whose file URL matches the candidate.
 """
 
@@ -21,13 +21,37 @@ import project
 import native_health
 
 
+SUPPORTED_BUILD = ("2027.0.2", "2027.147")
+SUPPORTED_PROJECT = (
+    "The plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0). "
+    "The owner must first open and save an older project in Camtasia 2027.0.2 "
+    "before the plugin can edit it."
+)
+OTHER_DOCUMENTS_REFUSAL = "Other Camtasia documents are open"
+
+
+def editor_recovery(error: str = "") -> str:
+    guidance = ""
+    if OTHER_DOCUMENTS_REFUSAL in error:
+        guidance = "Stop, change nothing and record the open-documents state as a residual; no non-UI route closes another person's documents. "
+    return guidance + (
+        "Do not retry or write again until the failure has been investigated. "
+        "Observe the operation already in progress and preserve project state and diagnostics. "
+        "Run native_health.py to confirm one healthy editor and follow the failure procedure in the "
+        "'Serialized native work and stability' section of references/native-verification.md. "
+        "If a modal blocks automation, report it as a residual."
+    )
+
+
 def select_editor(
     document: dict[str, Any], health: dict[str, Any], requested: Path | None = None
 ) -> dict[str, Any]:
     """Resolve the sole running Mac editor without launching an application."""
     editors = health.get("editorProcesses")
     if not isinstance(editors, list) or len(editors) != 1:
-        raise ValueError("open the intended Camtasia build as the sole editor, then retry")
+        raise ValueError(
+            "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a` as the sole editor, then retry"
+        )
     editor = editors[0]
     if (
         not isinstance(editor, dict)
@@ -38,13 +62,19 @@ def select_editor(
         raise ValueError("cannot identify the running editor; repeat the native health check")
     executable = Path(editor["executable"]).resolve(strict=True)
     if executable.name != "Camtasia" or executable.parent.name != "MacOS":
-        raise ValueError("unexpected editor executable; open a native Camtasia Mac bundle")
+        raise ValueError(
+            "unexpected editor executable; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     contents = executable.parent.parent
     application = contents.parent
     if contents.name != "Contents" or application.suffix.lower() != ".app":
-        raise ValueError("cannot locate the editor bundle; open a native Camtasia Mac app")
+        raise ValueError(
+            "cannot locate the editor bundle; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     if requested is not None and requested.expanduser().resolve() != application:
-        raise ValueError("the requested editor is not the running bundle; open that app first")
+        raise ValueError(
+            "the requested editor is not the running bundle; launch the verified 2027.0.2 bundle with `open -a`"
+        )
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     if (
         not isinstance(info, dict)
@@ -55,37 +85,23 @@ def select_editor(
         raise ValueError("cannot verify the running Camtasia identity; inspect its app bundle")
     identity = document.get("authoringClientName")
     app_version = info["CFBundleShortVersionString"]
-    if (
-        app_version in project.NATIVE_FORMAT10_BUILDS
-        and info.get("CFBundleVersion") != project.NATIVE_FORMAT10_BUILDS[app_version]
-    ):
+    if (app_version, info.get("CFBundleVersion")) != SUPPORTED_BUILD:
         raise ValueError(
-            "the running editor is not the verified native build; inspect its app bundle"
+            "the running editor is not the verified native build; "
+            "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a`"
         )
     if (
         not isinstance(identity, dict)
         or identity.get("name") != "Camtasia"
         or identity.get("platform") != "Mac"
-        or identity.get("version") != info["CFBundleShortVersionString"]
+        or identity.get("version") != app_version
     ):
         raise ValueError(
-            "the running editor does not match the project's Mac authoring build; "
-            "open the matching version or perform an explicit conversion in the editor"
+            f"the running editor does not match the project's Mac authoring build. {SUPPORTED_PROJECT}"
         )
-    signature = {key: identity[key] for key in ("name", "platform", "version")}
-    matched_profile = False
-    for profile_path in (Path(__file__).resolve().parent.parent / "assets").glob("*-profile.json"):
-        match = json.loads(profile_path.read_text())["appliesTo"]
-        if match["authoringClient"] == signature:
-            matched_profile = True
-            if document.get("version") != match["formatVersion"]:
-                raise ValueError(
-                    "the project format does not match this verified authoring build; "
-                    "use a same-build native template or convert explicitly in the editor"
-                )
-    if not matched_profile:
+    if document.get("version") != "10.0":
         raise ValueError(
-            "the authoring build has no verified profile; capture its native contract first"
+            f"the project format does not match this verified authoring build. {SUPPORTED_PROJECT}"
         )
     return {"app": str(application), "pid": editor["pid"], "version": identity["version"]}
 
@@ -114,6 +130,11 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
                 f"backup collision at {backup}; preserve that file and choose another candidate"
             )
     script = Path(__file__).with_suffix(".applescript")
+    backup_notice = (
+        f"Original JSON is at {backup}. Preserve that backup. "
+        "Once stable, use project.py validate on the candidate and project.py diff "
+        "to compare the backup with the candidate."
+    )
     try:
         result = subprocess.run(
             ["osascript", str(script), str(path), editor["app"]],
@@ -124,38 +145,36 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
-            f"native invocation did not complete: {exc}; original JSON is at {backup}. "
-            "Inspect the candidate in Camtasia before retrying"
+            f"native invocation did not complete: {exc}. {backup_notice} {editor_recovery()}"
         ) from exc
     if result.returncode:
+        error = result.stderr.strip()
         raise ValueError(
-            f"native roundtrip failed: {result.stderr.strip()}; original JSON is at {backup}. "
-            "Inspect the candidate's Camtasia dialog before retrying"
+            f"native roundtrip failed: {error}. {backup_notice} {editor_recovery(error)}"
         )
     if Path(result.stdout.strip()).resolve() != path:
-        raise ValueError(f"unexpected native response; inspect Camtasia and preserve {backup}")
+        raise ValueError(f"unexpected native response. {backup_notice} {editor_recovery()}")
     try:
         health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
         if editor["pid"] not in health_after["editorPids"]:
             raise ValueError("the editor instance changed during native verification")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise ValueError(
-            f"native save returned but stability checks failed: {exc}; "
-            f"stop editor work and preserve the original JSON at {backup}"
+            f"native save returned but stability checks failed: {exc}. "
+            f"{backup_notice} {editor_recovery()}"
         ) from exc
     try:
         after, saved = project.load(target)
     except (OSError, ValueError) as exc:
         raise ValueError(
-            f"cannot read the native-saved candidate: {exc}; original JSON is at {backup}. "
-            "Inspect the candidate in Camtasia before retrying"
+            f"cannot read the native-saved candidate: {exc}. {backup_notice} {editor_recovery()} "
+            "After investigation, restage a new candidate from the preserved backup."
         ) from exc
     if after.get("authoringClientName") != before.get("authoringClientName") or after.get(
         "version"
     ) != before.get("version"):
         raise ValueError(
-            f"native save changed the editor/format identity; inspect the candidate and "
-            f"preserve the original JSON at {backup}"
+            f"native save changed the editor/format identity. {backup_notice} {editor_recovery()}"
         )
     after_report = project.validate(after, target.parent)
     return {
@@ -170,7 +189,7 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         "nativeHealth": {"before": health_before, "after": health_after},
         "authoringClient": after.get("authoringClientName"),
         "validation": after_report,
-        "next": "Check export warnings, render, and inspect the requested native behavior.",
+        "next": "Render with export.py and inspect the decoded MP4 for the requested behavior.",
     }
 
 

@@ -5,8 +5,8 @@ export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
 [--start SECONDS] [--duration SECONDS] [--timeout SECONDS] [--font-folder DIR ...]
 
 PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
-project.is_native_format10. APP (default /Applications/Camtasia.app) must be a
-verified version/build pair from project.NATIVE_FORMAT10_BUILDS; its bundled
+the Mac 2027.0.2 format-10 check. APP (default /Applications/Camtasia.app)
+must match native_roundtrip.SUPPORTED_BUILD. Its bundled
 Contents/Resources/CLExporter renders without the editor window. The command
 passes the same resource search paths the editor gives that exporter, an H.264
 High/AAC AVF settings plist and the system sRGB profile. Width and height
@@ -45,6 +45,7 @@ import tempfile
 from typing import Any
 from xml.parsers.expat import ExpatError
 
+import native_roundtrip
 import project
 
 DEFAULT_APP = Path("/Applications/Camtasia.app")
@@ -73,9 +74,11 @@ def app_identity(app: Path) -> dict[str, Any]:
         not isinstance(info, dict)
         or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
         or not isinstance(version, str)
-        or (version, build) not in project.NATIVE_FORMAT10_BUILDS.items()
+        or (version, build) != native_roundtrip.SUPPORTED_BUILD
     ):
-        raise ValueError("select a verified Camtasia Mac build for headless export")
+        raise ValueError(
+            "select the verified Camtasia Mac 2027.0.2 build 2027.147 for headless export"
+        )
     exporter = app / "Contents/Resources/CLExporter"
     if not exporter.is_file() or not os.access(exporter, os.X_OK):
         raise ValueError(f"{app}: the app has no executable Contents/Resources/CLExporter")
@@ -169,7 +172,7 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
             continue
         error = project.source_reference_error(path, node, source_ids)
         if error is not None:
-            raise ValueError(f"{error}; relink the clip before exporting")
+            raise ValueError(f"{error}; correct the clip source ID in the project JSON")
         if "src" in node:
             referenced_ids.add(node["src"])
 
@@ -178,7 +181,9 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
             raise ValueError(f"/sourceBin/{index} must be an object; repair it before exporting")
         stored = entry.get("src")
         if not isinstance(stored, str) or not stored:
-            raise ValueError(f"/sourceBin/{index}/src must name a file; relink it before exporting")
+            raise ValueError(
+                f"/sourceBin/{index}/src must name a file; correct the path in the project JSON"
+            )
         source_id = entry.get("id")
         if (
             type(source_id) is int
@@ -186,7 +191,7 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
             and not (media_root / stored).is_file()
         ):
             raise ValueError(
-                f"/sourceBin/{index}/src: missing media {stored!r}; relink it before exporting"
+                f"/sourceBin/{index}/src: missing media {stored!r}; correct the path in the project JSON"
             )
 
 
@@ -204,8 +209,11 @@ def export(
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
-    if not project.is_native_format10(doc):
-        raise ValueError("export a project saved by a verified Mac format-10 build")
+    if (
+        not project.is_native_format10(doc)
+        or doc["authoringClientName"]["version"] != native_roundtrip.SUPPORTED_BUILD[0]
+    ):
+        raise ValueError("export a verified Mac format-10 project saved by Camtasia 2027.0.2")
     identity = app_identity(app)
     try:
         rate = int(doc["editRate"])
@@ -273,7 +281,7 @@ def export(
         if "No such file or directory" in result.stderr:
             raise ValueError(
                 f"the exporter failed with exit code {result.returncode}: "
-                "No such file or directory; relink or restore the missing file before exporting"
+                "No such file or directory; restore the missing file before exporting"
             )
         produced = PRODUCTION.search(result.stdout)
         if (
@@ -342,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
             font_folders=tuple(args.font_folder),
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        action = "fix the project, app, font folder or output path and rerun"
+        action = "preserve diagnostics and check the project, app, font folder and output path"
         print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inspect and stage native timeline/media quizzes without opening Camtasia.
 
-Mac 2026.2.4, format 10.0. Quiz points contain native XML, not question JSON.
+Historical observations from Mac 2026.2.4, format 10.0. Quiz points contain native XML, not question JSON.
 Authoring specs are schema_version 1, 2 or 3, owner camtasia-quiz-spec: id (positive
 integer), name, questions; optional graded/feedback booleans. Each question has
 id, kind and text. QUESTION_TAGS owns kind names. Multiple-choice and fill-blank
@@ -50,8 +50,9 @@ and the exact XML string by default. Optional --time OWNER_SECONDS or
 Candidate files never replace originals; identical reruns are no-ops. Stdout
 schema_version 1, owner camtasia-quizzes, hashes/outcome, nativeVerified false.
 Exit 0 success, 1 input/I/O refusal, 2 argument syntax. Apply staged candidates
-through project.py's ordinary guarded workflow, then verify native player/LMS.
-This does not render, export, contact an LMS or certify SCORM conformance.
+through project.py's ordinary guarded workflow. Use native_roundtrip.py to save
+and reopen the project, then confirm the quiz data in the saved project.
+Interactive player behavior is out of scope and unverifiable.
 """
 
 from __future__ import annotations
@@ -526,7 +527,9 @@ def build_xml(
 
 def require_supported(doc: dict[str, Any]) -> None:
     if doc.get("version") != "10.0" or doc.get("authoringClientName") != hotspots.NATIVE_CLIENT:
-        raise ValueError("use the observed Mac 2026.2.4 format-10 quiz contract")
+        raise ValueError(
+            "quiz edits rely on a historical format-10 contract; leave quizzes unchanged"
+        )
 
 
 def update_count(doc: dict[str, Any]) -> None:

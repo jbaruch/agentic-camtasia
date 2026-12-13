@@ -1,5 +1,7 @@
 # Visual-effect curves on recordings
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Use the [effect-curve workflow](helper.md#visual-effect-curve-editing) for an
 existing recording effect. The compiler contract owns admitted owners, clocks,
 selection and refusals. This reference records native Camtasia Mac 2026.2.4,

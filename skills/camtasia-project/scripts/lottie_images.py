@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inspect Lottie raster references and stage explicitly selected PNG embedding.
 
-Mac 2026.2.4 native evidence supports p=data:image/png;base64,..., e=1, u="".
+Historical Mac 2026.2.4 evidence covers p=data:image/png;base64,..., e=1, u="".
 This edits a Lottie source JSON, not a Camtasia project. A source is recognized
 by composition identity/clocks/layers, never just its filename extension.
 Select one ordinary image asset by its animation-local ID and supply the PNG

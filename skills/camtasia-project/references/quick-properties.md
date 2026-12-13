@@ -123,10 +123,9 @@ preserves the current color. An absent mapping does not mean Background 1.
 Changing the first entry's mapping afterward updates only its mapped color;
 the re-added unmapped color stays independent.
 
-Available Properties also contains the media source. Select the actual color
-entry when restoring a color control; adding the source creates another kind of
-property. A cancelled source-property addition is not evidence of media
-replacement support.
+In the non-executable historical UI probe, Available Properties also listed
+the media source. Its entry represented a different property kind from the
+color control.
 
 A direct native edit of the restored color to RGB `(200,40,200)` changes only
 its three RGB source-effect components. The group keeps its selected theme ID,

@@ -14,6 +14,31 @@ and Audiate. Skip their remaining work, including quiz-specific SCORM session
 follow-ups, and exclude it from the 1.0 gate; retain
 the other gaps in the completion plan.
 
+On 2026-12-12 the operator limited plugin support to Camtasia Mac 2027
+(currently 2027.0.2). Completion evidence uses `native_lua.py`, AppleScript
+document commands, `native_roundtrip.py`, and headless `export.py` (CLExporter)
+without UI interaction. "Native UI/helper parity" now means parity with a
+Lua-authored or Camtasia-saved reference. Earlier release entries describe
+historical observations.
+
+On 2026-12-12 the operator also limited delivery to local export: headless MP4
+through `export.py`. Smart Player, web-page export, SCORM/LMS packaging and
+player checks are out of scope. Other formats come from the local MP4 with local
+ffmpeg. Format conversion to older Camtasia formats and native per-format export
+variants are out of scope. Rev and Zoom/cloud integrations are out of scope, so
+issue #13's remaining work leaves the 1.0 gate. Hotspot remaining work (#9) also
+leaves the 1.0 gate because it needs Smart Player to verify; existing hotspot
+JSON authoring stays shipped and its player behavior is unverifiable.
+
+## UI-only residuals
+
+Library drag gestures, template packages, licensing, and new TREC recordings
+stay pending outside the 1.0 gate unless a non-UI route is verified. Smart
+Player/web export, format conversion and Rev/Zoom integrations are out of scope
+as of 2026-12-12. The completion plan tracks each operation and its smallest probe. [UI-only residuals and probes](feature-completion-plan.md#ui-only-residuals)
+
+## Earlier releases
+
 Version 0.66.0 adds staged independent source bundles with explicit source
 selection, companion preservation and verified native relocation after earlier
 paths are withheld. Physical fonts, installation assets and other internal
@@ -95,13 +120,13 @@ All fourteen issues are enhancements and explicitly do not block v0.1.
 | [#6](https://github.com/jbaruch/agentic-camtasia/issues/6) | Group binding/value edits, linked text/color/media controls and native media replacement/clear shipped in 0.9.0. |
 | [#7](https://github.com/jbaruch/agentic-camtasia/issues/7) | Independent native theme duplication, UUID/label restoration and separate logo resources verified/documented in 0.9.1. |
 | [#8](https://github.com/jbaruch/agentic-camtasia/issues/8) | Nonlinear intensity intervals shipped in 0.10.0 and moving/frozen/stitched owners in 0.11.0; atomic media/track compositions with Group/root interaction controls in 0.12.0; root linked moving recording mattes with recorded-audio preservation in 0.26.0; Group-contained linked moving recording lifecycle/intensity curves and mixed track controls in 0.32.0. Native linked-recording frame extensions, stitched-parent mattes and unstitched silent holds ship in 0.35.0. Further containers and point forms remain. |
-| [#9](https://github.com/jbaruch/agentic-camtasia/issues/9) | Standalone frozen-recording and stitched-parent hotspots with marker clocks shipped in 0.14.0. Linked variants, placeholders and additional scene clocks remain. |
+| [#9](https://github.com/jbaruch/agentic-camtasia/issues/9) | Standalone frozen-recording and stitched-parent hotspots with marker clocks shipped in 0.14.0. Linked variants, placeholders and additional scene clocks remain, but are out of scope on 2026-12-12 because they need Smart Player to verify. |
 | [#10](https://github.com/jbaruch/agentic-camtasia/issues/10) | Standalone frozen-recording and stitched-parent quiz authoring, editing, retiming and owner transfer shipped in 0.15.0. Remaining quiz work is deferred by the operator on 2026-11-07 and excluded from 1.0. |
 | [#11](https://github.com/jbaruch/agentic-camtasia/issues/11) | Further quiz-specific SCORM resume and interrupted sessions are deferred with quizzes and excluded from 1.0. |
 | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12) | Lottie image inventory/embedding shipped in 0.16.0 and SVG image inspection/byte-preserving PNG embedding in 0.17.0; staged source bundles with native relocation ship in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0. Native font activation/recovery and complete render-resource closure remain. |
-| [#13](https://github.com/jbaruch/agentic-camtasia/issues/13) | Rev/Zoom/cloud imports remain pending. Audiate and Snagit handoffs are deferred by the operator on 2026-11-07 and excluded from 1.0. |
+| [#13](https://github.com/jbaruch/agentic-camtasia/issues/13) | Rev/Zoom/cloud integrations are out of scope on 2026-12-12 and excluded from 1.0. Audiate and Snagit handoffs are deferred by the operator on 2026-11-07 and excluded from 1.0. |
 | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14) | Remaining Library lifecycle operations |
 
-Use the distributed feature references as the contract for existing support.
+Use the distributed feature references for workflows verified on Camtasia Mac 2027.
 Historical native observations describe their exercised build and specimen;
 they do not require retaining test movies or repeating completed matrices.

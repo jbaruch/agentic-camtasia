@@ -150,8 +150,8 @@ its selected counterpart, including timing, typed parameters, point frames and
 opaque phase data. Other phases, effect identity/token, bypass, owner state,
 reset companions, sources and audio remain unchanged.
 
-To give an existing Fade a Grow entry, first save a native Fade with Grow
-selected in its In tab. Select that saved Fade as the phase donor. The outer
+To give an existing Fade a Grow entry, use a Lua-authored or Camtasia-saved
+donor Fade with Grow as its In phase. The outer
 name remains `fade`; `grow` is its entry style, not a replacement outer name.
 Similarly, native During maps to `center`. A None template clears an active
 phase without deleting the behavior. This copies the template's complete phase

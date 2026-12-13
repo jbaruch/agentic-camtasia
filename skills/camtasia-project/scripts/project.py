@@ -936,7 +936,7 @@ def source_fingerprint(src: str, source: dict[str, Any]) -> SourceFingerprint | 
                 return None
             durations.append((track["type"], length / rate))
     except ValueError:
-        # Older or incomplete source entries can still compare by their stored path.
+        # Source entries without full metadata can still compare by their stored path.
         return None
     return PureWindowsPath(src).name, width, height, tuple(sorted(durations))
 
@@ -978,7 +978,7 @@ def clip_signature(clip: Any, path: str, sources: dict[int, ClipSource]) -> dict
             return None
         if type(sid) is not int or sid not in sources:
             raise ValueError(
-                f"{owner_path}/src: expected a resolvable source-bin ID; relink the clip"
+                f"{owner_path}/src: expected a resolvable source-bin ID; correct the clip src in the JSON"
             )
         return sources[sid]
 
@@ -1156,10 +1156,13 @@ def ensure_closed(target: Path) -> None:
     """Refuse recovery data and project handles except cached bundle media."""
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
-        raise ValueError(f"{marker} has recovery/live data; save and close the project in Camtasia")
+        raise ValueError(
+            f"{marker} has recovery/live data. Preserve it. Close or save the sole matching document "
+            "only with native_lua.applescript, otherwise record a recovery residual."
+        )
     if sys.platform != "darwin":
         raise ValueError(
-            "live project ownership checks support macOS only; stage the candidate and save through Camtasia on this platform"
+            "live project ownership checks support macOS only; stage here and run native_roundtrip.py on macOS"
         )
     for name in ("pgrep", "lsof"):
         if shutil.which(name) is None:
@@ -1178,7 +1181,9 @@ def ensure_closed(target: Path) -> None:
         check=False,
     )
     if held.returncode != 0 or not held.stdout:
-        raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
+        raise ValueError(
+            "cannot inspect Camtasia file handles; stop and record an ownership residual"
+        )
     resolved_target = target.resolve()
     target_stat = resolved_target.stat()
     target_identity = (target_stat.st_dev, target_stat.st_ino)
@@ -1195,7 +1200,7 @@ def ensure_closed(target: Path) -> None:
         if identity == target_identity:
             raise ValueError(
                 f"Camtasia holds the project JSON at {resolved_target}; "
-                "save and close the project in Camtasia before retrying"
+                "stop, change nothing and record the open handle as a residual"
             )
         name = fields.get("n", "")
         if bundle is None or not name.startswith("/"):
@@ -1213,7 +1218,7 @@ def ensure_closed(target: Path) -> None:
             opened_stat = None  # Still check the bundle path for a vanished handle.
         except OSError as exc:
             raise ValueError(
-                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; stop and record an ownership residual"
             ) from exc
         # lsof can spell the bundle directory with different casing too.
         bundle_prefix = Path(*opened.parts[: len(bundle.parts)])
@@ -1223,7 +1228,7 @@ def ensure_closed(target: Path) -> None:
             in_bundle = False
         except OSError as exc:
             raise ValueError(
-                f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
+                f"Cannot inspect Camtasia handle at {opened}: {exc}; stop and record an ownership residual"
             ) from exc
         if in_bundle:
             relative_parts = opened.parts[len(bundle.parts) :]
@@ -1237,8 +1242,7 @@ def ensure_closed(target: Path) -> None:
                 continue
             raise ValueError(
                 f"Camtasia holds {opened} inside the project bundle; "
-                "save and close the project in Camtasia before retrying. "
-                "If it is already closed, quit Camtasia normally to release the handle"
+                "stop, change nothing and record the open handle as a residual."
             )
 
 

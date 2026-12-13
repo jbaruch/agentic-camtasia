@@ -9,14 +9,16 @@ native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
 Every command accepts [--editor-app APP] [--timeout SECONDS].
 
-macOS only. Camtasia Mac 2027 runs Lua 5.4 scripts inside the editor through its
-bundled Contents/Resources/CamtasiaMCP server. The editor must be the sole
-running build matching the project's authoring identity (native_roundtrip
+macOS only. Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) runs
+Lua 5.4 scripts inside the editor through its bundled Contents/Resources/CamtasiaMCP
+server. The editor must be the sole running editor and match the project's
+authoring identity (native_roundtrip
 select_editor), with no open documents, and its agentic workflows enabled:
 defaults keys EnableAgenticWorkflows and CMACFSAgenticWorkflows in
-com.techsmith.camtasia (the latter unhides Settings > Advanced > "Allow AI
-agents to connect to Camtasia"). The first script of an editor session shows a
-Script Execution Request that a person approves; this command never answers it.
+com.techsmith.camtasia. The verification host stored ScriptExecutionPermission=2
+after Always Allow. Writing it on a fresh profile is unverified.
+If a Script Execution Request blocks automation,
+report it as a residual.
 
 Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
 generated script, then saves (construct, captions) or closes unsaved (others)
@@ -48,7 +50,6 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
 from fractions import Fraction
 from functools import partial
 import json
@@ -150,7 +151,9 @@ def lanes(doc: dict[str, Any]) -> list[dict[str, Any]]:
     try:
         tracks = doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise ValueError("the project has no scene-0 timeline; open a complete project") from exc
+        raise ValueError(
+            "the project has no scene-0 timeline; supply a complete project file"
+        ) from exc
     if not isinstance(tracks, list):
         raise ValueError("scene-0 tracks are not a list; repair the project JSON")
     return tracks
@@ -177,7 +180,9 @@ def top_clips(doc: dict[str, Any]) -> list[dict[str, Any]]:
 def locate(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     matches = [c for c in top_clips(doc) if c["id"] == clip_id]
     if len(matches) != 1:
-        raise ValueError(f"clip {clip_id} is not exactly one top-level clip; inspect the project")
+        raise ValueError(
+            f"clip {clip_id} is not exactly one top-level clip; check the project JSON"
+        )
     return matches[0]
 
 
@@ -272,8 +277,8 @@ def workflows_enabled(read=subprocess.run) -> None:
         if result.returncode or result.stdout.strip() not in ("1", "true", "YES"):
             raise ValueError(
                 f"Camtasia agentic workflows are off: run `defaults write {PREFERENCES} {key} "
-                "-bool YES` for EnableAgenticWorkflows and CMACFSAgenticWorkflows, then relaunch "
-                "Camtasia"
+                "-bool YES` for EnableAgenticWorkflows and CMACFSAgenticWorkflows while closed. "
+                "Start the matching bundle with open -a."
             )
 
 
@@ -281,8 +286,8 @@ def parse_reply(text: str) -> Any:
     """Extract the script's result, or raise with the Lua error Camtasia returned."""
     if "Timed out" in text and SENTINEL not in text:
         raise ValueError(
-            "Camtasia did not run the script: approve its Script Execution Request, "
-            "keep the project open and retry"
+            "The script timed out with an unknown outcome. If a Script Execution Request "
+            "or another modal blocks automation, report it as a residual without interacting with it."
         )
     index = text.find(SENTINEL)
     if index < 0:
@@ -342,9 +347,13 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
             try:
                 line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
             except queue.Empty:
-                raise ValueError("CamtasiaMCP did not answer in time; inspect Camtasia") from None
+                raise ValueError(
+                    "CamtasiaMCP did not answer in time; repeat the native health check"
+                ) from None
             if not line:
-                raise ValueError("CamtasiaMCP exited without an answer; inspect Camtasia")
+                raise ValueError(
+                    "CamtasiaMCP exited without an answer; repeat the native health check"
+                )
             try:
                 reply = json.loads(line)
             except json.JSONDecodeError:
@@ -376,11 +385,16 @@ def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
             timeout=90,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError(f"Camtasia {action} did not complete: {exc}; inspect Camtasia") from exc
-    if result.returncode and action == "check" and result.stderr.strip().endswith("(3)"):
-        return False
+        raise ValueError(
+            f"Camtasia {action} did not complete: {exc}. {native_roundtrip.editor_recovery()}"
+        ) from exc
     if result.returncode:
-        raise ValueError(f"Camtasia {action} failed: {result.stderr.strip()}")
+        error = result.stderr.strip()
+        if action == "check" and error.endswith("(3)"):
+            return False
+        raise ValueError(
+            f"Camtasia {action} failed: {error}. {native_roundtrip.editor_recovery(error)}"
+        )
     return True
 
 
@@ -391,16 +405,16 @@ def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -
     while not applescript("check", path, editor):
         if time.monotonic() > deadline:
             raise ValueError(
-                "Camtasia did not finish opening the project; if its Opening window is "
-                "stalled, quit and relaunch Camtasia, then retry"
+                f"Camtasia did not finish opening the project. {native_roundtrip.editor_recovery()}"
             )
         time.sleep(1)
 
 
-def session(
-    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
-) -> tuple[Any, dict[str, Any]]:
-    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+class PreflightError(ValueError):
+    """The session failed before attempting to open the document."""
+
+
+def preflight(path: Path, editor_app: Path | None) -> tuple[dict[str, Any], dict[str, Any], Path]:
     target = project.project_file(path)
     doc, _ = project.load(target)
     validation = project.validate(doc, target.parent)
@@ -415,9 +429,23 @@ def session(
     editor = native_roundtrip.select_editor(doc, health, editor_app)
     server = Path(editor["app"]) / "Contents/Resources/CamtasiaMCP"
     if not server.is_file() or not os.access(server, os.X_OK):
-        raise ValueError("this Camtasia build has no CamtasiaMCP; use Camtasia Mac 2027 or later")
+        raise ValueError(
+            "the running app has no executable CamtasiaMCP; "
+            "use Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) "
+            "with its bundled CamtasiaMCP"
+        )
     applescript("empty", path, editor)
-    opened = True
+    return health, editor, server
+
+
+def session(
+    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
+) -> tuple[Any, dict[str, Any]]:
+    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+    try:
+        health, editor, server = preflight(path, editor_app)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise PreflightError(str(exc)) from exc
     try:
         open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
@@ -425,23 +453,24 @@ def session(
             script.write_text(PRELUDE + body, encoding="utf-8")
             result = parse_reply(call_mcp(server, script, timeout))
         applescript("save" if save else "discard", path, editor)
-        opened = False
-    finally:
-        if opened:
-            try:
-                applescript("discard", path, editor)
-            except ValueError as exc:
-                print(f"native_lua: could not close the project: {exc}", file=sys.stderr)
-    after = native_health.require_healthy(health["privacyService"]["pid"])
-    if editor["pid"] not in after["editorPids"]:
-        raise ValueError("the editor instance changed during the Lua command; inspect Camtasia")
+        after = native_health.require_healthy(health["privacyService"]["pid"])
+        if editor["pid"] not in after["editorPids"]:
+            raise ValueError(
+                "the editor instance changed during the Lua command; repeat the native health check"
+            )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        recovery = native_roundtrip.editor_recovery()
+        detail = str(exc).removesuffix(recovery).rstrip()
+        raise ValueError(f"Preserve {path} and the document state. {detail} {recovery}") from exc
     return result, editor
 
 
 def new_candidate(source: Path, output: Path) -> Path:
     source = source.resolve()
     if source.is_dir() or source.suffix != ".tscproj":
-        raise ValueError("native Lua edits take a .tscproj file; save a bundle's project first")
+        raise ValueError(
+            "native Lua edits take a .tscproj file; supply the .tscproj file inside the bundle"
+        )
     output = output.resolve()
     if output.suffix != ".tscproj" or output.parent != source.parent:
         raise ValueError("write the candidate as a new .tscproj beside the project")
@@ -575,17 +604,26 @@ finish({
 
 def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
     candidate = new_candidate(path, Path(args.output))
-    with ExitStack() as cleanup:
-        cleanup.callback(candidate.unlink, missing_ok=True)
+    try:
         result, editor = session(candidate, body, True, args.editor_app, args.timeout)
+    except PreflightError:
+        candidate.unlink(missing_ok=True)
+        raise
+    try:
         saved, raw = project.load(candidate)
         validation = project.validate(saved, candidate.parent)
-        if not validation["ok"]:
-            raise ValueError(
-                "Camtasia saved a candidate that fails validation: "
-                + "; ".join(validation["errors"][:3])
-            )
-        cleanup.pop_all()
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            f"Camtasia saved a candidate that cannot be loaded or validated: {exc}. "
+            f"Preserve {candidate}. Do not retry or write again from unknown state. "
+            "Follow the failure procedure in the 'Serialized native work and stability' "
+            "section of references/native-verification.md, then restage from the original project."
+        ) from exc
+    if not validation["ok"]:
+        raise ValueError(
+            f"Preserve {candidate}. Camtasia saved a candidate that fails validation: "
+            + "; ".join(validation["errors"][:3])
+        )
     return dict(
         candidate=str(candidate),
         candidateSha256=project.digest(raw),
@@ -628,7 +666,9 @@ def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str
         )
         result, editor = session(path, body, False, args.editor_app, args.timeout)
         if not partial.is_file() or partial.stat().st_size == 0:
-            raise ValueError("Camtasia wrote no frame; inspect the project at that time")
+            raise ValueError(
+                "Camtasia wrote no frame; verify that the requested time is in the project timeline"
+            )
         os.link(partial, output)
     return dict(editor=editor, output=str(output), ticks=ticks, result=result)
 
@@ -646,7 +686,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     path = Path(args.project)
     doc, _ = project.load(project.project_file(path))
     if not project.is_native_format10(doc):
-        raise ValueError("native Lua commands need a verified Mac format-10 project")
+        raise ValueError(
+            f"unsupported project for native Lua. {native_roundtrip.SUPPORTED_PROJECT}"
+        )
     name = args.command
     if name == "construct":
         name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")

@@ -1,5 +1,8 @@
 # Frozen and stitched quiz owners
 
+Quiz work is deferred. Earlier-build and player checks below are
+non-executable historical evidence.
+
 Use the [quiz helper contract](helper.md#quiz-json-editing) for native XML
 authoring, inspection, retiming, exact-payload owner transfer and removal.
 Its compiler owns supported owners and clock conversion. These observations

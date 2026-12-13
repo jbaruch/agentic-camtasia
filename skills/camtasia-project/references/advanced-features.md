@@ -1,9 +1,14 @@
 # Additional native feature contracts
 
-Native serialization examples identify Camtasia Mac 2026.2.4/format 10.0 where
-stated; earlier examples use Mac 2025.0.3/format 9.0. The companion-workflow section separately identifies vendor-documented
-entry points and later versions; it does not claim native handoff verification.
+The Mac 2025/2026 probes and described UI operations are non-executable
+historical evidence. Verify current edits with
+[non-UI checks on Camtasia Mac 2027.0.2](native-verification.md).
 Preserve extra fields and distinguish tested representations from other builds.
+
+Scope note (2026-12-12): Smart Player, web-page export, SCORM/LMS packages and
+quiz runtime sections below are historical observations from earlier builds.
+They are out of scope for delivery and must not be used as acceptance evidence.
+Hotspot JSON authoring stays shipped; hotspot player behavior is unverifiable.
 
 ## Region, color, and movement effects
 
@@ -486,8 +491,7 @@ reports, native controls/disk captures and `theme_manager_contract.py`.
 The native Duplicate dialog initially reuses the selected name, reports that
 it already exists and disables OK. Successful
 [independent duplication](theme-duplication.md) now has its own UUID/label,
-copied-logo, independent-edit and native project/render evidence. Follow that
-workflow's identity-preserving rename sequence.
+copied-logo, independent-edit and native project/render evidence. Its Theme Manager sequence is historical and non-executable.
 
 ## Text callout presets
 
@@ -855,6 +859,10 @@ a recording with captured cursor data; preserve that distinction.
 
 ## Interactive hotspots
 
+Browser interactions below are non-executable historical evidence. Current
+work supports hotspot JSON editing. Player behavior is unverifiable within
+local MP4 delivery.
+
 Native Interactive Hotspot stores its state in
 `UnifiedMedia.video.attributes.hotspot`, not in an ordinary effect node.
 Mac 2026.2.4 format-10 native captures establish the default constructor and
@@ -916,6 +924,9 @@ records their marker origins, runtime controls and a forward-reference identity
 failure. Placeholder owners and additional scene clocks remain separate cases.
 
 ## Quizzes and SCORM
+
+Quiz work is deferred. The player and SCORM workflows below are non-executable
+historical evidence.
 
 Native timeline quizzes use `timeline.parameters.quiz`: a `type: "string"`
 parameter with point keyframes whose values contain XML. The four observed
@@ -1011,14 +1022,11 @@ model. The observed Smart Player payload uses `tscsp2` with viewing progress,
 view history, a runtime-seconds bookmark and question snapshots. These fields
 are native player internals, not the JSON quiz editor's authoring spec.
 
-1. Open the native SCORM output in the intended LMS/runtime.
-2. Hide an open pending quiz, select **Complete video later**, and confirm
-   **Exit video**. Verify successful suspend-data/location writes, commit,
-   `cmi.exit: suspend` and termination.
-3. Start a new session with the retained attempt state. The LMS supplies
-   `cmi.entry: resume` and resets session flags; it owns total-time accounting.
-4. Verify the actual native playback position and retained answers before
-   finishing the remaining questions. Check final score/status and termination.
+In the historical probe, **Complete video later** and **Exit video** triggered
+suspend-data/location writes, commit, `cmi.exit: suspend` and termination.
+The LMS supplied `cmi.entry: resume` for a new session with the retained
+attempt, reset session flags and owned total-time accounting. Playback position,
+retained answers, final score and termination were checked in that session.
 
 Two unchanged, independently produced SCORM 2004 fourth-edition packages have
 completed this sequence. Each initial session saves two correct answers, a
@@ -1215,36 +1223,13 @@ separate cases.
 
 ## Companion apps and connected imports
 
-These workflows have vendor-documented entry points; their linked project state
-requires native before/after evidence. Do not manufacture a successful handoff
-by adding an app name, source transcription, or an ordinary Group to project JSON.
-
-| Workflow | Entry point and dependency | Verification |
-| --- | --- | --- |
-| Rev | Import Media Bin footage into Camtasia Rev; retain the recording's screen, camera, and cursor streams for relevant layouts. Current Rev media supports component editing, SmartFocus, and dynamic captions. | Save a same-build native specimen, modify a layout, reopen and render it. Preserve opaque component state until its ownership and clocks are established. |
-| Audiate | Select timeline audio → Edit in Audiate, or Edit as Text. Audiate is a separate installation; included capabilities and account requirements are documented by TechSmith. | Save the editor project first. Choose the intended sync scope, send one synthetic edit back, then compare both affected and preserved tracks and independently reopen/render. |
-| Edit in Snagit | Use the image's native Edit in Snagit command with a compatible Snagit installation. Mac's timeline command was added in 2026.0.4. | Change a disposable image, send changes back, and check actual image pixels, framing, scale, duration, and reopen/render persistence. Preserve editable SNAGX content when required. |
-| Snagit Step Capture | Snagit 2026.3.0+ sends step captures to Camtasia Editor 2026.2.0+. | Use a synthetic step sequence, verify step ordering and timing on the resulting timeline, save/reopen, and inspect transitions/animations in the native export. |
-| Zoom cloud import | File → Import → Zoom connects to hosted recordings for which the signed-in user was meeting host. Native choices include Open in Rev and Import Media. | Use an authorized test recording; check downloaded streams, duration, selected layout, saved source paths, and independent rendering. An ordinary MP4 import does not verify this connected flow. |
-
-Audiate's **Edit Camtasia Timeline** scope synchronizes edits across tracks over
-the linked interval; **Edit Media Only** limits synchronization to the linked
-media. Record the chosen scope before accepting timeline changes. Its caption
-options and unlink operation are separate state changes. See
-[Audiate integration](https://support.techsmith.com/hc/en-us/articles/39967435209485-Using-Camtasia-Audiate-with-Camtasia-Editor)
-and [installation/included capabilities](https://support.techsmith.com/hc/en-us/articles/41334438405773-How-to-access-the-included-Audiate-features-with-Camtasia-Editor).
-
-Rev and Zoom's visible workflow is documented in
-[Edit Zoom Recordings](https://www.techsmith.com/learn/tutorials/camtasia/edit-zoom-recording/).
-Unpacking Rev media changes its editing workflow; retain a saved copy before
-testing it. For introduction versions, use the
-[Mac editor history](https://support.techsmith.com/hc/en-us/articles/41263167862285-Camtasia-Mac-2026-Version-History)
-and [Mac Snagit history](https://support.techsmith.com/hc/en-us/articles/41975263481613-Snagit-Mac-2026-Version-History).
-
-An absent companion app, deployment-disabled command, missing service account,
-or unavailable recording is a named dependency, not a JSON-validation failure.
-Complete local staging and checks first. Account connections, remote content,
-and publishing retain their own authorization requirements.
+The vendor-documented Rev and Zoom integrations are out of scope. Audiate and
+Snagit are deferred. Their UI entry points are non-executable historical
+background. Preserve existing opaque component state when editing nearby
+project JSON. See the vendor references for
+[Audiate integration](https://support.techsmith.com/hc/en-us/articles/39967435209485-Using-Camtasia-Audiate-with-Camtasia-Editor),
+[Rev and Zoom](https://www.techsmith.com/learn/tutorials/camtasia/edit-zoom-recording/)
+and [Snagit](https://support.techsmith.com/hc/en-us/articles/41975263481613-Snagit-Mac-2026-Version-History).
 
 ## Device frames and installation assets
 
@@ -1412,6 +1397,9 @@ and inspect new output before delivering a graded project.
 
 ## Template package roundtrip
 
+The UI-based package probe is non-executable historical evidence. Template
+package operations remain pending a non-UI route.
+
 Native **File → Export → Template** produced a ZIP-format `.camtemplate` with
 `templateInfo.json`, a GUID-named `.tsctemplate` JSON document, a preview PNG,
 and both referenced MP4 source files. `templateInfo.json` included `Id`, `Name`,
@@ -1422,8 +1410,7 @@ export without a measured requirement.
 **File → Import → Template** added the uniquely named disposable template;
 **New Project from Template** instantiated its eight-second timeline. Saving
 as a standalone `.cmproj` copied sources to relative `./media/...` paths. The
-new project retained its 70% video framing and rendered successfully. Check
-archive integrity, referenced media hashes, native instantiation, standalone
-save, and final render when delivering a template. A JSON document renamed
+new project retained its 70% video framing and rendered successfully. The probe checked archive integrity, source hashes, native instantiation,
+standalone save and the final render. A JSON document renamed
 `.camtemplate` does not establish this package contract. The probe used local
 generated inputs; no native template package or bundled asset is distributed.

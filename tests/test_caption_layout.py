@@ -364,8 +364,10 @@ class CaptionSpacingTests(unittest.TestCase):
             else:
                 doc["authoringClientName"]["version"] = "2026.2.4"
             before = copy.deepcopy(doc)
-            with self.subTest(change=change), self.assertRaises(ValueError):
+            with self.subTest(change=change), self.assertRaises(ValueError) as error:
                 captions.set_display(doc, 6, dict(schema_version=1, rich={"kerning": 0.1}))
+            if change == "legacy":
+                self.assertIn("verified Mac 2027.0.2", str(error.exception))
             self.assertEqual(doc, before)
         legacy = fixture()
         self.assertEqual(

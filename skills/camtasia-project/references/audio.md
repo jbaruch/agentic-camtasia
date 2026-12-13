@@ -1,5 +1,7 @@
 # Native audio processing and delivery
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 Additional observations target Camtasia Mac 2026.2.4, format 10.0. Retain the
 user's mix and normalization choices. The synthetic comparisons deliberately
 disabled **Project Settings → Auto-normalize loudness** to isolate processing;
@@ -26,9 +28,9 @@ normalization depends on new media measurements.
 export dialog. Its native formats are M4A, Wave, and MP3. The exercised Wave
 options are **Output Mono** and 16-bit resolution, with native smoothing left
 enabled. Actual output is eight-second `pcm_s16le`, 44100 Hz, one channel.
-The video's project frame rate does not determine audio sample rate. The
-ordinary local-file formats are MP4, MOV, GIF, and current-build WebM; choose
-the delivery command appropriate to the requested output.
+The video's project frame rate does not determine audio sample rate. Other
+containers come from the local MP4 with ffmpeg; see
+[delivery](delivery.md#derived-outputs-with-ffmpeg).
 
 Native M4A and MP3 exports of the independently reopened Pitch specimen also
 completed. Both output AAC/MP3 respectively at 44100 Hz with two channels,
@@ -174,11 +176,11 @@ overlapping Emphasize effects require a separate mix test.
 
 ## Audio-based media alignment
 
-Select the intended timeline clips and use the native context menu **Sync
-Media**. The exercised two-audio case anchors the lower track and moves the
-upper track. At time zero, Camtasia refused a result requiring a negative start
-and instructed moving the lower-track media. Leave enough timeline room for
-the estimated offset; retain a pre-sync copy and inspect which clips moved.
+The native **Sync Media** context-menu probe is non-executable historical
+evidence. The two-audio case anchored the lower track and moved the upper track.
+At time zero, Camtasia refused a result requiring a negative start. For
+current work with a measured offset, stage the intended clip starts and
+check transient alignment in decoded local MP4 audio.
 
 Sync changes ordinary clip `start` values; this specimen added no effect or
 new source. Read the saved ticks rather than reconstructing an offset from

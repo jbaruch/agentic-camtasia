@@ -10,7 +10,8 @@ establishes the distinct native workflow and source ownership.
 
 ## Native override and restoration
 
-Cursor Properties → Edit Cursor Path → Create New Path saves directly under
+Historical (non-executable): the UI route Cursor Properties → Edit Cursor Path →
+Create New Path saved directly under
 `ScreenVMFile.parameters.cursorLocation`. It contains `ignoreSource: true` and
 a nonempty `edits` list. Each edit has source-clock integer `time`, a planar
 three-component `value` and optional native `interp`. It has no typed `point`

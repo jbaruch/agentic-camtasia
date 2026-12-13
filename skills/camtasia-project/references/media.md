@@ -1,5 +1,7 @@
 # Media, recording, and rendering
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 ## Source retention
 
 Copy required recordings out of temporary Camtasia storage into a durable
@@ -50,7 +52,7 @@ video/audio, and inspected frames showed the expected replacement source.
 Both earlier bundles and their source hashes were restored unchanged afterward.
 
 For a disposable relocation probe, preserve the original bytes and source
-manifest, close the editor before withholding earlier locations, and verify
+manifest, wait for the editor to exit before withholding earlier locations, and verify
 the new bundle through an independent native reopen/export. Restore originals
 and compare their hashes before finishing. Use the [ownership procedure](helper.md)
 for retained media handles. This exercised source-bin closure does not establish
@@ -184,7 +186,7 @@ media cache continues showing an older version.
 The local demo mixed HDR and SDR media. Its corrected asset was converted to
 SDR BT.709, inherited HDR tags removed, then output primaries/transfer/matrix
 verified. Do not relabel HDR pixels as SDR without a real color transform.
-Native codec acceptance still requires opening the asset in Camtasia; one
+Check codec acceptance with `native_roundtrip.py` and `export.py`. One
 hardware-encoded intermediate failed while a software-encoded version worked.
 
 ## Final evidence

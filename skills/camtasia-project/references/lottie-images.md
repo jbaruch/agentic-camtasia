@@ -69,16 +69,15 @@ slots, other render resources and full project closure remain separate checks.
 
 1. Preserve the original animation, selected PNG and project bundle. Inspect
    each relevant source and stage explicit embeddings to separate files.
-2. Create a new output bundle with the existing required companions. Import the
-   candidate through the matching native editor to obtain its source and clip
-   payload. For a verified template-derived replacement, retain the same-build
-   source/clip constructor, clocks and opaque metadata; use the ordinary
+2. Use a same-build Lua-authored or Camtasia-saved template with the required
+   bundle companions and source/clip constructor. If unavailable, record a
+   residual. Preserve clocks, source identity, holds and opaque metadata in the
    [candidate and guarded apply workflow](helper.md). Recheck source hashes.
 3. Run the project source manifest separately. Inspect image assets in every
    relevant bundled Lottie JSON; the primary manifest does not inspect them.
-4. Save, close, reopen in a fresh matching process and export. Inspect actual
+4. Use `native_roundtrip.py` and `export.py` in a fresh session. Inspect actual
    pixels/audio beside an independent native control. Preserve source hashes.
-5. Close the editor and physically move the owned test bundle to a new path.
+5. Wait for editor exit before moving the owned test bundle to a new path.
    Make the original image location and old bundle path unavailable without
    deleting consumer data. Reopen/export in a fresh process and repeat the
    inspection. Restore withheld inputs after the test.

@@ -1,5 +1,7 @@
 # Project format map
 
+> Historical (non-executable): UI-produced observations in this reference, such as menus, dialogs, checkboxes, computer-use or mouse-helper captures, record how an earlier specimen was made. They are not instructions. Current work uses the non-UI helpers and routes in `native-verification.md`.
+
 This is a working map, not TechSmith's specification. Evidence and upstream
 links are in [sources](sources.md). Match the format and authoring-client build
 before reusing any structure.
@@ -46,8 +48,8 @@ five- and eight-property rich sets; preserve the actual set and its unknown data
 A Mac `.cmproj` bundle contains `project.tscproj`; saved working bundles also
 have `bookmarks.plist`, `docPrefs`, and media/recording directories. Preserve
 these companions. Windows and exported interchange projects may expose a
-standalone `.tscproj`. Legacy `.camproj` is a separate historical format; open
-and migrate it through the editor rather than treating it as current JSON.
+standalone `.tscproj`. Legacy `.camproj` is unsupported. Record a residual
+if the owner cannot supply a project saved by Camtasia Mac 2027.0.2.
 
 Root fields observed locally include `width`, `height`, `version`, `editRate`,
 `videoFormatFrameRate`, `audioFormatSampleRate`, `authoringClientName`,

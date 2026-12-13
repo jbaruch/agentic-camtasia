@@ -5,6 +5,9 @@ staging, supported owners, actions and marker clocks. The helper edits existing
 owners; constructing their source recordings and frozen/stitched arrangements
 retains the [native ownership contract](animations.md#frozen-and-stitched-owners).
 
+Browser and earlier-build checks in this reference are non-executable historical
+evidence. Hotspot player behavior is unverifiable within local MP4 delivery.
+
 ## Native ownership and marker clocks
 
 Camtasia Mac 2026.2.4 / format 10 stores an Interactive Hotspot on a standalone

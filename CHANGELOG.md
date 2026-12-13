@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.75.0 — 2026-12-12
+
+### Added
+
+- Pass `--font-folder` once per staged font directory to `export.py` to render
+  with those fonts without installing them (#111).
+- Use `project.py diff --ignore-ids` to compare top-level clips when Camtasia
+  renumbers IDs and moves external media into the project bundle (#112).
+
+### Changed
+
+- Consecutive native commands now proceed when Camtasia keeps regular media
+  files open under the bundle’s `media/` directory after closing a document (#113).
+
+- Headless export now rejects missing referenced media and missing or dangling
+  timeline source IDs before rendering. Missing files for unused sources no
+  longer block export (#111).
+
+- Support only Camtasia Mac 2027.0.2 and drop UI clicking. Native Lua and
+  roundtrip commands require a single matching editor (build 2027.147) and
+  a Mac project saved by 2027.0.2 in format 10.0. Refusals protect open
+  documents and direct recovery to the retained roundtrip backup.
+- Limit delivery to local export: headless MP4 through `export.py`. Smart
+  Player, web-page export, SCORM/LMS packaging and player checks are out of
+  scope; other formats come from the local MP4 with local ffmpeg. Transparent
+  WebM is out of scope because an MP4 carries no alpha channel.
+- Exclude format conversion, native per-format export variants and Rev/Zoom/cloud
+  integrations from 1.0. Hotspot remaining work (#9) also leaves the gate because
+  it needs Smart Player to verify; existing hotspot JSON authoring stays shipped.
+
 ## 0.74.0 — 2026-12-11
 
 ### Added

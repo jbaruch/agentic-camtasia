@@ -205,8 +205,10 @@ class ReplyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "script.lua:3: boom"):
             native_lua.parse_reply("script.lua:3: boom\n\n--- stderr ---\nx")
 
-    def test_a_timeout_asks_for_approval(self) -> None:
-        with self.assertRaisesRegex(ValueError, "Script Execution Request"):
+    def test_a_timeout_reports_a_modal_as_a_residual(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "Script Execution Request.*report it as a residual"
+        ):
             native_lua.parse_reply("Timed out. Ensure Camtasia has an open project and retry.")
 
     def test_disabled_workflows_name_the_defaults_fix(self) -> None:
@@ -234,8 +236,81 @@ class McpTests(unittest.TestCase):
         self.assertTrue(text.endswith("x.lua]"))
 
     def test_a_server_that_exits_without_answering_refuses(self) -> None:
-        with self.assertRaisesRegex(ValueError, "exited without an answer"):
+        with self.assertRaisesRegex(
+            ValueError, "exited without an answer; repeat the native health check"
+        ):
             self.call(FAKE_MODE="exit", FAKE_TEXT="")
+
+
+class DocumentActionTests(unittest.TestCase):
+    editor = {"app": "/Camtasia.app", "pid": 7}
+    candidate = Path("/disposable.tscproj")
+
+    def test_document_refusals_report_the_reason(self) -> None:
+        for action, refusal in (
+            (
+                "empty",
+                "Other Camtasia documents are open; stop and record the open-documents state as a residual before running a native Lua command",
+            ),
+            ("check", "Expected only the requested project to be open"),
+            ("discard", "Camtasia's open document is not the requested project; nothing was saved"),
+        ):
+            result = subprocess.CompletedProcess([], 1, "", f"execution error: {refusal} (-2700)")
+            with (
+                self.subTest(action=action),
+                patch.object(native_lua.subprocess, "run", return_value=result),
+                self.assertRaisesRegex(ValueError, "Do not retry or write again") as raised,
+            ):
+                native_lua.applescript(action, self.candidate, self.editor)
+            self.assertIn(refusal, str(raised.exception))
+            if action == "empty":
+                self.assertIn(
+                    "record the open-documents state as a residual",
+                    str(raised.exception),
+                )
+            self.assertNotIn("kill ", str(raised.exception))
+
+    def test_preflight_timeout_points_to_failure_procedure(self) -> None:
+        with (
+            patch.object(
+                native_lua.subprocess, "run", side_effect=subprocess.TimeoutExpired("osascript", 90)
+            ),
+            self.assertRaisesRegex(
+                ValueError, r"Camtasia empty did not complete.*Do not retry or write again"
+            ) as raised,
+        ):
+            native_lua.applescript("empty", self.candidate, self.editor)
+        self.assertNotIn("kill ", str(raised.exception))
+
+    def test_apple_event_timeout_points_to_failure_procedure(self) -> None:
+        result = subprocess.CompletedProcess(
+            [], 1, "", "execution error: AppleEvent timed out. (-1712)"
+        )
+        with (
+            patch.object(native_lua.subprocess, "run", return_value=result),
+            self.assertRaisesRegex(
+                ValueError,
+                r"Camtasia save failed.*AppleEvent timed out.*Do not retry or write again.*"
+                r"Observe the operation.*preserve project state and diagnostics.*"
+                r"Run native_health\.py.*Serialized native work and stability.*"
+                r"references/native-verification\.md",
+            ) as raised,
+        ):
+            native_lua.applescript("save", self.candidate, self.editor)
+        for instruction in ("kill ", "relaunch", "rerun", "open -a"):
+            self.assertNotIn(instruction, str(raised.exception))
+
+    def test_open_stall_points_to_failure_procedure(self) -> None:
+        opened = subprocess.CompletedProcess([], 0, "", "")
+        loading = subprocess.CompletedProcess([], 1, "", "execution error: still loading (3)")
+        with (
+            patch.object(native_lua.subprocess, "run", side_effect=[opened, loading]),
+            patch.object(native_lua.time, "monotonic", side_effect=[0, 1]),
+            self.assertRaisesRegex(
+                ValueError, r"did not finish opening.*Do not retry or write again"
+            ),
+        ):
+            native_lua.open_document(self.candidate, self.editor, wait=0)
 
 
 class SessionTests(unittest.TestCase):
@@ -272,11 +347,82 @@ class SessionTests(unittest.TestCase):
             native_lua.session(self.project, "", True, None, 5)
         self.assertEqual(self.actions, [])
 
-    def test_a_failed_open_still_closes_the_document_unsaved(self) -> None:
+    def test_a_failed_open_leaves_the_document_alone(self) -> None:
         with patch.object(native_lua, "open_document", side_effect=ValueError("stalled")):
             with self.assertRaisesRegex(ValueError, "stalled"):
                 native_lua.session(self.project, "", True, None, 5)
-        self.assertEqual(self.actions, ["empty", "discard"])
+        self.assertEqual(self.actions, ["empty"])
+
+    def test_edit_removes_only_a_preflight_failure(self) -> None:
+        output = self.project.with_name("invalid.tscproj")
+        args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+        self.validate.return_value = {"ok": False, "errors": ["broken"]}
+        with self.assertRaisesRegex(ValueError, "broken"):
+            native_lua.edit(self.project, "", args)
+        self.assertFalse(output.exists())
+        self.assertEqual(self.actions, [])
+
+    def test_timeouts_preserve_the_candidate_and_stop_document_commands(self) -> None:
+        original = self.project.read_bytes()
+        for stage in ("script", "save"):
+            output = self.project.with_name(stage + ".tscproj")
+            args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+            self.actions.clear()
+
+            def command(action, path, editor):
+                self.record(action)
+                if action == "save":
+                    path.write_bytes(b"save in progress")
+                    raise ValueError(
+                        f"AppleEvent timed out. {native_lua.native_roundtrip.editor_recovery()}"
+                    )
+                return True
+
+            reply = "Timed out" if stage == "script" else native_lua.SENTINEL + "{}"
+            with (
+                self.subTest(stage=stage),
+                patch.object(native_lua, "open_document"),
+                patch.object(native_lua, "applescript", side_effect=command),
+                patch.object(native_lua, "call_mcp", return_value=reply),
+                self.assertRaisesRegex(ValueError, "native-verification.md") as error,
+            ):
+                native_lua.edit(self.project, "", args)
+            self.assertIn(str(output.resolve()), str(error.exception))
+            self.assertEqual(str(error.exception).count("native-verification.md"), 1)
+            self.assertEqual(self.actions, ["empty"] if stage == "script" else ["empty", "save"])
+            self.assertEqual(
+                output.read_bytes(), original if stage == "script" else b"save in progress"
+            )
+            self.assertEqual(self.project.read_bytes(), original)
+
+    def test_read_only_close_timeout_does_not_retry_discard(self) -> None:
+        with (
+            patch.object(native_lua, "open_document"),
+            patch.object(native_lua, "call_mcp", return_value=native_lua.SENTINEL + "{}"),
+            patch.object(
+                native_lua,
+                "applescript",
+                side_effect=[True, subprocess.TimeoutExpired("osascript", 90)],
+            ) as commands,
+            self.assertRaisesRegex(ValueError, "native-verification.md"),
+        ):
+            native_lua.session(self.project, "", False, None, 5)
+        self.assertEqual([call.args[0] for call in commands.call_args_list], ["empty", "discard"])
+
+    def test_missing_mcp_names_the_supported_build_before_editor_automation(self) -> None:
+        server = self.project.parent / "Camtasia.app/Contents/Resources/CamtasiaMCP"
+        server.unlink()
+        with (
+            patch.object(native_lua, "open_document") as open_document,
+            self.assertRaisesRegex(
+                ValueError,
+                r"no executable CamtasiaMCP; use Camtasia Mac 2027\.0\.2 "
+                r"\(build 2027\.147, project format 10\.0\)",
+            ),
+        ):
+            native_lua.session(self.project, "", True, None, 5)
+        open_document.assert_not_called()
+        self.assertEqual(self.actions, [])
 
     def test_a_successful_script_saves_and_returns_its_result(self) -> None:
         reply = native_lua.SENTINEL + '{"after": 1}'
@@ -311,7 +457,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report["owner"], native_lua.OWNER)
         self.assertTrue(report["mismatches"])
 
-    def test_construct_writes_a_candidate_and_removes_it_on_failure(self) -> None:
+    def test_construct_keeps_candidates_after_native_execution(self) -> None:
         candidate = self.root / "candidate.tscproj"
 
         def saved(path, *_):
@@ -333,7 +479,7 @@ class CommandTests(unittest.TestCase):
                 "--output", str(failing),
             )  # fmt: skip
         self.assertEqual(code, 1)
-        self.assertFalse(failing.exists())
+        self.assertEqual(failing.read_bytes(), self.project.read_bytes())
         invalid = self.root / "invalid.tscproj"
         rejected = patch.object(
             native_lua.project, "validate", return_value={"ok": False, "errors": ["broken"]}
@@ -345,7 +491,28 @@ class CommandTests(unittest.TestCase):
             )  # fmt: skip
         self.assertEqual(code, 1)
         self.assertIn("fails validation: broken", report["error"])
-        self.assertFalse(invalid.exists())
+        self.assertEqual(invalid.read_bytes(), self.project.read_bytes())
+
+    def test_unreadable_native_save_retains_candidate_with_recovery(self) -> None:
+        candidate = self.root / "unreadable.tscproj"
+
+        def corrupt(path, *_):
+            path.write_text("{not json")
+            return {"before": 0, "after": 1}, {"app": "x"}
+
+        with patch.object(native_lua, "session", side_effect=corrupt):
+            code, report = self.run_main(
+                "construct", str(self.project), "--clip-id", "4", "--effect", "Glow",
+                "--output", str(candidate),
+            )  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertTrue(candidate.exists())
+        for text in (
+            f"Preserve {candidate}",
+            "Do not retry or write again from unknown state",
+            "'Serialized native work and stability' section of references/native-verification.md",
+        ):
+            self.assertIn(text, report["error"])
 
     def test_candidates_must_be_new_files_beside_the_project(self) -> None:
         (self.root / "taken.tscproj").write_text("{}")
@@ -383,7 +550,10 @@ class CommandTests(unittest.TestCase):
         self.project.write_text(json.dumps(self.doc))
         code, report = self.run_main("inventory", str(self.project))
         self.assertEqual(code, 1)
-        self.assertIn("format-10", report["error"])
+        self.assertIn(
+            "Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0)", report["error"]
+        )
+        self.assertIn("owner must first open and save an older project", report["error"])
         with self.assertRaises(SystemExit) as raised:
             with contextlib.redirect_stderr(io.StringIO()):
                 native_lua.main(["construct", str(self.project), "--clip-id", "4"])

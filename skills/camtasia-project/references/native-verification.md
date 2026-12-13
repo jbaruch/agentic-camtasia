@@ -1,39 +1,23 @@
 # Native verification and schema compatibility
 
-Target: Camtasia **2025.0.3 for Mac**, project format **9.0**.
-The separate [Mac version guide](mac-versions.md) records the additional
-2026.2.4 and 2026.2.5 / format-10 profiles, native conversion, Tiling, and recorded-cursor
-smoothing evidence. Select the matching profile explicitly.
-Verification session: 2026-10-23. Probe projects use generated color-bar video,
-a sine-wave audio track, and synthetic text. The person-segmentation test uses
-a short local camera extract; it is excluded from distribution. Original demo
-projects stay intact.
+Select **Camtasia Mac 2027.0.2, build 2027.147, project format 10.0**.
+Use the sole running editor’s absolute bundle path and a disposable project
+with Mac authoring version `2027.0.2`. See the
+[Mac 2027.0.2 upgrade checks](mac-versions.md#mac-202702-upgrade-checks) for the
+native save, schema and render results on this build.
 
 ## Schema baseline
 
-The researched pycamtasia schema is pinned to commit
-`443a41e37cddb460c0aa6e046c951cb17f241bf3`, SHA-256
+The pycamtasia schema is pinned to commit
+`443a41e37cddb460c0aa6e046c951cb17f241bf3` and SHA-256
 `e8df2fab865f9a42b953985c01a47bfc898da3641b50dc7d0af80af53794f08a`.
-The schema-audit helper fetches and checks these exact bytes. Its profile adds
-only corrections supported by this target editor's saved documents:
+The auditor verifies those exact bytes. The Mac 2027.0.2 profile applies the
+format-10 corrections documented in the [Mac build guide](mac-versions.md)
+to that exact authoring identity and format. A native 2027.0.2 save passed the
+profile. Its raw upstream report still flags the known `transcriptionSet`
+omission.
 
-| Upstream constraint | Observed native result | Profile correction |
-| --- | --- | --- |
-| Root requires `sourceBin` | A new empty project saves without that key. | Make that key optional; source references still require semantic validation. |
-| Timeline rejects `metadata` | Existing format-9 projects carry recording-dimension metadata. | Admit an object-valued timeline metadata property. |
-| Ordinary-effect enum omits `Border` | Native saves retain `Border`; export accepts the project. The full-canvas probe does not expose an outer outline. | Add the saved identifier to that enum; test visible border geometry separately. |
-| Ordinary-effect enum omits `Colorize` | Native saves retain `Colorize`; an export renders the color change. | Add the identifier to that enum. |
-| Media union omits `Caption` | Dedicated SRT import creates a standalone `Caption` node with `parameters.captionData`; saved output renders both cues. | Add a strict branch for the observed unstyled point-caption clip. |
-| Callout-kind enum omits `TypeWinPixelate` and `TypeWinHighlighter` | Native annotation presets save and render pixelation and highlighting. | Add the two observed kind identifiers. |
-| Ordinary-effect enum omits `CursorPath`, `CursorHilight`, `ChromaKey`, and `DeviceFrameEffect` | Native UI operations save these identifiers; inspected native exports show cursor motion/highlight, corrected keying, and a desktop device frame. | Add those identifiers without relaxing other effect constraints. |
-| Added `Caption` branch initially admitted numeric scalars only | A trimmed, 2× native caption save retains scalar `"1/2"`; native SRT export confirms its time mapping. | Admit positive integer-ratio strings as well as positive numbers; reject zero denominators and nonpositive values. |
-| Ordinary-effect enum omits `BlurRegion`, `Tonal`, `FreezeRegion`, `Pixelate`, `MediaPath`, `Sketch`, `Reflection`, and `Sepia` | Native preset application, save/reopen, and inspected exports establish region blur/freeze, tint, mosaic, motion path, outlines, reflection, and sepia. | Add those exact identifiers; preserve other effect constraints. See [effect contracts](advanced-features.md#region-color-and-movement-effects). |
-
-The profile is restricted to the exact authoring-client identity and format.
-It retains type checks, other enums, required fields, and unknown-property
-rejections. It does not set `additionalProperties: true` across the schema.
-
-The separate format-10 Mac 2026.2.4 profile also permits omitted Callout
+The format-10 correction set permits omitted Callout
 `metadata`, as observed in the [Quick Property helper verification](quick-properties.md#helper-verification).
 Present metadata retains its object type; other required fields and unknown
 properties keep their original checks. Raw community errors remain visible.
@@ -44,7 +28,8 @@ owns the read-only Group-only ancestry exception. Root Caption metadata stays
 required; present metadata still requires an object. Original documents and raw
 community-schema checks retain their actual saved fields.
 
-Native ordinary AV/audio and moving-recording stitching on Mac 2026.2.4 moves audio-owned closed cues into
+Historical Mac 2026.2.4 saves moved audio-owned closed cues from ordinary
+AV/audio and moving-recording stitches into
 `StitchedMedia.parameters.captions`; see [stitched captions](captions.md#ordinary-av-stitched-caption-clocks).
 The format-10 profile replaces only that clip family's parameter-map reference
 with a map admitting the existing strict caption-point schema at `captions`.
@@ -61,20 +46,199 @@ profile admits the existing strict caption-point schema only at that owner's
 `captions` property. Other parameters and recording-specific types retain their
 upstream checks. The generic parameter map remains unchanged.
 
-Resolve this skill directory to absolute `camtasia_skill_root`, then run:
+Resolve the loaded `camtasia-project` skill directory to an absolute path and
+substitute it for `{camtasia_skill_root}`.
 
 ```bash
 uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/schema_audit.py" fetch --out "<schema-cache.json>"
-uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/schema_audit.py" check --schema "<schema-cache.json>" --profile mac-2025.0.3 "<project>"
+uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/schema_audit.py" check --schema "<schema-cache.json>" --profile mac-2027.0.2 "<project>"
 ```
 
 Omit `--profile` to test strict upstream conformance. Output separates
 `upstreamErrors`, corrected `errors`, and `nativeCompatibilityErrors`. Exit 0
-means those checks pass; exit 1 reports failure and exit 2 is invalid CLI usage.
-`fetch` never executes downloaded data and refuses an unexpected hash or a
-different file already occupying the cache path.
+means those checks pass. Exit 1 reports failure and exit 2 is invalid CLI usage.
+`fetch` verifies the pinned hash and refuses a different file already occupying
+the cache path.
+
+## Serialized native work and stability
+
+Run one native verification project at a time. Check free disk space and the
+working directory size before staging each disposable batch. Run the read-only
+preflight before native operations.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_health.py"
+```
+
+Use the script's module contract for health criteria. On success, exit 0 writes
+one JSON object to stdout with `ok` set to true, an empty `problems` list,
+`thumbnailerPids`, `editorPids`, `editorProcesses`, `privacyService` and
+`limits`. On preflight failure, exit 1 writes a `Native health:` diagnostic to
+stderr and a JSON object on stdout with only `ok` set to false and `error`
+containing the same diagnostic. Invalid arguments exit 2 with argparse output
+on stderr.
+
+Stop native work on a failed preflight. From a successful report, record the
+owned editor PID and the privacy-service PID. Pass the first healthy privacy PID with `--expected-tcc-pid` on later
+preflights in the same session. Check health again after each native operation.
+
+On failure, observe any operation in progress. Stop further writes and preserve
+the named backup, candidate, recovery files, export output and diagnostics.
+For a stalled editor, collect a read-only process sample if available.
+Run `native_health.py` to check editor and privacy-service health. Confirm
+one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
+to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
+open-documents state as a residual (no non-UI route closes another person's documents). Record any blocking prompt as a residual with its
+smallest probe.
+
+Once stable, use `project.py validate` on the candidate and `project.py diff`
+with the backup first and candidate second. If the saved JSON is unreadable,
+restage a new candidate from the preserved backup after investigation.
+
+The save/reopen adapter records `nativeHealth.before` and
+`nativeHealth.after`. A failed preflight leaves the candidate and backup
+directory untouched. A failed post-save check names the retained backup.
+Inspect that state before scheduling any additional editor work.
+
+## Native adapter procedure
+
+Resolve `{camtasia_skill_root}` to the loaded skill's absolute directory.
+Use a same-build Camtasia-saved reference or a Lua-authored reference saved
+through AppleScript. Compare the separate candidate at the same seek points
+and with matching export settings.
+
+1. Prepare a closed, disposable candidate with resolved source paths. Start
+   the exact editor using `open -a "<absolute-editor-app-path>"` if it is not
+   already running. Use the sole editor with no other documents and complete
+   the [Lua setup](native-lua.md#enabling-it). Run the
+   [health preflight](#serialized-native-work-and-stability).
+   Validate the `native_lua.applescript` document layer on the disposable
+   candidate. Use its absolute path and the exact running app bundle.
+
+   ```bash
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" empty "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   open -a "<absolute-editor-app-path>" "<absolute-candidate-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" check "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" discard "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" empty "<absolute-candidate-path>" "<absolute-editor-app-path>"
+   ```
+
+   Require exit 0 and the exact candidate path on stdout from each document
+   command. The first and last commands confirm zero open documents, `check`
+   confirms the only open document, and `discard` closes it without saving.
+   To exercise `save`, repeat open and check on an authorized disposable copy,
+   substitute `save` for `discard`, then verify the saved JSON and the empty
+   document state. Follow the [document command failure contract](native-lua.md#document-commands)
+   before retrying. Pass when the exact 2027 editor completes these operations
+   via commands alone.
+2. Validate `native_roundtrip.applescript` through the backed-up save/reopen adapter.
+
+   ```bash
+   python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>" --editor-app "<absolute-editor-app-path>"
+   ```
+
+   The adapter takes a closed project or bundle and the running app path.
+   It backs up the original JSON beside the project file and invokes the
+   AppleScript for two open/save/close cycles. The AppleScript prints the
+   supplied candidate path on success. The adapter prints one JSON report
+   with `ok`, `saveReopen`, `backup`, before/after hashes, editor, health and
+   structural validation. Require exit 0, `ok: true`, `saveReopen: true`, the
+   original-byte backup and the exact 2027 editor, with both cycles completed
+   without UI interaction. Check the saved JSON for repairs, source-path
+   changes or altered feature data. Read clip IDs again after saving.
+   Exit 1 reports a failed validation or invocation. For invocation errors,
+   stdout carries `ok: false` and `error`, and stderr provides diagnostics.
+   Correct structural and editor preflight errors. Preserve any named backup
+   and follow the recovery procedure after a timeout or native failure.
+   Exit 2 indicates invalid CLI arguments.
+3. Validate Lua execution through CamtasiaMCP, which invokes
+   `Camtasia --run-lua SCRIPT`. Use the closed saved candidate and the exact
+   app. Give each frame a new PNG path. Replace the example `--time` value
+   with a seek point inside the timeline, in seconds or rational seconds.
+
+   ```bash
+   python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<candidate>" --editor-app "<absolute-editor-app-path>"
+   python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<candidate>" --time 2.5 --output "<new.png>" --editor-app "<absolute-editor-app-path>"
+   ```
+
+   Both commands open the project, run Lua, then close without saving.
+   Stdout is one JSON report per completed command, with `ok`, editor and
+   project identity, plus clip count and `mismatches` for readback or output
+   path and ticks for frame. Frame publishes the requested PNG. Exit 1 with
+   a stdout report indicates readback mismatches. Operational failures exit 1
+   with a JSON diagnostic on stderr. Exit 2 indicates invalid CLI arguments.
+   Investigate mismatches against saved JSON, choose a fresh path for output
+   collisions and follow the recovery procedure for native failures. Record
+   an unanswered script request as a residual.
+
+   Pass when both commands exit 0 on the exact 2027 editor without approval
+   prompts or UI interaction, readback has an empty `mismatches` list and each
+   PNG is readable. Compare frames at changed boundaries and animation
+   endpoints with the reference. Use saved JSON and output probes for
+   properties outside top-level readback.
+4. Validate CLExporter through the headless export wrapper. Use a saved
+   format-10.0 candidate, the exact app bundle and a new MP4 path with an
+   existing parent directory. Inspect the streams and decode picture and audio.
+
+   ```bash
+   python3 -B "{camtasia_skill_root}/scripts/export.py" "<candidate>" --app "<absolute-editor-app-path>" --output "<new.mp4>"
+   ffprobe -v error -show_format -show_streams -of json "<new.mp4>"
+   ffmpeg -nostdin -v error -xerror -i "<new.mp4>" -map 0:v:0 -map '0:a?' -f null -
+   ```
+
+   The wrapper renders in a temporary sibling directory and publishes the
+   MP4 on success. It leaves the project, source media and app untouched. Exit 0 prints one JSON report with app identity, settings,
+   project and output hashes, output path and byte count, exporter exit and
+   timing. Exit 1 reports refusal, I/O error or timeout as JSON on stderr.
+   Correct the input, app, font folder or output path indicated by the diagnostic and use
+   the recovery procedure after a timeout. Exit 2 reports invalid CLI usage
+   as JSON on stderr.
+
+   On Mac 2027.0.2 (2027.147), CLExporter returned exit 3 and produced
+   decodable MP4s for a valid control, a missing source rendered black and
+   an unknown effect silently dropped. The [wrapper](helper.md#headless-export)
+   checks timeline sources and rejects the missing source's
+   `No such file or directory` diagnostic on stderr. Compare saved effect
+   names with the same build's native inventory before rendering.
+
+   Pass when the exact 2027 app's CLExporter completes without UI interaction,
+   the resulting MP4 decodes without errors and stream inspection shows the
+   expected duration, dimensions and streams. Check audio
+   presence against the project and compare the decoded frames and affected
+   audio with the same-build reference. Record refusals, mismatches and any
+   pending verification. Interactive player behavior is out of scope and
+   unverifiable.
+
+The platform-bound testing carve-out applies to live Camtasia execution of
+`native_lua.applescript` (step 1), `native_roundtrip.applescript` (step 2),
+CamtasiaMCP/`Camtasia --run-lua` (step 3) and CLExporter (step 4). The
+Python adapters' boundary behavior is unit-tested. Save/reopen and export
+report `renderVerified: false`. Use the decoded output checks for picture
+and audio evidence.
+
+## Historical schema observations
+
+These Mac 2025.0.3 / format-9 results record the origin of earlier compatibility
+corrections as non-executable historical evidence. The current profile is
+`mac-2027.0.2`.
+
+| Upstream constraint | Observed native result | Profile correction |
+| --- | --- | --- |
+| Root requires `sourceBin` | A new empty project saves without that key. | Make that key optional; source references still require semantic validation. |
+| Timeline rejects `metadata` | Existing format-9 projects carry recording-dimension metadata. | Admit an object-valued timeline metadata property. |
+| Ordinary-effect enum omits `Border` | Native saves retain `Border`; export accepts the project. The full-canvas probe does not expose an outer outline. | Add the saved identifier to that enum; test visible border geometry separately. |
+| Ordinary-effect enum omits `Colorize` | Native saves retain `Colorize`; an export renders the color change. | Add the identifier to that enum. |
+| Media union omits `Caption` | Dedicated SRT import creates a standalone `Caption` node with `parameters.captionData`; saved output renders both cues. | Add a strict branch for the observed unstyled point-caption clip. |
+| Callout-kind enum omits `TypeWinPixelate` and `TypeWinHighlighter` | Native annotation presets save and render pixelation and highlighting. | Add the two observed kind identifiers. |
+| Ordinary-effect enum omits `CursorPath`, `CursorHilight`, `ChromaKey`, and `DeviceFrameEffect` | Earlier native saves retained these identifiers; inspected native exports show cursor motion/highlight, corrected keying, and a desktop device frame. | Add those identifiers without relaxing other effect constraints. |
+| Added `Caption` branch initially admitted numeric scalars only | A trimmed, 2× native caption save retains scalar `"1/2"`; native SRT export confirms its time mapping. | Admit positive integer-ratio strings as well as positive numbers; reject zero denominators and nonpositive values. |
+| Ordinary-effect enum omits `BlurRegion`, `Tonal`, `FreezeRegion`, `Pixelate`, `MediaPath`, `Sketch`, `Reflection`, and `Sepia` | Native preset application, save/reopen, and inspected exports establish region blur/freeze, tint, mosaic, motion path, outlines, reflection, and sepia. | Add those exact identifiers; preserve other effect constraints. See [effect contracts](advanced-features.md#region-color-and-movement-effects). |
 
 ## Findings that structural conformance misses
+
+These Mac 2025/2026 probes are non-executable historical evidence of known
+failure shapes. Confirm feature behavior on the supported build using the
+commands above.
 
 **Later scene entries can be discarded on save.** The exact-build
 [caption-scene contract](captions.md#sequencing-caption-scenes) records the
@@ -105,7 +269,6 @@ that stack does not establish a cloud-service fault. A copied fixture differing
 only at those two index fields opened and saved normally. The helper now rejects
 duplicate present integer indices within each scene or Group's sibling tracks.
 It does not infer contiguous indices or compare different parent containers.
-Evidence is `matte-owners-native-checks.json` and the retained opening diagnostic.
 
 **A valid list of overlays can still collide on a native lane.** A format-10
 Mac 2026.2.4 vertical candidate passed the community schema/profile and core
@@ -135,9 +298,8 @@ exported through the native renderer after the keyframe correction.
 
 **Behavior acceptance is not correct phase timing.** Lengthening each generated
 text clip to eight seconds left the community effect's duration at 0.8 seconds;
-Reveal remained invisible and Sliding disappeared early. A native Reveal applied
-through the editor's preset context menu → Add to Selected Media serialized
-`start: 0`, duration equal to the eight-second clip, different in/out type values,
+Reveal remained invisible and Sliding disappeared early. The native Reveal
+serialized `start: 0`, a duration of eight seconds, different in/out type values,
 and an actual Reveal center phase. That native control rendered visible text.
 A second seven-label comparison used the native Reveal phases and matched each
 effect's start/duration to its clip-local interval. All seven labels were visible
@@ -181,8 +343,6 @@ native burned-in captions. The caption reference records the actual paths and
 clock observation. A subsequent dedicated SRT import produced a standalone
 `Caption` clip with `parameters.captionData`, rather than the audio-child path.
 Its two cues saved and rendered the expected texts at two and six seconds.
-A follow-up native web export also passed local CC-toggle and cue-text
-checks; the caption reference records the export-mode constraint.
 
 **An exported effect can be outside the visible canvas.** Full-canvas border
 and shadow probes exported, but their inspected frames did not expose the outer
@@ -224,239 +384,13 @@ alone does not establish which visible content the renderer will use.
 **The scripting dictionary includes unreliable hidden commands.** Reading
 the advertised project width failed with an AppleEvent handler error; adding
 media through an empty track's hidden scripting handler crashed in
-`NSScriptCommand`. The shipped native adapter uses the exercised standard
-document open/save/close operations and verifies the document URL before save.
-
-## Serialized native work and stability
-
-On macOS, a CUA app binding can leave the application in the background.
-Window Raise alone did not restore Chrome's native exit control in the resume
-probe. Use CUA Finder to open a new task-owned window, select the installed app
-bundle through Go to Folder, and invoke its observed **Open Finder item** action.
-Recheck the exact owned project/tab before continuing. Opening the installed
-Chrome app restored the native button's action. Close the task-owned Finder
-window after verification. This is an observed activation recovery, not a
-reason to repeat successful feature edits through UI.
-
-The Mac 2026.2.4 native accessibility `playheadSlider` uses project ticks,
-not seconds. The observed four-second position is `2822400000` at edit rate
-`705600000`; setting its value to `4` stays within the displayed first frame.
-Confirm the editor's DurationLabel before a timing-sensitive native capture.
-The exported browser player's progress slider uses seconds instead. Do not
-transfer units between these surfaces.
-
-Use one native verification project at a time. Before automation, run the
-read-only preflight with the loaded skill root:
-
-```bash
-python3 -B "{camtasia_skill_root}/scripts/native_health.py"
-```
-
-It emits `ok`, `problems`, native process identities, and system privacy-service
-status. On macOS 27, launchd reports the privacy service's `last exit reason`
-instead of an exit code; a pressured jetsam idle exit is accepted only when the
-service declares pressured-exit support. Failure exits 1 and forbids scheduling the next native operation;
-invalid CLI arguments exit 2. See the script's module contract for its health
-criteria. It never launches/kills apps, resets permissions, or restarts services.
-For a continuing automation session, pass the first successful result's privacy
-PID with `--expected-tcc-pid` on subsequent checks. Re-observe health after the
-native operation; a preflight cannot guarantee future operating-system health.
-
-Process health does not establish editor responsiveness. If UI observation or
-an AppleScript request times out, observe that same operation before sending
-more input. Do not repeat an open, export, or write from an unknown state.
-Retain a read-only process sample when available. A normal app restart must
-include the recorded editor PID exiting and a new exact-bundle PID appearing;
-closing a document or returning to Welcome does not establish a restart.
-
-For sustained disposable tests, keep native groups short and quit normally
-between groups after saving and closing the owned documents. On this build, a
-long-running session separately stalled in tooltip/WebKit initialization and
-system-power registration while opening a document, with a healthy privacy
-service and no thumbnailers. Shorter sessions are an operational precaution,
-not proof of the internal cause or a permanent fix. Verify the old process has
-exited before starting the same exact app again; retain completed renders.
-
-The Mac 2026.2.5 caption font-style check recovered a confirmed unresponsive
-cold open with the owned input byte-identical. After the old editor exited,
-the new exact-bundle process first created, saved and closed a disposable empty
-project, then opened the unchanged caption input and completed its native
-style/Group renders. This is one observed startup sequence, not a permanent
-fix or proof that font data caused the preview/font-layout waits. Preserve the
-input and require an authoritative responsiveness check before recovery.
-
-Media import can also stop responding before it reaches source decoding. A
-Mac 2026.2.4 import of a local MP4 under `/private/tmp` blocked in
-`SourceManager.autoProxyFilesIfNecessary` → `NSURL(CloudDrive).isOnOneDrive`
-→ dictionary file read → filesystem `open`. Read-only document queries timed
-out while the process/privacy preflight still passed. That preflight does not
-certify editor responsiveness. The sample does not identify the blocked read's
-path, establish that the imported source is cloud-hosted, or prove a corrupt
-media file. Apply the timeout/recovery procedure above; preserve the selected
-source path and sample rather than repeating the import or changing cloud
-configuration from this stack alone.
-
-The media Quick Property investigation encountered the same main-thread import
-stack. Its saved project remained byte-identical, while `~project.tscproj` had
-already recorded the new source. Native Activity Monitor selected only the exact
-hung test PID for Force Quit. The helper refused an offline candidate with that
-recovery data present. After preserving it, native Project Recovered → Open
-retained the import; Save bundled the source, without another import or cloud
-configuration change. The new exact-bundle process later completed native
-reopen/export and normal Quit. Retain recovery bytes and inspect the native
-prompt rather than deleting them to satisfy a closed-project check.
-
-The direct-Library comparison repeated this recovery for three unique local
-inputs: MP4, stereo WAV and PNG. Each ordinary import stalled in the same
-OneDrive-classification/read stack after recording its source. Each saved and
-recovery bundle was independently preserved before native Activity Monitor
-quit only that hung PID; native recovery/save retained the input without a
-second import. The finished three-source ordinary-import and Library recipients
-both completed fresh-process save/reopen/render pairs with positive bundled AV
-handles and matched output. No cloud setting or system service was changed.
-This demonstrates recovery of these three imports, not a permanent import fix
-or identification of the unknown blocked file path.
-
-A separate Mac 2026.2.4 close operation stalled after its native export had
-returned successfully. The main thread was destroying audio preview and
-waiting through PortAudio stop, `AudioOutputUnitStop`, and CoreAudio
-`StopIOProc` on a mutex. Read-only document queries timed out with healthy
-privacy-service state and no thumbnailers. Retain the completed export proof;
-closing the document is still incomplete. Preserve the sample and use the
-same editor-recovery procedure above. This stack does not identify a failed
-audio device or prove another desktop watchdog.
-
-A missing computer-use window is not by itself an editor hang. If the OS reports
-the desktop locked while a read-only document query responds, retain the active
-document/export state and wait for desktop access. Do not restart the editor,
-re-export, or certify completion solely from a movie's presence. Re-observe the
-same owned window after unlocking and finish the pending operation's checks.
-
-The save/reopen adapter performs these checks before native execution and after
-it returns. Its result includes `nativeHealth.before` and `nativeHealth.after`.
-A failed initial check leaves the candidate and backup directory untouched.
-A failed post-save check names the retained original backup; the candidate may
-already contain a native save. Stop further editor work and inspect that state.
-
-The adapter also requires one running Camtasia editor. It resolves that
-process's executable and app-bundle metadata, verifies the Mac authoring build,
-and checks the format for the shipped exact-build profiles before backup or
-native calls. `--editor-app "<absolute-Camtasia.app>"` optionally requires that
-exact running bundle. The adapter does not choose an installation by display
-name or launch a different build. Unknown author identities and conversions use
-the explicit editor workflow in [Mac versions](mac-versions.md).
-
-The selected bundle path is passed to the native invocation. AppleScript's
-`using terms from` supplies compile-time vocabulary; its runtime `tell` target
-is the verified app path. [Apple's terminology/target distinction](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_control_statements.html)
-The native layer requires no other documents before each open and verifies the
-candidate URL before save. A changed editor process, authoring identity, or
-project format fails verification and names the retained backup.
-
-If the desktop hangs, the privacy service restarts, or native helpers persist,
-stop native automation and continue independent file/schema work. Preserve
-current projects and diagnostic reports. Do not retry a failed preview/batch
-workflow, reset licensing/permissions, or restart system services as recovery.
-Resume with a healthy preflight and a single disposable project after the
-failure has been investigated. Use normal editor cancellation/quit to stop an
-idle owned test session; do not discard another person's unsaved document.
-
-On the observed 2026.2.4 installation, adding 25 projects to the native Batch
-Export picker twice coincided with WindowServer watchdog failures. Each report
-contains over 270 `CLThumbnailer` processes, and WindowServer's main thread was
-waiting for the throttled system privacy service on its ListenEvent preflight
-queue. This establishes the failure pattern, not Camtasia as its sole cause.
-Avoid Batch Export and the multi-preview Export History workflow during
-verification on an installation showing this pattern. Use individual local
-exports and capture their completion dialogs and actual output streams.
-If a completion dialog is not exposed, retain the exact native destination,
-export options, and observed return to the expected editor document. Decode the
-whole actual output and verify its duration, dimensions, video, and audio.
-Record that evidence path explicitly; do not invent a completion dialog or
-open Export History to fill the observation gap. Independently close/reopen the
-saved project and repeat the export before accepting persistence.
-Earlier completed batch comparisons remain scoped evidence; they do not certify
-that a long automated batch session is stable.
-
-The native Welcome window can cover an existing editor/export panel. A Welcome
-observation alone does not prove the project closed or export stopped. Inspect
-**Window**, select the exact expected project entry, and reobserve its document
-or pending panel before continuing. Never repeat an export from a tool timeout
-without checking the destination, output files, and current native state.
-
-A Mac 2026.2.4 save invoked from an active nested MacKey capture view stalled
-while generating its project thumbnail. The process sample retained
-`KeystrokeCaptureView becomeFirstResponder` and
-`HomeMetadata generateThumbnailForDocument` → frame-generator `waitForResponse`;
-Activity Monitor marked the exact editor PID Not Responding. Programmatic
-checkbox actions had changed values without releasing the custom key field;
-Command-S was still captured as key data. A menu Save did not resolve that state.
-Saved/recovery documents for both open projects were preserved before native
-Activity Monitor quit only that verified PID. After its observed exit, the same
-bundle restarted with a new PID. Native recovery Open restored the original
-project exactly from its preserved live bytes and retained the owned Command-B
-edit. Saving without active key capture and independent reopen/export then
-succeeded. This is a recovered interaction failure, not proof of invalid Group
-JSON or a permanent editor fix. See [Group keystroke verification](advanced-features.md#group-contained-keystroke-edits).
-
-The effect-curve investigation reproduced the OneDrive-classification stall in
-an initial source-free **Save As** operation. The sampled main thread reached
-`EditorDocument panel:userEnteredFilename:confirmed:` → `isOnOneDrive` → a
-blocked filesystem `open`. Only the owned disposable editor PID was force quit.
-Native recovery exposed the shape in its temporary project; its bytes were
-preserved to a separate owned bundle before closing the temporary copy. Opening
-that existing bundle avoided the filename-panel path; ordinary saves and local
-exports then completed. This does not establish a permanent fix or identify
-the unknown blocked file. Curve serialization and output findings are in the
-[effect-curve contract](advanced-features.md#visual-effect-parameter-curves).
-
-## Native adapter procedure
-
-The Platform-Bound Untestable Carve-Out covers two interactions. The first is
-`scripts/native_roundtrip.applescript`. Its exempt interaction is execution
-inside Camtasia: open the requested document, save/close it, reopen it, and
-save/close it again. Its Python caller's parsing, ownership checks, backups,
-response validation, and failure handling have ordinary unit tests.
-The second is the bundled `CLExporter` process that `scripts/export.py` runs:
-its rendering is exempt, while settings, arguments, success detection,
-partial-file cleanup and refusals are tested against a stand-in exporter.
-
-On Camtasia Mac 2027.0.2 (2027.147), `CLExporter` returned exit 3 and produced
-decodable MP4s for a valid control, a missing source rendered black, and an
-unknown effect that was silently dropped. The missing source emitted
-`No such file or directory (os error 2)` on stderr. The
-[export wrapper](helper.md#headless-export) checks source availability and
-rejects that diagnostic. Exit 3 alone is insufficient. Before export, compare
-the saved effect names with the matching build's native inventory. To verify
-success, decode the output and compare its frames and audio against the
-expected content, using a native control where available.
-
-1. Start the candidate's matching Camtasia Mac build and close its other
-   documents. Use a disposable, closed candidate with valid source paths.
-2. Run `python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>"`.
-3. Confirm it reports the candidate path, original-byte backup, before/after
-   hashes, selected `editor.app`/`pid`/`version`, `saveReopen: true`, and a passing
-   structural report. Wrong bundle/build/known format must refuse before backup
-   and native execution. The same editor PID must remain across the operation.
-4. Open the candidate in Camtasia. Confirm expected tracks, clips, source
-   selections, and native effects. Check any repair or missing-media dialog.
-5. Export a local movie. An unsupported-feature warning fails feature support
-   even when the earlier save/reopen succeeded.
-6. Inspect the rendered frames at changed boundaries and animation endpoints;
-   listen to changed audio and verify the requested visible or audible effect.
-
-A pass requires the relevant native observations, not merely successful
-AppleScript execution. The adapter deliberately reports `renderVerified: false`;
-the invoking workflow continues through export and inspection.
-
-The exact-bundle revision passed this procedure on Mac 2026.2.4 / format 10
-with both 2025 and 2026 bundles installed. Two native save/close cycles retained
-the original-byte backup and project state apart from a source cache timestamp.
-Independent editor reopen/rerender reproduced the control's fully decoded
-video/audio. A separate test with another disposable document open refused
-before saving or closing either project; both JSON files remained byte-identical.
+`NSScriptCommand`. Use the documented adapters for standard document operations. They verify
+the document path before saving.
 
 ## Probe coverage
+
+The following Mac 2025/2026 investigations are non-executable historical
+evidence. See the linked feature contracts for their specific serialization and rendering findings.
 
 Mac 2026.2.4 Lottie import and per-clip recoloring have two independent native
 pairs with identical complete decoded streams and fifteen inspected native frames
@@ -533,27 +467,7 @@ their saved autosave sources after the same sampled import stall; neither import
 is repeated. Both original input paths are absent during exports after restart,
 and all four bundled sources remain byte-identical. No new schema correction is needed.
 
-An accessible project can have controls outside the visible desktop. In the
-Lottie investigation, element actions returned `elementHasNoFrame`, coordinate
-actions returned `windowNotFoundAtPosition` with negative coordinates, and some
-clicks returned `noWindowsAvailable`, while macOS reported an unlocked desktop
-and the editor remained healthy. The native **Window → Fill** menu restored
-onscreen geometry and normal selection. Check window placement alongside desktop
-and process health when diagnosing these errors; retain a fresh observation
-after moving/resizing before using control coordinates.
-
-The later native Window menu can place display destinations under Move To.
-Its exposed child item returned `AXError.invalidUIElement`; keyboard selection
-of the observed Move To entry, Right and the selected Built-in Retina Display
-then Return moved the window successfully. Reobserve actual placement and use
-Window → Fill before deriving new drag coordinates. A selected Media Bin source
-and an unexpected deletion prompt are not replacement evidence; cancel the
-unrequested prompt and compare the saved project before proceeding.
-An incomplete annotation drag can also leave File commands disabled. Cancel
-the drag and press Escape, then reobserve enabled Save/Close commands before
-continuing. Asset selection alone does not establish insertion.
-
-The session exercises native empty and imported-media saves; linked AV;
+The earlier Mac 2025.0.3 session exercised native empty and imported-media saves; linked AV;
 annotations with Unicode text; audio envelopes; visual transforms and opacity;
 transitions; nested groups; placeholders; speed changes; and a
 real-image freeze. Effect probes cover borders, rounding, color adjustment,
@@ -571,29 +485,15 @@ movie files. They include visible rounded corners, spotlight,
 nested-group text, an inset border, visible shadow, corrected color/transform
 defaults, a circular matte, full Unicode text, native caption text, moving-subject
 blur, and the corrected behavior phases. The
-original failing variants are retained alongside their corrected probes.
+original failing variants are described in the historical findings.
 
 The broader pass adds functional placeholder replacement; native blur,
 pixelation, and highlighting; chroma key with a measured correction; person
 background removal; created cursor paths and cursor highlighting; device
 frames; both trimmed/sped-up caption forms and SRT export; template archive
-export/import/instantiation; and PQ/converted-SDR input rendering. Local Smart
-Player playback exercises a six-second hotspot seek, all four native quiz
-question types, and SCORM 1.2 initialization, interactions, score/status, commit,
-and finish calls. See [additional native contracts](advanced-features.md) for
-serialization and delivery details, and [captions](captions.md) for the measured
-clock formula. Generated paths do not establish captured-cursor smoothing.
-A local mock LMS does not establish a destination LMS's import or resume policy.
+export/import/instantiation; and PQ/converted-SDR input rendering. See [additional native contracts](advanced-features.md) for
+serialization details and [captions](captions.md) for the measured clock
+formula. Generated paths do not establish captured-cursor smoothing.
 
-The session encountered an activation mismatch and startup failure. TechSmith's
-bundled support tool's Licensing → Reset Cache, followed by native license
-refresh, restored a normal launch and a real MP4 export. Preserve recovery
-copies before a cache reset; this is an application recovery operation, not a
-project JSON repair. An activation dialog is not an unsupported-feature result
-or a successful export. Verify the actual output file even when UI automation
-fails after a completed render.
-
-The native verification record in the repository's `docs/verification.md`
-records the observed outcomes and renderer evidence from this session. ACR
-does not publish that repository-only report; this reference carries the
-operational findings needed by installed consumers.
+The repository's `docs/verification.md` records earlier observed outcomes and
+renderer evidence. ACR does not publish that repository-only report.

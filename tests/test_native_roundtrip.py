@@ -23,8 +23,8 @@ class NativeRoundtripTests(unittest.TestCase):
         self.bundle.mkdir()
         self.target = self.bundle / "project.tscproj"
         self.doc = {
-            "version": "9.0",
-            "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2025.0.3"},
+            "version": "10.0",
+            "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
             "width": 640,
             "height": 360,
             "editRate": 100,
@@ -32,7 +32,7 @@ class NativeRoundtripTests(unittest.TestCase):
         }
         self.raw = json.dumps(self.doc).encode()
         self.target.write_bytes(self.raw)
-        self.app = self.make_editor("Camtasia 2025.app", "2025.0.3")
+        self.app = self.make_editor("Camtasia 2027.app", "2027.0.2", "2027.147")
         self.health_report = self.editor_health(self.app)
         health = patch.object(
             native_roundtrip.native_health,
@@ -42,7 +42,7 @@ class NativeRoundtripTests(unittest.TestCase):
         health.start()
         self.addCleanup(health.stop)
 
-    def make_editor(self, name: str, version: str) -> Path:
+    def make_editor(self, name: str, version: str, build: str) -> Path:
         app = Path(self.temp.name) / "Editors with spaces" / name
         executable = app / "Contents/MacOS/Camtasia"
         executable.parent.mkdir(parents=True)
@@ -53,9 +53,7 @@ class NativeRoundtripTests(unittest.TestCase):
                     "CFBundleIdentifier": "com.techsmith.camtasia",
                     "CFBundleExecutable": "Camtasia",
                     "CFBundleShortVersionString": version,
-                    "CFBundleVersion": {"2026.2.4": "2026.132", "2026.2.5": "2026.136"}.get(
-                        version, "2025.1022"
-                    ),
+                    "CFBundleVersion": build,
                 }
             )
         )
@@ -90,15 +88,35 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
-        result = subprocess.CompletedProcess([], 1, "", "editor rejected candidate")
-        with (
-            patch.object(project, "ensure_closed"),
-            patch.object(native_roundtrip.subprocess, "run", return_value=result),
+        for refusal in (
+            "Other Camtasia documents are open; stop and record the open-documents state as a residual before running the native adapter",
+            "Expected only the requested candidate; no document was saved",
+            "Camtasia did not open the requested candidate; no document was saved",
         ):
-            with self.assertRaisesRegex(ValueError, "original JSON is at"):
+            result = subprocess.CompletedProcess([], 1, "", f"execution error: {refusal} (-2700)")
+            with (
+                self.subTest(refusal=refusal),
+                patch.object(project, "ensure_closed"),
+                patch.object(native_roundtrip.subprocess, "run", return_value=result),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"Original JSON is at .*before-native-.*\.tscproj.*Preserve that backup.*"
+                    r"Do not retry or write again",
+                ) as raised,
+            ):
                 native_roundtrip.roundtrip(self.bundle)
+            self.assertIn(refusal, str(raised.exception))
+            self.assertIn("project.py validate", str(raised.exception))
+            self.assertIn("project.py diff", str(raised.exception))
+            if refusal.startswith("Other Camtasia documents"):
+                self.assertIn(
+                    "record the open-documents state as a residual",
+                    str(raised.exception),
+                )
+            self.assertNotIn("kill ", str(raised.exception))
         self.assertEqual(self.target.read_bytes(), self.raw)
-        self.assertEqual(len(list(self.bundle.glob("*.before-native-*"))), 1)
+        backups = list(self.bundle.glob("*.before-native-*"))
+        self.assertEqual([backup.read_bytes() for backup in backups], [self.raw])
 
     def test_live_project_is_refused_before_backup_or_automation(self) -> None:
         with (
@@ -116,8 +134,11 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", return_value=result),
         ):
-            with self.assertRaisesRegex(ValueError, "unexpected native response"):
+            with self.assertRaisesRegex(
+                ValueError, "unexpected native response.*Original JSON.*Do not retry or write again"
+            ) as raised:
                 native_roundtrip.roundtrip(self.bundle)
+        self.assertNotIn("kill ", str(raised.exception))
 
     def test_unhealthy_desktop_is_refused_before_backup_and_automation(self) -> None:
         with (
@@ -149,73 +170,94 @@ class NativeRoundtripTests(unittest.TestCase):
             ),
             patch.object(native_roundtrip.subprocess, "run", return_value=response),
         ):
-            with self.assertRaisesRegex(ValueError, "stability checks failed.*original JSON"):
+            with self.assertRaisesRegex(ValueError, "stability checks failed.*Original JSON"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
-    def test_selection_follows_running_bundle_even_with_two_installed_versions(self) -> None:
-        newer = self.make_editor("Camtasia 2026.app", "2026.2.4")
-        document = dict(
-            self.doc,
-            version="10.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.4"},
-        )
-        selected = native_roundtrip.select_editor(document, self.editor_health(newer))
-        self.assertEqual(selected["app"], str(newer.resolve()))
-        self.assertEqual(selected["version"], "2026.2.4")
+    def test_selection_follows_running_bundle_even_with_two_installed_copies(self) -> None:
+        other = self.make_editor("Camtasia 2027 Copy.app", "2027.0.2", "2027.147")
+        selected = native_roundtrip.select_editor(self.doc, self.editor_health(other))
+        self.assertEqual(selected, {"app": str(other.resolve()), "pid": 731, "version": "2027.0.2"})
         with self.assertRaisesRegex(ValueError, "requested editor"):
-            native_roundtrip.select_editor(document, self.editor_health(newer), self.app)
+            native_roundtrip.select_editor(self.doc, self.editor_health(other), self.app)
 
     def test_known_editor_with_mismatched_project_format_is_refused(self) -> None:
-        with self.assertRaisesRegex(ValueError, "project format"):
-            native_roundtrip.select_editor(dict(self.doc, version="10.0"), self.health_report)
+        with self.assertRaisesRegex(
+            ValueError,
+            r"project format.*supports only Camtasia Mac 2027\.0\.2 "
+            r"\(build 2027\.147, project format 10\.0\).*"
+            r"owner must first open and save an older project in Camtasia 2027\.0\.2",
+        ):
+            native_roundtrip.select_editor(dict(self.doc, version="9.0"), self.health_report)
 
-    def test_matching_unknown_author_and_app_do_not_bypass_native_build_evidence(self) -> None:
-        app = self.make_editor("Unverified.app", "2026.2.6")
+    def test_selection_accepts_supported_project_and_requested_editor(self) -> None:
+        result = native_roundtrip.select_editor(self.doc, self.health_report, self.app)
+        self.assertEqual(result["version"], "2027.0.2")
+
+    def test_supported_editor_refuses_project_with_different_authoring_version(self) -> None:
         doc = dict(
             self.doc,
-            version="10.0",
-            authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.6"},
-        )
-        with self.assertRaisesRegex(ValueError, "no verified profile"):
-            native_roundtrip.select_editor(doc, self.editor_health(app), app)
-
-    def test_2026_2_5_selection_requires_its_native_format_and_matching_app(self) -> None:
-        app = self.make_editor("Camtasia current.app", "2026.2.5")
-        doc = dict(
-            self.doc,
-            version="10.0",
             authoringClientName={"name": "Camtasia", "platform": "Mac", "version": "2026.2.5"},
         )
-        health = self.editor_health(app)
-        result = native_roundtrip.select_editor(doc, health, app)
-        self.assertEqual(result["version"], "2026.2.5")
-        with self.assertRaisesRegex(ValueError, "project format"):
-            native_roundtrip.select_editor(dict(doc, version="9.0"), health, app)
-        with self.assertRaisesRegex(ValueError, "authoring build"):
+        with self.assertRaisesRegex(
+            ValueError,
+            r"plugin supports only Camtasia Mac 2027\.0\.2 \(build 2027\.147, project format 10\.0\)\. "
+            r"The owner must first open and save an older project in Camtasia 2027\.0\.2 "
+            r"before the plugin can edit it\.",
+        ):
             native_roundtrip.select_editor(doc, self.health_report)
-        info_path = app / "Contents/Info.plist"
-        info = plistlib.loads(info_path.read_bytes())
-        info["CFBundleVersion"] = "2026.132"
-        info_path.write_bytes(plistlib.dumps(info))
-        with self.assertRaisesRegex(ValueError, "verified native build"):
-            native_roundtrip.select_editor(doc, health, app)
 
-    def test_wrong_build_or_missing_editor_is_refused_before_backup_or_native_calls(self) -> None:
-        reports = [
-            dict(self.health_report, editorProcesses=[]),
-            self.editor_health(self.make_editor("Newer.app", "2026.2.4")),
+    def test_unsupported_app_pairs_are_refused_before_backup_or_automation(self) -> None:
+        cases = [
+            ("2025.0.3", "2025.1022", "9.0"),
+            ("2026.2.4", "2026.132", "10.0"),
+            ("2026.2.5", "2026.136", "10.0"),
+            ("2027.0.2", "2026.136", "10.0"),
+            ("2026.2.5", "2027.147", "10.0"),
+            ("2027.0.3", "2027.147", "10.0"),
+            ("2027.0.3", "2027.148", "10.0"),
         ]
-        for report in reports:
+        for version, build, project_format in cases:
+            app = self.make_editor(f"Camtasia {version}-{build}.app", version, build)
+            doc = dict(
+                self.doc,
+                version=project_format,
+                authoringClientName={"name": "Camtasia", "platform": "Mac", "version": version},
+            )
+            original = json.dumps(doc).encode()
+            self.target.write_bytes(original)
             with (
-                self.subTest(report=report),
+                self.subTest(version=version, build=build),
+                patch.object(project, "ensure_closed"),
+                patch.object(
+                    native_roundtrip.native_health,
+                    "require_healthy",
+                    return_value=self.editor_health(app),
+                ),
+                patch.object(native_roundtrip.subprocess, "run") as run,
+            ):
+                with self.assertRaisesRegex(ValueError, "verified native build"):
+                    native_roundtrip.roundtrip(self.bundle, app)
+                run.assert_not_called()
+                self.assertEqual(list(self.bundle.glob("*.before-native-*")), [])
+                self.assertEqual(self.target.read_bytes(), original)
+
+    def test_supported_project_requires_a_running_supported_editor(self) -> None:
+        old_app = self.make_editor("Camtasia 2026.app", "2026.2.4", "2026.132")
+        cases = [
+            (dict(self.health_report, editorProcesses=[]), "sole editor"),
+            (self.editor_health(old_app), "verified native build"),
+        ]
+        for report, error in cases:
+            with (
+                self.subTest(error=error),
                 patch.object(project, "ensure_closed"),
                 patch.object(
                     native_roundtrip.native_health, "require_healthy", return_value=report
                 ),
                 patch.object(native_roundtrip.subprocess, "run") as run,
             ):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, error):
                     native_roundtrip.roundtrip(self.bundle)
                 run.assert_not_called()
                 self.assertEqual(list(self.bundle.glob("*.before-native-*")), [])
@@ -224,8 +266,8 @@ class NativeRoundtripTests(unittest.TestCase):
     def test_unidentified_or_non_mac_projects_are_refused(self) -> None:
         for identity in [
             None,
-            {"name": "Camtasia", "platform": "Windows", "version": "2025.0.3"},
-            {"name": "Other", "platform": "Mac", "version": "2025.0.3"},
+            {"name": "Camtasia", "platform": "Windows", "version": "2027.0.2"},
+            {"name": "Other", "platform": "Mac", "version": "2027.0.2"},
         ]:
             with (
                 self.subTest(identity=identity),
@@ -258,13 +300,29 @@ class NativeRoundtripTests(unittest.TestCase):
             ),
             patch.object(native_roundtrip.subprocess, "run", return_value=response),
         ):
-            with self.assertRaisesRegex(ValueError, "editor instance changed.*original JSON"):
+            with self.assertRaisesRegex(ValueError, "editor instance changed.*Original JSON"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
+    def test_unreadable_native_save_points_to_restage_from_original(self) -> None:
+        def native(args, **kwargs):
+            self.target.write_bytes(b"{")
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run", side_effect=native),
+            self.assertRaisesRegex(ValueError, "cannot read.*restage.*backup") as raised,
+        ):
+            native_roundtrip.roundtrip(self.bundle)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertIn(str(backup), str(raised.exception))
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertEqual(self.target.read_bytes(), b"{")
+
     def test_native_format_conversion_is_reported_instead_of_certified(self) -> None:
         def native(args, **kwargs):
-            self.target.write_text(json.dumps(dict(self.doc, version="10.0")))
+            self.target.write_text(json.dumps(dict(self.doc, version="9.0")))
             return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
 
         with (
@@ -284,9 +342,35 @@ class NativeRoundtripTests(unittest.TestCase):
                 side_effect=subprocess.TimeoutExpired("osascript", 60),
             ),
         ):
-            with self.assertRaisesRegex(ValueError, "did not complete.*original JSON is at"):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"did not complete.*Original JSON is at.*Preserve that backup.*"
+                r"Do not retry or write again.*preserve project state and diagnostics.*"
+                r"Run native_health\.py.*Serialized native work and stability.*"
+                r"references/native-verification\.md",
+            ) as raised:
                 native_roundtrip.roundtrip(self.bundle)
-        self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
+        backup = list(self.bundle.glob("*.before-native-*"))[0]
+        self.assertIn(str(backup), str(raised.exception))
+        self.assertEqual(backup.read_bytes(), self.raw)
+
+    def test_apple_event_timeout_points_to_failure_procedure(self) -> None:
+        result = subprocess.CompletedProcess(
+            [], 1, "", "execution error: AppleEvent timed out. (-1712)"
+        )
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run", return_value=result),
+            self.assertRaisesRegex(
+                ValueError,
+                r"AppleEvent timed out.*Original JSON is at.*Do not retry or write again.*"
+                r"Observe the operation.*Run native_health\.py.*"
+                r"Serialized native work and stability.*references/native-verification\.md",
+            ) as raised,
+        ):
+            native_roundtrip.roundtrip(self.bundle)
+        for instruction in ("kill ", "relaunch", "rerun", "open -a"):
+            self.assertNotIn(instruction, str(raised.exception))
 
     def test_unreadable_native_save_names_the_retained_original(self) -> None:
         def native(args, **kwargs):
@@ -297,7 +381,7 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", side_effect=native),
         ):
-            with self.assertRaisesRegex(ValueError, "cannot read.*original JSON is at"):
+            with self.assertRaisesRegex(ValueError, "cannot read.*Original JSON is at"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
