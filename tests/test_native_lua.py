@@ -22,7 +22,6 @@ import project  # noqa: E402
 import transitions  # noqa: E402
 
 TICKS = 705600000
-NATIVE_DONORS = ROOT / "tests/fixtures/native-donors"
 
 # A stand-in for CamtasiaMCP: answers initialize, ignores notifications and
 # replies to tools/call with the text in FAKE_TEXT (or exits early on FAKE_MODE).
@@ -58,6 +57,114 @@ def document(*lanes: list[dict]) -> dict:
             }
         },
     }
+
+
+def donor_document(kind: str) -> dict:
+    # Observed in Camtasia Mac 2027.0.2, build 2027.147.
+    clip = media(
+        2,
+        0,
+        2 * TICKS,
+        mediaStart=0,
+        mediaDuration=2 * TICKS,
+        scalar=1,
+        parameters={f"geometryCrop{index}": 0.0 for index in range(4)},
+        attributes={"ident": "", "autoRotateText": True},
+        effects=[],
+    )
+    clip["def"] = {
+        "kind": "remix",
+        "shape": "speech-bubble2",
+        "style": "basic",
+        "text": "ABC",
+        "width": 350.0,
+        "height": 180.0,
+    }
+    doc = document([], [], [clip])
+    doc.update(width=1920.0, height=1080.0)
+    if kind == "effect":
+        clip["effects"].append(
+            {
+                "effectName": "ColorAdjustment",
+                "bypassed": False,
+                "category": "categoryVisualEffects",
+                "parameters": {
+                    "brightness": 0.64,
+                    "contrast": 3.98,
+                    "saturation": 0.0,
+                    "channel": 0,
+                    "shadowRampStart": 0.0,
+                    "shadowRampEnd": 0.0,
+                    "highlightRampStart": 1.0,
+                    "highlightRampEnd": 1.0,
+                },
+            }
+        )
+    elif kind == "behavior":
+        fade_phase = {
+            "type": 0,
+            "characterOrder": 6,
+            "offsetBetweenCharacters": 35280000,
+            "suggestedDurationPerCharacter": TICKS,
+            "overlapProportion": 0,
+            "movement": 0,
+            "springDamping": 5.0,
+            "springStiffness": 50.0,
+            "bounceBounciness": 0.45,
+        }
+        clip["effects"].append(
+            {
+                "_type": "GenericBehaviorEffect",
+                "effectName": "fade",
+                "bypassed": False,
+                "start": 0,
+                "duration": 2 * TICKS,
+                "in": {"attributes": dict(fade_phase, name="fadeIn")},
+                "center": {
+                    "attributes": {
+                        "name": "none",
+                        "type": 0,
+                        "characterOrder": 6,
+                        "offsetBetweenCharacters": 0,
+                        "secondsPerLoop": 1,
+                        "numberOfLoops": -1,
+                        "delayBetweenLoops": 0,
+                    }
+                },
+                "out": {"attributes": dict(fade_phase, name="fadeOut")},
+            }
+        )
+    elif kind == "transition":
+        lane = doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"][2]
+        lane["transitions"] = [
+            {
+                "name": "FourColorWipe",
+                "duration": TICKS,
+                "rightMedia": 2,
+                "attributes": {
+                    "Angle": 0.0,
+                    "Color0-blue": 0.686274509803922,
+                    "Color0-green": 0.345098039215686,
+                    "Color0-red": 0.498039215686275,
+                    "Color1-blue": 0.92156862745098,
+                    "Color1-green": 0.772549019607843,
+                    "Color1-red": 0.392156862745098,
+                    "Color2-blue": 0.541176470588235,
+                    "Color2-green": 0.301960784313725,
+                    "Color2-red": 0.909803921568627,
+                    "Color3-blue": 0.149019607843137,
+                    "Color3-green": 0.701960784313725,
+                    "Color3-red": 0.996078431372549,
+                    "Width": 400.0,
+                    "bypass": False,
+                    "reverse": False,
+                    "trivial": False,
+                    "useAudioPreRoll": False,
+                    "useVisualPreRoll": True,
+                },
+            }
+        ]
+    return doc
 
 
 def observed(lane: int, position: int, start: int, duration: int, **extra) -> dict:
@@ -919,9 +1026,7 @@ class CommandTests(unittest.TestCase):
                 self.assertNotIn("createMedia", script)
                 self.assertTrue(save)
                 path.mkdir()
-                (path / "project.tscproj").write_bytes(
-                    (NATIVE_DONORS / f"{kind}.tscproj").read_bytes()
-                )
+                (path / "project.tscproj").write_text(json.dumps(donor_document(kind)))
                 return {"before": 0, "after": 1}, {"app": str(app)}
 
             output = self.root / f"{kind}.cmproj"
@@ -937,7 +1042,7 @@ class CommandTests(unittest.TestCase):
 
     def test_json_helpers_add_from_native_saved_donors(self) -> None:
         base = self.root / "base.tscproj"
-        base.write_bytes((NATIVE_DONORS / "callout.tscproj").read_bytes())
+        base.write_text(json.dumps(donor_document("callout")))
         for kind, helper, args in (
             (
                 "effect",
@@ -961,7 +1066,8 @@ class CommandTests(unittest.TestCase):
             ),
         ):
             with self.subTest(kind=kind):
-                donor = NATIVE_DONORS / f"{kind}.tscproj"
+                donor = self.root / f"{kind}-donor.tscproj"
+                donor.write_text(json.dumps(donor_document(kind)))
                 output = self.root / f"{kind}.tscproj"
                 template, _ = project.load(donor)
                 diagnostics = io.StringIO()
