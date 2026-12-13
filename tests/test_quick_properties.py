@@ -488,14 +488,19 @@ class ApplyThemeTests(unittest.TestCase):
             source, theme_path, output = (
                 root / name for name in ("source.tscproj", "demo.tsctheme", "candidate.tscproj")
             )
-            for error in (
-                "outline",
-                "accent-1",
-                "#AARRGGBB",
-                "font-1",
-                "UUID",
-                "descendant",
-                "partial",
+            for case, error in (
+                ("outline", "outline"),
+                ("accent-1", "accent-1"),
+                ("#AARRGGBB", "#AARRGGBB"),
+                ("font-1", "font-1"),
+                ("UUID", "UUID"),
+                ("descendant", "descendant"),
+                ("partial", "partial"),
+                ("unknown logo key", "logo theme mapping"),
+                ("unknown logo slot", "logo theme mapping"),
+                ("utf-16-le", "UTF-8"),
+                ("utf-16-be", "UTF-8"),
+                ("utf-16", "UTF-8"),
             ):
                 doc, theme = theme_fixture()
                 if error == "outline":
@@ -510,14 +515,24 @@ class ApplyThemeTests(unittest.TestCase):
                     theme["id"] = "invalid"
                 elif error == "descendant":
                     rows(doc)[2]["objects"] = [88]
-                else:
+                elif error == "partial":
                     children(doc)[0]["def"]["textAttributes"]["keyframes"][0]["value"][0][
                         "rangeEnd"
                     ] = 1
-                source.write_bytes(project.encode_document(doc))
-                theme_path.write_text(json.dumps(theme))
+                elif case == "unknown logo key":
+                    rows(doc)[3]["themeMappings"] = {"logo-unknown": "other"}
+                elif case == "unknown logo slot":
+                    rows(doc)[3]["themeMappings"] = {"logo-1": "unsupported"}
+                raw = (
+                    json.dumps(doc).encode(case)
+                    if error == "UTF-8"
+                    else project.encode_document(doc)
+                )
+                source.write_bytes(raw)
+                theme_raw = json.dumps(theme).encode()
+                theme_path.write_bytes(theme_raw)
                 stderr = io.StringIO()
-                with self.subTest(error=error), patch("sys.stderr", stderr):
+                with self.subTest(case=case), patch("sys.stderr", stderr):
                     self.assertEqual(
                         quick.main(
                             [
@@ -535,6 +550,8 @@ class ApplyThemeTests(unittest.TestCase):
                     )
                     self.assertIn(error, json.loads(stderr.getvalue())["error"])
                     self.assertFalse(output.exists())
+                    self.assertEqual(source.read_bytes(), raw)
+                    self.assertEqual(theme_path.read_bytes(), theme_raw)
 
 
 class MediaReplacementTests(unittest.TestCase):

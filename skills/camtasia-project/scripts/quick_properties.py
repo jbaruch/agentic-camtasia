@@ -337,15 +337,21 @@ def apply_theme(
         mappings = row.get("themeMappings", {})
         if not isinstance(mappings, dict):
             raise ValueError("use an object for themeMappings")
-        logo_keys = {key for key in mappings if row.get("type") == 2 and key.startswith("logo-")}
-        skipped.update(logo_keys)
-        unsupported = mappings.keys() - logo_keys - {"fill", "font-color", "font-family"}
+        if not mappings:
+            continue
+        if row.get("type") == 2:
+            if any(
+                not isinstance(slot, str) or slot not in MAPPINGS[2].get(key, ())
+                for key, slot in mappings.items()
+            ):
+                raise ValueError("preserve observed native logo theme mapping keys and slots")
+            skipped.update(mappings)
+            continue
+        unsupported = mappings.keys() - {"fill", "font-color", "font-family"}
         if unsupported:
             raise ValueError(
                 f"remove unsupported theme mappings {sorted(unsupported)} before applying"
             )
-        if not mappings.keys() - logo_keys:
-            continue
         bound = bindings(result, group(result, group_id), row)
         for key, slot in mappings.items():
             changes = theme_changes(theme, key, slot)
@@ -373,7 +379,12 @@ def apply_theme(
 
 def theme_candidate_bytes(raw: bytes, before: dict[str, Any], after: dict[str, Any]) -> bytes:
     """Splice changed value tokens and new metadata into validated UTF-8 JSON."""
-    raw.decode("utf-8-sig")
+    try:
+        raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("save the project JSON as UTF-8 before applying a theme") from exc
+    if b"\x00" in raw:
+        raise ValueError("save the project JSON as UTF-8 before applying a theme")
     offset = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
     tokens = iter(
         re.compile(rb'"(?:[^"\\]|\\.)*"|[^\s{}\[\],:"]+|[{}\[\],:]').finditer(raw, offset)
