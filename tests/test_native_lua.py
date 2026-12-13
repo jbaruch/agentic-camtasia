@@ -425,10 +425,11 @@ class LuaTextTests(unittest.TestCase):
         interval = f"Camtasia.TimeRange({TICKS // 2 + 1}, {TICKS - 1})"
         for mode, volume, call in (
             ("silence", None, f"silenceRange({interval}, {TICKS // 2})"),
-            ("volume", "2/5", f"setVolumeInRange({interval}, 0.4, {TICKS // 2})"),
+            ("volume", "2/5", f"setVolumeInRange({interval}, 2 / 5, {TICKS // 2})"),
+            ("volume", "1e-400", f"setVolumeInRange({interval}, 1E-400, {TICKS // 2})"),
             ("restore", None, f"restoreAudioRange({interval}, {TICKS // 2})"),
         ):
-            with self.subTest(mode=mode):
+            with self.subTest(mode=mode, volume=volume):
                 body = self.body(
                     "audio-range",
                     doc,
@@ -1013,6 +1014,7 @@ class CommandTests(unittest.TestCase):
             ([audio], {"mode": "volume", "volume": "nan"}, "invalid rational"),
             ([audio], {"mode": "volume", "volume": "-0.1"}, "between 0 and 1"),
             ([audio], {"mode": "volume", "volume": "1.1"}, "between 0 and 1"),
+            ([audio], {"mode": "volume", "volume": "1.0000000000000000001"}, "between 0 and 1"),
             ([audio], {"volume": "0.4"}, "requires --mode volume"),
             ([audio], {"start": "0.5"}, "fully covered"),
             ([audio], {"duration": "1.5"}, "fully covered"),
@@ -1093,34 +1095,47 @@ class CommandTests(unittest.TestCase):
         self.assertFalse(output.exists())
         session.assert_not_called()
 
-    def test_audio_range_reports_saved_keyframes_and_diff(self) -> None:
+    def test_audio_range_binds_and_reports_clips_with_ramps_only(self) -> None:
         output = self.root / "audio.tscproj"
         linked = media(
             4,
-            0,
+            TICKS,
             TICKS,
             _type="UnifiedMedia",
             video=media(5, 0, TICKS, _type="VMFile", src=1),
             audio=media(6, 0, TICKS, _type="AMFile", src=1),
         )
-        witness = media(7, 0, TICKS, _type="AMFile", src=1)
-        doc = document([linked], [witness])
+        leading = media(7, 0, TICKS, _type="AMFile", src=1)
+        trailing = media(8, 2 * TICKS, TICKS, _type="AMFile", src=1)
+        witness = media(9, 0, TICKS, _type="AMFile", src=1)
+        doc = document([leading, linked, trailing], [witness])
         doc["sourceBin"] = [{"id": 1, "src": "take.mov"}]
         self.project.write_text(json.dumps(doc))
-        frames = [{"time": 0, "value": 1}, {"time": TICKS // 4, "value": 0, "interp": {}}]
-        timing = [{"start": 0, "duration": TICKS}]
+        frames = [
+            [{"time": TICKS // 2, "value": 1, "interp": {}}],
+            [{"time": 0, "value": 0}],
+            [{"time": 0, "value": 0}, {"time": TICKS // 2, "value": 1}],
+        ]
+        timing = [{"start": start, "duration": TICKS} for start in (0, TICKS, 2 * TICKS)]
         result = {"before": timing, "after": timing}
 
+        def with_keyframes(clip, keyframes):
+            return dict(clip, parameters={"volume": {"keyframes": keyframes}})
+
         def saved(path, body, save, *_):
-            interval = f"Camtasia.TimeRange({TICKS // 4}, {TICKS // 2})"
-            self.assertIn(f"silenceRange({interval}, {TICKS // 4})", body)
+            interval = f"Camtasia.TimeRange({TICKS}, {TICKS})"
+            self.assertIn(f"silenceRange({interval}, {TICKS // 2})", body)
+            for position, row in enumerate(timing, start=1):
+                self.assertIn(f"timing(clip(1, {position}, {row['start']}, {TICKS}))", body)
+            self.assertIn("before = before, after = timings()", body)
             self.assertTrue(save)
             changed = dict(
-                linked,
-                id=1,
-                audio=dict(linked["audio"], id=3, parameters={"volume": {"keyframes": frames}}),
+                linked, id=1, audio=with_keyframes(dict(linked["audio"], id=3), frames[1])
             )
-            candidate = document([changed], [witness])
+            candidate = document(
+                [with_keyframes(leading, frames[0]), changed, with_keyframes(trailing, frames[2])],
+                [witness],
+            )
             candidate["sourceBin"] = doc["sourceBin"]
             path.write_text(json.dumps(candidate))
             return result, {"app": "x"}
@@ -1135,11 +1150,11 @@ class CommandTests(unittest.TestCase):
                 "--track",
                 "1",
                 "--start",
-                "1/4",
+                "1",
                 "--duration",
-                "1/2",
+                "1",
                 "--ramp",
-                "1/4",
+                "1/2",
                 "--mode",
                 "silence",
                 "--output",
@@ -1153,12 +1168,13 @@ class CommandTests(unittest.TestCase):
             [
                 {
                     "lane": 1,
-                    "position": 1,
-                    "clipId": 1,
+                    "position": position,
+                    "clipId": clip_id,
                     "keyframes": [
-                        {"time": frame["time"], "value": frame["value"]} for frame in frames
+                        {"time": frame["time"], "value": frame["value"]} for frame in clip_frames
                     ],
                 }
+                for position, (clip_id, clip_frames) in enumerate(zip((7, 1, 8), frames), start=1)
             ],
         )
         self.assertEqual(json.loads(self.project.read_bytes()), doc)

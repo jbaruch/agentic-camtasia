@@ -63,6 +63,7 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
+from decimal import Context
 from fractions import Fraction
 from functools import partial
 import json
@@ -810,7 +811,12 @@ def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
         volume = project.number(args.volume)
         if not 0 <= volume <= 1:
             raise ValueError("--volume must be between 0 and 1 inclusive")
-        action = f"setVolumeInRange({interval}, {float(volume)}, {ramp})"
+        if volume.denominator <= int(sys.float_info.max):
+            lua_volume = f"{volume.numerator} / {volume.denominator}"
+        else:
+            # Keep large operands from overflowing independently in Lua.
+            lua_volume = str(Context(prec=28).divide(volume.numerator, volume.denominator))
+        action = f"setVolumeInRange({interval}, {lua_volume}, {ramp})"
     else:
         if args.volume is not None:
             raise ValueError("--volume requires --mode volume")
@@ -834,7 +840,7 @@ def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
     bindings = "".join(
         f"  rows[#rows + 1] = timing(clip({lane}, {row['position']}, "
         f"{row['start']}, {row['end'] - row['start']}))\n"
-        for row in clips
+        for row in ramp_clips
     )
     return (
         CUT_TIMING
@@ -974,8 +980,9 @@ def edit(
         rate = project.number(saved.get("editRate"))
         start = whole_ticks(rational(args.start), rate, "--start")
         duration = whole_ticks(rational(args.duration), rate, "--duration")
+        ramp = whole_ticks(rational(args.ramp), rate, "--ramp")
         keyframes = []
-        for row in audio_range_clips(saved, args.track, start, start + duration):
+        for row in audio_range_clips(saved, args.track, start - ramp, start + duration + ramp):
             volume = row["audio"].get("parameters", {}).get("volume")
             frames = volume.get("keyframes", []) if isinstance(volume, dict) else []
             keyframes.append(
