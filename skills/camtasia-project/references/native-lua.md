@@ -197,8 +197,14 @@ allowance covered the remaining variants:
 Saving a seed document immediately after `createMedia` crashed Camtasia in its
 asynchronous loudness analyzer. Waiting for analysis before saving avoided it.
 
+`native_roundtrip.py --schema` then saved and reopened every ripple candidate
+from both runs, including both variants above. Each one reported `ok: true`,
+`saveReopen: true`, no readback mismatches and a passing schema audit, and the
+reopened timing and MP4 markers were unchanged.
+
 [Native ripple verification record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7664676363) ·
-[Second record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665171503)
+[Second record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665171503) ·
+[Roundtrip record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665263962)
 
 In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
 2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
