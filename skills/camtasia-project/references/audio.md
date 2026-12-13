@@ -189,20 +189,18 @@ python3 -B "{camtasia_skill_root}/scripts/timeline.py" sync "<project>" --refere
 
 Select two different top-level `AMFile` or ordinary linked A/V clips in a
 single scene. Use unity-speed clips with one local audio stream and zero
-`sourceFileOffset`. The helper analyzes up to the first 12 visible seconds
-from each clip's `mediaStart` using ffmpeg's mono downmix of the source audio.
-Track mix, clip audio effects and automation are outside the measurement.
-`--max-lag` bounds the audio search in either direction. It accepts positive
-seconds up to 5 and defaults to 5. The estimate has 5 ms resolution.
+`sourceFileOffset`. Both clips' visible intervals must fit within their
+audio source ranges. The helper decodes from each clip's `mediaStart` using
+ffmpeg's full-channel mono downmix of the source stream, independent of track
+mix, channel selection, clip audio effects and automation. The optional
+`--max-lag` takes positive seconds and bounds the search in either direction.
 
 The JSON report's `audioLagSeconds` is positive when sound arrives later
 relative to the moving clip's own in-point. `offsetSeconds` is the signed change
 to add to its current timeline start, accounting for the reference's current
-placement. `correlationScore` is the normalized envelope correlation over the
-overlap. The match needs a score of at least 0.75 and a lead of 0.10 over any
-peak farther than 25 ms away. This excludes weak matches and recurring sounds
-that suggest several plausible offsets. At least 0.5 seconds and half of the
-shorter decoded window must overlap.
+placement. `correlationScore` reports match confidence. Weak or ambiguous
+matches and insufficient overlap cause a refusal. See the `SYNC_*` constants
+and `audio_lag` in [timeline.py](../scripts/timeline.py) for measurement details.
 
 Measurement alone is read-only. Use both `--apply` and `--output` to stage a
 candidate. Audio-only starts round to project ticks. Linked video starts
