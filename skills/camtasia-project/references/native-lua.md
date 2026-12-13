@@ -56,7 +56,10 @@ osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<ab
 ```
 
 The donor session uses `new` to create the scratch document and return its
-window ID. `save-new` and `discard-new` take that ID as a fourth argument.
+window ID and project ID. `save-new` and `discard-new` take the window ID and
+project ID as the fourth and fifth arguments. They act only when exactly one
+untitled document with both IDs is open. Otherwise they report `ownership
+unverified` and leave the document open.
 
 `empty` checks that there are zero open documents.
 `check` verifies the only open document's path without modifying it. `save` saves
