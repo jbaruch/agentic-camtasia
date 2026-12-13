@@ -144,6 +144,7 @@ class BundleTests(unittest.TestCase):
             b"</s:svg>", b'<s:image href="' + href + b'" width="2" height="2"/></s:svg>'
         )
         original = self.use_svg(raw)
+        original.chmod(0o600)
         reviewed = bundles.inspect_bundle(self.source)[2]
         expected_svg = reviewed["svgDependenciesSha256"]
         args = [
@@ -185,6 +186,7 @@ class BundleTests(unittest.TestCase):
             raw.replace(os.fsencode(absolute), uri()).replace(href, uri()),
         )
         self.assertEqual((moved / "media/art.svg").read_bytes(), raw)
+        self.assertEqual(stat.S_IMODE((moved / entry["src"]).stat().st_mode), 0o600)
         export.check_source_files(candidate, moved)
 
     def test_missing_invalid_or_ambiguous_svg_png_refuses_without_publishing(self):

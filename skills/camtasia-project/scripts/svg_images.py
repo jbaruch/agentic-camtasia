@@ -9,7 +9,9 @@ prefixes, whitespace, quoting, numeric precision, comments, geometry, unknown
 elements, other references and font declarations remain byte-for-byte intact.
 Equivalent href/xlink:href pairs change together; conflicting pairs, missing
 references, duplicate IDs, dynamic hrefs, active content and incompatible MIME
-hints refuse embedding. No stored URL/file reference is opened or executed.
+hints refuse embedding. CLI commands read the supplied SVG and any explicitly
+selected PNG only. Bundle inspection/staging and export preflight also use
+local_png_references to check stored absolute local PNG paths.
 
 SVG parsing requires namespace-qualified SVG and UTF-8/ASCII source bytes;
 DTDs/custom entities and other encodings refuse. This is not a full SVG validator.
@@ -274,7 +276,14 @@ def read_document(source: Path) -> Document:
 
 
 def local_png_references(source: Path, document: Document) -> list[tuple[int, Path]]:
-    """Find existing PNGs named by absolute paths or local file URIs."""
+    """Stat stored absolute paths and case-insensitive local file URIs for PNGs.
+
+    Follow symlinks to check for regular files. Missing or nonregular targets
+    refuse, and malformed references or filesystem errors can propagate.
+    Export preflight uses this check without reading PNG contents. Bundle
+    inspection resolves and hashes the PNG files, and staging rereads the
+    reviewed resolved paths for embedding.
+    """
     result = []
     for index, node in enumerate(document.images):
         paths: set[Path] = set()

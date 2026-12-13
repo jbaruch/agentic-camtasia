@@ -10,11 +10,16 @@ streams, timing, effects, captions, reset data and unknown project values.
 
 For SVG sources, `inspect` reports absolute local PNG dependencies in
 `svgPngs` on the source row. Review those paths, hashes and redistribution
-rights before selecting the SVG's source ID. `stage` embeds the PNG bytes in a
-new SVG and points the staged project at that copy. The input and existing
-bundle companions keep their original bytes. Missing PNGs, unreadable SVGs and
-unsafe or invalid replacements return exit 1 with a diagnostic. See
-[`svg_images.py`'s embedding contract](svg-images.md#helper-contract).
+rights before selecting the SVG's source ID. Inspection follows the stored
+local PNG path, resolves symlinks and reads the resolved file to record its
+size and hash. Pass the inspection's `svgDependenciesSha256` as
+`--expected-svg-sha256` when present. Staging repeats inspection, then reads the
+reviewed resolved paths and verifies the bytes it embeds. A symlink retargeted
+since inspection or a changed dependency requires fresh inspection and review.
+The staged project points to an embedded SVG copy with the source SVG's mode.
+The input and existing bundle companions keep their original bytes. Missing or
+unreadable dependencies and unsafe or invalid replacements return exit 1 with
+a diagnostic. See the [SVG project workflow](svg-images.md#project-workflow).
 
 The result establishes source-bin file containment and stages the supported SVG
 PNGs. Other SVG and [Lottie](lottie-images.md) dependencies, bookmarks, fonts,

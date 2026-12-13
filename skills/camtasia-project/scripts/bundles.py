@@ -284,9 +284,11 @@ def stage_bundle(
             target.parent.mkdir(parents=True, exist_ok=True)
             path = Path(row["resolvedPath"])
             if row.get("svgPngs"):
+                mode = stat.S_IMODE(path.stat().st_mode)
                 svg = portable_svg(path, row)
                 with target.open("xb") as stream:
                     stream.write(svg)
+                target.chmod(mode)
             else:
                 copy_snapshot(path, target, row)
         # Recheck the complete input tree, all source links/content, and ownership
