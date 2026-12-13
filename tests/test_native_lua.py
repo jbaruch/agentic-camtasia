@@ -1225,7 +1225,7 @@ class CommandTests(unittest.TestCase):
             (
                 "placeholder",
                 "PlaceholderMedia",
-                {"attributes": {"width": 1920.0, "height": 1080.0}},
+                {"attributes": {"ident": "", "width": 1920.0, "height": 1080.0}},
             ),
             ("group", "Group", {"tracks": [{"medias": []}]}),
         ):
@@ -1313,29 +1313,46 @@ class CommandTests(unittest.TestCase):
         self.assertIn("Saved placement does not match", report["error"])
         self.assertTrue(output.is_file())
 
-    def test_place_preserves_a_saved_placeholder_without_dimensions(self) -> None:
-        output = self.root / "candidate.tscproj"
+    def test_place_preserves_a_saved_placeholder_without_the_native_shape(self) -> None:
+        native = {"ident": "", "width": 1920.0, "height": 1080.0}
         timing = {"start": 3 * TICKS, "duration": 2 * TICKS}
+        cases = (
+            ("zero width", {**native, "width": 0.0}, {}),
+            ("not canvas sized", {**native, "width": 1.0, "height": 1.0}, {}),
+            ("named ident", {**native, "ident": "x"}, {}),
+            ("source backed", native, {"src": 1}),
+            ("stretched", native, {"scalar": "1/2"}),
+            ("trimmed", native, {"mediaStart": TICKS}),
+        )
+        for label, attributes, extra in cases:
+            with self.subTest(label):
+                doc = document([], [])
+                doc.update(width=1920.0, height=1080.0)
+                self.project.write_text(json.dumps(doc))
+                output = self.root / f"{label}.tscproj"
 
-        def save(path, _body, _should_save, _editor, _timeout):
-            saved, _ = project.load(path)
-            project.scene_tracks(saved)[0][0]["medias"].append(
-                saved_media(
-                    15,
-                    timing["start"],
-                    timing["duration"],
-                    _type="PlaceholderMedia",
-                    attributes={"width": 0.0, "height": 1080.0},
-                )
-            )
-            path.write_text(json.dumps(saved))
-            return {"before": 0, "after": timing}, {}
+                def save(
+                    path, _body, _should_save, _editor, _timeout, attributes=attributes, extra=extra
+                ):
+                    saved, _ = project.load(path)
+                    clip = saved_media(
+                        15,
+                        timing["start"],
+                        timing["duration"],
+                        _type="PlaceholderMedia",
+                        attributes=attributes,
+                    )
+                    clip.update(extra)
+                    project.scene_tracks(saved)[0][0]["medias"].append(clip)
+                    path.write_text(json.dumps(saved))
+                    return {"before": 0, "after": timing}, {}
 
-        with patch.object(native_lua, "session", side_effect=save):
-            code, report = self.place_clip(output, track="1")
-        self.assertEqual(code, 1)
-        self.assertIn("placeholder dimensions", report["error"])
-        self.assertTrue(output.is_file())
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.place_clip(output, track="1")
+                self.assertEqual(code, 1)
+                expected = "dangling source" if "src" in extra else "native placeholder shape"
+                self.assertIn(expected, report["error"])
+                self.assertTrue(output.is_file())
 
     def staged_library_asset(self, stored: str | None = None) -> Path:
         asset = self.root / ('Media "é".asset' if stored else 'Callout "é".asset')

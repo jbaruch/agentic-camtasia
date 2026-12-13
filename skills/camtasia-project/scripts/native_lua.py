@@ -180,17 +180,29 @@ class ArgumentParser(argparse.ArgumentParser):
         self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
 
 
-def placeholder_size(media: dict) -> tuple[float, float] | None:
-    """Return the saved placeholder's positive attribute dimensions, if present."""
+def placeholder_size(media: dict, document: dict) -> tuple[float, float] | None:
+    """Return the saved placeholder's canvas size when it has the native shape.
+
+    The Mac 2027.0.2 native placeholder has no source, an empty ident, canvas-sized
+    attribute dimensions, scalar 1, mediaStart 0 and mediaDuration equal to its duration.
+    """
     attributes = media.get("attributes")
-    if not isinstance(attributes, dict):
+    if not isinstance(attributes, dict) or attributes.get("ident") != "" or "src" in media:
         return None
     size: list[float] = []
     for key in ("width", "height"):
-        value = attributes.get(key)
+        value, canvas = attributes.get(key), document.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             return None
+        if isinstance(canvas, bool) or not isinstance(canvas, (int, float)) or value != canvas:
+            return None
         size.append(float(value))
+    if (
+        project.number(media.get("scalar", 1)) != 1
+        or project.number(media.get("mediaStart", 0)) != 0
+        or project.number(media.get("mediaDuration")) != project.number(media.get("duration"))
+    ):
+        return None
     return size[0], size[1]
 
 
@@ -1695,14 +1707,14 @@ def edit_candidate(
             or len(clips) != len(insertion_lane(before, args).get("medias", [])) + 1
             or len(matches) != 1
             or (kind == "Group" and any(t.get("medias") for t in matches[0]["tracks"]))
-            or (kind == "PlaceholderMedia" and placeholder_size(matches[0]) is None)
+            or (kind == "PlaceholderMedia" and placeholder_size(matches[0], saved) is None)
         ):
             raise ValueError(
                 f"Preserve {candidate}. Saved placement does not match the requested type, "
-                "timing, placeholder dimensions or empty Group contents."
+                "timing, native placeholder shape or empty Group contents."
             )
         fields["savedEntry"] = {"type": kind, **planned}
-        if kind == "PlaceholderMedia" and (size := placeholder_size(matches[0])) is not None:
+        if kind == "PlaceholderMedia" and (size := placeholder_size(matches[0], saved)) is not None:
             fields["savedEntry"].update(width=size[0], height=size[1])
     if args.command == "library-insert":
         after = result.get("after") if isinstance(result, dict) else None

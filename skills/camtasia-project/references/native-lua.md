@@ -359,8 +359,10 @@ Each command writes a new sibling candidate. The Group starts empty, even if
 other lanes contain clips in its interval. Success reports `savedEntry` with
 the saved `type` (`PlaceholderMedia` or `Group`), `start`, and `duration` in
 project ticks, plus the ID-insensitive clip comparison. A placeholder also
-reports its saved `width` and `height`. A placeholder saved without positive
-dimensions fails verification. Exit 1 reports a
+reports its saved `width` and `height`. Verification requires the native
+placeholder shape recorded below: no source, an empty `ident`, the canvas
+dimensions, `scalar` 1, `mediaStart` 0 and `mediaDuration` equal to the
+duration. Exit 1 reports a
 refusal or native failure. The helper removes the copy after a preflight
 refusal and preserves a candidate when the saved placement fails verification.
 Use headless MP4 export to verify the rendered result.
