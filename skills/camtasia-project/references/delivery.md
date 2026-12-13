@@ -38,6 +38,24 @@ noise. One run that inherited a shell's standard input never exited after
 writing a complete file; pass no input and keep a timeout. Inspect decoded
 frames and audio; the summary line does not verify rendered content.
 
+## Selectable captions
+
+Place `master.srt` or `master.vtt` alongside the local `master.mp4`. Generate
+the file with [caption sidecar export](captions.md#export-explicit-closed-captions)
+using the same project and time range as the MP4.
+
+To include a selectable subtitle track in the container, mux the WebVTT as
+`mov_text` with ffmpeg. The command copies the existing video and audio.
+Use a `.mov` output path for MOV.
+
+```bash
+ffmpeg -i master.mp4 -i master.vtt -map 0:v:0 -map '0:a?' -map 1:s:0 -c:v copy -c:a copy -c:s mov_text with-captions.mp4
+```
+
+Any captions already burned into the source MP4 remain visible in the copied
+video stream. Use a render without burned-in captions for selectable-only
+delivery.
+
 ## Derived outputs with ffmpeg
 
 Start from the verified local MP4 (`<master.mp4>` below). Write each derivative
