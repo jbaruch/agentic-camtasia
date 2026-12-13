@@ -343,6 +343,26 @@ the command and preserves the candidate for inspection. Loudness
 normalization is outside this command. Use a headless MP4 export to verify
 playback after the edit.
 
+## Place a placeholder or empty Group
+
+Use an existing 1-based lane in a single-scene project. The start and duration
+must be whole project frames and ticks, with a nonnegative start and positive
+duration. The interval must be clear on the selected lane. Clips on other lanes
+can occupy the same interval.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" place "<project.tscproj>" --kind placeholder --track 1 --at 3 --duration 2 --output "<placeholder.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" place "<project.tscproj>" --kind group --track 1 --at 3 --duration 2 --output "<group.tscproj>"
+```
+
+Each command writes a new sibling candidate. The Group starts empty, even if
+other lanes contain clips in its interval. Success reports `savedEntry` with
+the saved `type` (`PlaceholderMedia` or `Group`), `start`, and `duration` in
+project ticks, plus the ID-insensitive clip comparison. Exit 1 reports a
+refusal or native failure. The helper removes the copy after a preflight
+refusal and preserves a candidate when the saved placement fails verification.
+Use headless MP4 export to verify the rendered result.
+
 ## Library insertion
 
 ```bash

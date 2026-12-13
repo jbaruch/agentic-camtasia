@@ -1214,6 +1214,100 @@ class CommandTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
                 native_lua.donor_body("callout", name, self.root)
 
+    def place_clip(self, output: Path, *, kind="placeholder", track="2", at="3", duration="2"):
+        return self.run_main(
+            "place", str(self.project), "--kind", kind, "--track", track, "--at", at,
+            "--duration", duration, "--output", str(output),
+        )  # fmt: skip
+
+    def test_place_reports_saved_entries_and_keeps_other_lane_clips(self) -> None:
+        for kind, saved_type, properties in (
+            ("placeholder", "PlaceholderMedia", {}),
+            ("group", "Group", {"tracks": [{"medias": []}]}),
+        ):
+            with self.subTest(kind=kind):
+                doc = document([saved_media(4, 3 * TICKS, 2 * TICKS)], [])
+                doc.update(width=1920, height=1080)
+                self.project.write_text(json.dumps(doc))
+                original = self.project.read_bytes()
+                output = self.root / f"{kind}.tscproj"
+                timing = {"start": 3 * TICKS, "duration": 2 * TICKS}
+
+                def save(path, _body, should_save, _editor, _timeout):
+                    self.assertTrue(should_save)
+                    self.assertEqual(path.read_bytes(), original)
+                    saved, _ = project.load(path)
+                    other_lane, target_lane = project.scene_tracks(saved)[0]
+                    other_lane["medias"][0]["id"] = 14
+                    target_lane["medias"].append(
+                        saved_media(
+                            15, timing["start"], timing["duration"], _type=saved_type, **properties
+                        )
+                    )
+                    path.write_text(json.dumps(saved))
+                    return {"before": 0, "after": timing}, {"app": "Camtasia"}
+
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.place_clip(output, kind=kind)
+
+                self.assertEqual(code, 0, report)
+                self.assertEqual(report["savedEntry"], {"type": saved_type, **timing})
+                self.assertEqual(report["diffIgnoreIds"]["count"], 1)
+                self.assertEqual(report["diffIgnoreIds"]["changes"][0]["change"], "added")
+                self.assertFalse(report["renderVerified"])
+                self.assertEqual(self.project.read_bytes(), original)
+
+    def test_place_refuses_invalid_scope_collision_and_timing_before_native_work(self) -> None:
+        doc = document([], [saved_media(4, 3 * TICKS, TICKS)])
+        self.project.write_text(json.dumps(doc))
+        output = self.root / "candidate.tscproj"
+        with patch.object(native_lua, "session") as session:
+            for options, diagnostic in (
+                ({"track": "3"}, "existing 1-based"),
+                ({}, "overlaps a clip"),
+                ({"at": "-1"}, "nonnegative"),
+                ({"at": "1/60"}, "--at must land on a whole project frame"),
+                ({"duration": "1/60"}, "--duration must land on a whole project frame"),
+                ({"duration": "0"}, "positive"),
+            ):
+                with self.subTest(options=options):
+                    code, report = self.place_clip(output, **options)
+                    self.assertEqual(code, 1)
+                    self.assertIn(diagnostic, report["error"])
+                    self.assertFalse(output.exists())
+            scenes = doc["timeline"]["sceneTrack"]["scenes"]
+            scenes.append(scenes[0])
+            self.project.write_text(json.dumps(doc))
+            code, report = self.place_clip(output)
+            self.assertEqual(code, 1)
+            self.assertIn("single-scene", report["error"])
+            self.assertFalse(output.exists())
+            session.assert_not_called()
+
+    def test_place_cleans_preflight_failure_and_preserves_mismatched_save(self) -> None:
+        output = self.root / "candidate.tscproj"
+        with patch.object(
+            native_lua, "session", side_effect=native_lua.PreflightError("editor is busy")
+        ):
+            code, report = self.place_clip(output, track="1")
+        self.assertEqual(code, 1)
+        self.assertIn("editor is busy", report["error"])
+        self.assertFalse(output.exists())
+
+        def save(path, _body, _should_save, _editor, _timeout):
+            saved, _ = project.load(path)
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(15, 3 * TICKS, TICKS, _type="PlaceholderMedia")
+            )
+            path.write_text(json.dumps(saved))
+            return {"before": 1, "after": {"start": 3 * TICKS, "duration": 2 * TICKS}}, {}
+
+        with patch.object(native_lua, "session", side_effect=save):
+            code, report = self.place_clip(output, track="1")
+        self.assertEqual(code, 1)
+        self.assertIn("Saved placement does not match", report["error"])
+        self.assertTrue(output.is_file())
+
     def staged_library_asset(self, stored: str | None = None) -> Path:
         asset = self.root / ('Media "é".asset' if stored else 'Callout "é".asset')
         asset.mkdir()
