@@ -185,6 +185,30 @@ class ExportTests(unittest.TestCase):
                 self.assertFalse(self.log.exists())
                 self.assertEqual(self.leftovers(), [])
 
+    def test_file_clip_without_src_refuses_before_rendering(self) -> None:
+        for kind in ("VMFile", "AMFile"):
+            with self.subTest(kind=kind):
+                doc = native()
+                media = clip(kind=kind)
+                del media["src"]
+                project.scene_tracks(doc)[0][0]["medias"] = [media]
+                self.project.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(
+                    ValueError, rf"/medias/0/src: {kind} needs a source-bin reference"
+                ):
+                    self.run_export()
+                self.assertFalse(self.log.exists())
+                self.assertEqual(self.leftovers(), [])
+
+    def test_callout_without_src_allows_rendering(self) -> None:
+        doc = native()
+        callout = clip(kind="Callout")
+        del callout["src"]
+        project.scene_tracks(doc)[0][0]["medias"] = [callout]
+        self.project.write_text(json.dumps(doc))
+        self.assertTrue(self.run_export()["ok"])
+        self.assertEqual(self.output.read_bytes(), b"movie")
+
     def test_missing_nested_source_refuses_before_rendering(self) -> None:
         child = clip(11, src=2)
         containers = (

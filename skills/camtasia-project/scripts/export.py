@@ -165,12 +165,13 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
     referenced_ids: set[int] = set()
     clips = project.clip_paths(doc)
     for path, node in project.objects(doc.get("timeline", {}), "/timeline"):
-        if path in clips and "src" in node:
-            source_id = node["src"]
-            error = project.source_reference_error(path, source_id, source_ids)
-            if error is not None:
-                raise ValueError(f"{error}; relink the clip before exporting")
-            referenced_ids.add(source_id)
+        if path not in clips:
+            continue
+        error = project.source_reference_error(path, node, source_ids)
+        if error is not None:
+            raise ValueError(f"{error}; relink the clip before exporting")
+        if "src" in node:
+            referenced_ids.add(node["src"])
 
     for index, entry in enumerate(sources):
         if not isinstance(entry, dict):
