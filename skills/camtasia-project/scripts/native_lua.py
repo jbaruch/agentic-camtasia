@@ -763,6 +763,10 @@ def timing_target(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
         raise ValueError(f"clip {clip_id} must identify exactly one clip; check the project JSON")
     for c in top_clips(doc):
         if c["media"] is matches[0]:
+            if any(isinstance(c["media"][key], str) for key in ("start", "duration")):
+                raise ValueError(
+                    f"clip {clip_id} has string timing; use JSON numbers for start and duration"
+                )
             return c
     raise ValueError(
         f"clip {clip_id} is outside the scene-0 top level; native Lua cannot edit nested clips "
@@ -857,12 +861,16 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
         raise ValueError("--factor must leave at least one project tick of clip duration")
     lua_factor = lua_ratio(factor, "--factor")
     new_end = start + new_duration
-    if any(
-        other["lane"] == c["lane"]
-        and other["position"] > c["position"]
-        and other["media"]["start"] < new_end
+    following = [
+        other
         for other in top_clips(doc)
-    ):
+        if other["lane"] == c["lane"] and other["position"] > c["position"]
+    ]
+    try:
+        overlaps = any(other["media"]["start"] < new_end for other in following)
+    except TypeError as exc:
+        raise ValueError("use JSON numbers for the following clips' start fields") from exc
+    if overlaps:
         raise ValueError(
             "the stretched clip would overlap the next clip on this lane; reduce --factor"
         )
@@ -1924,7 +1932,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "donor":
         return donor(args)
     path = Path(args.project)
-    doc, raw = project.load(project.project_file(path))
+    target = project.project_file(path)
+    doc, raw = project.load(target)
     if not project.is_native_format10(doc):
         raise ValueError(
             f"unsupported project for native Lua. {native_roundtrip.SUPPORTED_PROJECT}"
@@ -1935,6 +1944,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if name == "library-insert":
         fields = library_insert(path, doc, args)
     elif name in EDIT_OPS:
+        require_valid_project(doc, target.parent)
         fields = edit(
             path,
             EDIT_OPS[name](doc, args),
