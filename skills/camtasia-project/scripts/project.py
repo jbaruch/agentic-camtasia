@@ -1138,6 +1138,20 @@ def clip_differences(
             yield {"path": path, "change": "added", "after": clip_report(right)}
 
 
+def _lsof_file_fields(output: str) -> Iterator[dict[str, str]]:
+    fields: dict[str, str] | None = None
+    for line in output.split("\n"):
+        field = line[:1]
+        if field in ("p", "f"):
+            if fields is not None:
+                yield fields
+            fields = {} if field == "f" else None
+        elif fields is not None and field in ("D", "i", "n"):
+            fields[field] = line[1:]
+    if fields is not None:
+        yield fields
+
+
 def ensure_closed(target: Path) -> None:
     """Refuse recovery data and project handles except cached bundle media."""
     marker = target.with_name("~" + target.name)
@@ -1158,7 +1172,7 @@ def ensure_closed(target: Path) -> None:
     if running.returncode != 0:
         raise ValueError(f"cannot check Camtasia processes: {running.stderr.strip()}")
     held = subprocess.run(
-        ["lsof", "-Fn", "-p", ",".join(running.stdout.split())],
+        ["lsof", "-FDfin", "-p", ",".join(running.stdout.split())],
         capture_output=True,
         text=True,
         check=False,
@@ -1167,21 +1181,29 @@ def ensure_closed(target: Path) -> None:
         raise ValueError("cannot inspect Camtasia file handles; quit Camtasia before applying")
     resolved_target = target.resolve()
     target_stat = resolved_target.stat()
+    target_identity = (target_stat.st_dev, target_stat.st_ino)
     bundle = target.parent.resolve() if target.parent.suffix.lower() == ".cmproj" else None
     candidate_parents = {
         tuple(part.casefold() for part in parent.parts)
-        for parent in (target.parent.absolute(), bundle or resolved_target.parent)
+        for parent in ((target.parent.absolute(), bundle) if bundle is not None else ())
     }
-    for line in held.stdout.splitlines():
-        if not line.startswith("n/"):
+    for fields in _lsof_file_fields(held.stdout):
+        try:
+            identity = (int(fields.get("D", ""), 16), int(fields.get("i", "")))
+        except ValueError:
+            identity = None
+        if identity == target_identity:
+            raise ValueError(
+                f"Camtasia holds the project JSON at {resolved_target}; "
+                "save and close the project in Camtasia before retrying"
+            )
+        name = fields.get("n", "")
+        if bundle is None or not name.startswith("/"):
             continue
-        reported = Path(os.path.normpath(line[1:]))
+        reported = Path(os.path.normpath(name))
         parts = tuple(part.casefold() for part in reported.parts)
-        # Filter lexically before resolve or stat can touch unrelated system files.
-        if not any(
-            parts[: len(parent)] == parent if bundle is not None else parts[:-1] == parent
-            for parent in candidate_parents
-        ):
+        # Only bundle companions need path inspection.
+        if not any(parts[: len(parent)] == parent for parent in candidate_parents):
             continue
         opened = reported
         try:
@@ -1193,13 +1215,6 @@ def ensure_closed(target: Path) -> None:
             raise ValueError(
                 f"Cannot inspect Camtasia handle at {opened}: {exc}; quit Camtasia before retrying"
             ) from exc
-        if opened_stat is not None and os.path.samestat(target_stat, opened_stat):
-            raise ValueError(
-                f"Camtasia holds the project JSON at {resolved_target}; "
-                "save and close the project in Camtasia before retrying"
-            )
-        if bundle is None:
-            continue
         # lsof can spell the bundle directory with different casing too.
         bundle_prefix = Path(*opened.parts[: len(bundle.parts)])
         try:
@@ -1215,6 +1230,7 @@ def ensure_closed(target: Path) -> None:
             if (
                 len(relative_parts) > 1
                 and relative_parts[0] == "media"
+                and identity is not None
                 and opened_stat is not None
                 and stat.S_ISREG(opened_stat.st_mode)
             ):

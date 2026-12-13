@@ -51,6 +51,11 @@ def document() -> dict:
     }
 
 
+def lsof_file(path: Path, *, name: Path | None = None) -> str:
+    info = path.stat()
+    return f"f10\nD{info.st_dev:#x}\ni{info.st_ino}\nn{name or path}\n"
+
+
 class ProjectTests(unittest.TestCase):
     def test_duplicate_native_sibling_track_indices_are_refused(self) -> None:
         doc = document()
@@ -861,7 +866,7 @@ class ProjectTests(unittest.TestCase):
     def test_empty_marker_does_not_bypass_live_process_probe(self) -> None:
         self.target.with_name("~project.tscproj").touch()
         running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess([], 0, f"p123\nn{self.target}\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\n{lsof_file(self.target)}", "")
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
@@ -886,8 +891,13 @@ class ProjectTests(unittest.TestCase):
             return path_stat(path, follow_symlinks=follow_symlinks)
 
         running = subprocess.CompletedProcess([], 0, "123\n", "")
+        target_info = target.stat()
         handles = subprocess.CompletedProcess(
-            [], 0, f"p123\nn{unrelated}\nn{self.root}/vanished.mp4\nn{media}\n", ""
+            [],
+            0,
+            f"p123\nf8\nD{target_info.st_dev:#x}\nn{unrelated}\n"
+            f"f9\ni{target_info.st_ino}\nn{self.root}/vanished.mp4\n{lsof_file(media)}",
+            "",
         )
         with (
             patch.object(project.sys, "platform", "darwin"),
@@ -896,6 +906,23 @@ class ProjectTests(unittest.TestCase):
             patch.object(Path, "stat", deny_unrelated),
         ):
             project.ensure_closed(target)
+
+    def test_bundle_media_without_identity_refuses(self) -> None:
+        bundle = self.root / "cand.cmproj"
+        target = bundle / "project.tscproj"
+        media = bundle / "media/clip.mp4"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        target.write_bytes(self.raw)
+        running = subprocess.CompletedProcess([], 0, "123\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\nf9\nn{media}\n", "")
+        with (
+            patch.object(project.sys, "platform", "darwin"),
+            patch.object(project.shutil, "which", return_value="/bin/tool"),
+            patch.object(project.subprocess, "run", side_effect=[running, handles]),
+        ):
+            with self.assertRaisesRegex(ValueError, "inside the project bundle"):
+                project.ensure_closed(target)
 
     def test_bundle_unreadable_media_handle_refuses(self) -> None:
         bundle = self.root.resolve() / "cand.cmproj"
@@ -912,7 +939,7 @@ class ProjectTests(unittest.TestCase):
             return path_stat(path, follow_symlinks=follow_symlinks)
 
         running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess([], 0, f"p123\nn{media}\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\n{lsof_file(media)}", "")
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
@@ -931,8 +958,10 @@ class ProjectTests(unittest.TestCase):
         media.parent.mkdir(parents=True)
         media.touch()
         target.write_bytes(self.raw)
-        running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess([], 0, f"p123\nn{media}\nn{target}\n", "")
+        running = subprocess.CompletedProcess([], 0, "123\n456\n", "")
+        handles = subprocess.CompletedProcess(
+            [], 0, f"p123\n{lsof_file(media)}p456\n{lsof_file(target)}", ""
+        )
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
@@ -943,10 +972,10 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_json_handle_with_different_case_refuses(self) -> None:
         reported = self.target.with_name("PROJECT.TSCPROJ")
-        if not reported.exists():
-            reported.hardlink_to(self.target)
         running = subprocess.CompletedProcess([], 0, "123\n", "")
-        handles = subprocess.CompletedProcess([], 0, f"p123\nn{reported}\n", "")
+        handles = subprocess.CompletedProcess(
+            [], 0, f"p123\n{lsof_file(self.target, name=reported)}", ""
+        )
         with (
             patch.object(project.sys, "platform", "darwin"),
             patch.object(project.shutil, "which", return_value="/bin/tool"),
@@ -954,6 +983,25 @@ class ProjectTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "holds the project JSON"):
                 project.ensure_closed(self.target)
+
+    def test_apply_refuses_project_json_handle_through_external_hard_link(self) -> None:
+        alias = self.root / "other/editor-copy.tscproj"
+        alias.parent.mkdir()
+        alias.hardlink_to(self.target)
+        self.stage()
+        running = subprocess.CompletedProcess([], 0, "123\n", "")
+        handles = subprocess.CompletedProcess([], 0, f"p123\n{lsof_file(alias)}", "")
+        with (
+            patch.object(project.sys, "platform", "darwin"),
+            patch.object(project.shutil, "which", return_value="/bin/tool"),
+            patch.object(project.subprocess, "run", side_effect=[running, handles]),
+        ):
+            with self.assertRaisesRegex(ValueError, "holds the project JSON"):
+                project.apply_candidate(
+                    self.target, self.candidate, project.digest(self.raw), [], []
+                )
+        self.assertEqual(self.target.read_bytes(), self.raw)
+        self.assertEqual(list(self.root.glob("*.before-*")), [])
 
     def test_bundle_other_handles_refuse(self) -> None:
         bundle = self.root / "cand.cmproj"
@@ -975,7 +1023,9 @@ class ProjectTests(unittest.TestCase):
             opened.touch()
         running = subprocess.CompletedProcess([], 0, "123\n", "")
         for name in (*bundle_handles, "media/1", "vanished.json"):
-            handles = subprocess.CompletedProcess([], 0, f"p123\nn{bundle / name}\n", "")
+            opened = bundle / name
+            fields = lsof_file(opened if opened.exists() else bundle / "settings.json", name=opened)
+            handles = subprocess.CompletedProcess([], 0, f"p123\n{fields}", "")
             with (
                 self.subTest(name=name),
                 patch.object(project.sys, "platform", "darwin"),
