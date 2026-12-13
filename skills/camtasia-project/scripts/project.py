@@ -70,6 +70,12 @@ CLIP_GEOMETRY_DEFAULTS = {
 }
 HASH_CHUNK_BYTES = 1024 * 1024
 NATIVE_LUFS_LITERAL = "-1.79769313486232e+308"
+NATIVE_LUFS_BUILD_FORMATS = {
+    "2025.0.3": "9.0",
+    "2026.2.4": "10.0",
+    "2026.2.5": "10.0",
+    "2027.0.2": "10.0",
+}
 SUPPORTED_BUILD = ("2027.0.2", "2027.147")
 
 
@@ -161,13 +167,18 @@ def pointer(path: str, key: Any) -> str:
 def nonfinite_errors(doc: dict[str, Any]) -> list[str]:
     """Reject nonfinite numbers; scope the observed large native LUFS literal.
 
-    Native audio metadata can contain NATIVE_LUFS_LITERAL in the supported
-    project format. This finite decimal overflows an ordinary float parser.
+    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS can
+    contain NATIVE_LUFS_LITERAL. This finite decimal overflows a float parser.
     All literal infinities and other numeric overflow remain invalid.
     """
     allowed: set[str] = set()
     sources = doc.get("sourceBin")
-    if is_native_format10(doc) and isinstance(sources, list):
+    if any(
+        doc.get("version") == format_version
+        and doc.get("authoringClientName")
+        == {"name": "Camtasia", "platform": "Mac", "version": build}
+        for build, format_version in NATIVE_LUFS_BUILD_FORMATS.items()
+    ) and isinstance(sources, list):
         for index, source in enumerate(sources):
             tracks = source.get("sourceTracks") if isinstance(source, dict) else None
             if not isinstance(tracks, list):

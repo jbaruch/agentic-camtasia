@@ -967,17 +967,13 @@ class QuizCLITests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.file.read_bytes(), self.raw)
 
-    def test_legacy_quiz_staging_refuses_native_loudness_sentinel(self) -> None:
+    def test_native_loudness_literal_and_unrelated_unicode_survive_staging(self) -> None:
         self.doc["sourceBin"][0]["sourceTracks"] = [
-            {"type": 2, "integratedLUFS": project.NATIVE_LUFS_LITERAL}
+            {"type": 2, "integratedLUFS": project.NativeLoudnessSentinel("-1.79769313486232e+308")}
         ]
-        raw = (
-            json.dumps(self.doc, ensure_ascii=False)
-            .replace(f'"{project.NATIVE_LUFS_LITERAL}"', project.NATIVE_LUFS_LITERAL)
-            .encode("utf-8")
-        )
+        raw = project.encode_document(self.doc)
         self.file.write_bytes(raw)
-        status, out, err = self.invoke(
+        status, _, err = self.invoke(
             "upsert",
             str(self.source),
             "--spec",
@@ -987,9 +983,9 @@ class QuizCLITests(unittest.TestCase):
             "--output",
             str(self.output),
         )
-        self.assertEqual((status, out), (1, ""))
-        self.assertIn("native loudness sentinel", json.loads(err)["error"])
-        self.assertFalse(self.output.exists())
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn(b'"integratedLUFS":-1.79769313486232e+308', self.output.read_bytes())
+        self.assertEqual(project.load(self.output)[0]["future"], self.doc["future"])
         self.assertEqual(self.file.read_bytes(), raw)
 
 

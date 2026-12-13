@@ -350,15 +350,19 @@ class NativeRoundtripTests(unittest.TestCase):
     def test_schema_profile_mismatch_is_refused_before_backup_or_automation(self) -> None:
         schema_path = Path(self.temp.name) / "schema.json"
         schema_path.write_text("{}")
-        self.doc["authoringClientName"]["build"] = "2027.147"
-        raw = json.dumps(self.doc).encode()
-        self.target.write_bytes(raw)
+        profile = {
+            "appliesTo": {
+                "formatVersion": "9.0",
+                "authoringClient": self.doc["authoringClientName"],
+            }
+        }
 
         stdout, stderr = StringIO(), StringIO()
         with (
             patch.object(project, "ensure_closed"),
             patch.object(subprocess, "run") as run,
             patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
+            patch.object(schema_audit, "read_profile", return_value=profile),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
@@ -369,7 +373,7 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertIn("compatibility profile does not match", error)
         self.assertIn(error, stderr.getvalue())
         run.assert_not_called()
-        self.assertEqual(self.target.read_bytes(), raw)
+        self.assertEqual(self.target.read_bytes(), self.raw)
         self.assertFalse(list(self.bundle.glob("*.before-native-*")))
 
     def test_missing_schema_profile_path_names_retained_original_backup(self) -> None:
@@ -555,6 +559,21 @@ class NativeRoundtripTests(unittest.TestCase):
                 run.assert_not_called()
                 self.assertEqual(list(self.bundle.glob("*.before-native-*")), [])
                 self.assertEqual(self.target.read_bytes(), original)
+
+    def test_extra_authoring_field_blocks_multiscene_roundtrip_without_schema(self) -> None:
+        self.doc["authoringClientName"]["build"] = "2027.147"
+        self.doc["timeline"]["sceneTrack"]["scenes"].append({"csml": {"tracks": []}})
+        original = json.dumps(self.doc).encode()
+        self.target.write_bytes(original)
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "authoring build"):
+                native_roundtrip.roundtrip(self.bundle)
+            run.assert_not_called()
+        self.assertEqual(list(self.bundle.glob("*.before-native-*")), [])
+        self.assertEqual(self.target.read_bytes(), original)
 
     def test_supported_project_requires_a_running_supported_editor(self) -> None:
         old_app = self.make_editor("Camtasia 2026.app", "2026.2.4", "2026.132")

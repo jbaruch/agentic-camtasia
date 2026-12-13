@@ -88,27 +88,24 @@ def select_editor(
         or not isinstance(info.get("CFBundleShortVersionString"), str)
     ):
         raise ValueError("cannot verify the running Camtasia identity; inspect its app bundle")
-    identity = document.get("authoringClientName")
     app_version = info["CFBundleShortVersionString"]
     if (app_version, info.get("CFBundleVersion")) != SUPPORTED_BUILD:
         raise ValueError(
             "the running editor is not the verified native build; "
             "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a`"
         )
-    if (
-        not isinstance(identity, dict)
-        or identity.get("name") != "Camtasia"
-        or identity.get("platform") != "Mac"
-        or identity.get("version") != app_version
-    ):
-        raise ValueError(
-            f"the running editor does not match the project's Mac authoring build. {SUPPORTED_PROJECT}"
-        )
     if document.get("version") != "10.0":
         raise ValueError(
             f"the project format does not match this verified authoring build. {SUPPORTED_PROJECT}"
         )
-    return {"app": str(application), "pid": editor["pid"], "version": identity["version"]}
+    if (
+        not project.is_native_format10(document)
+        or document["authoringClientName"]["version"] != app_version
+    ):
+        raise ValueError(
+            f"the running editor does not match the project's Mac authoring build. {SUPPORTED_PROJECT}"
+        )
+    return {"app": str(application), "pid": editor["pid"], "version": app_version}
 
 
 def roundtrip(

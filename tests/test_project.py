@@ -348,16 +348,6 @@ class ProjectTests(unittest.TestCase):
             ):
                 project.load(self.candidate)
 
-    def test_legacy_native_loudness_decimal_is_rejected(self) -> None:
-        text = self.silent_current_text().replace('"2027.0.2"', '"2025.0.3"')
-        self.candidate.write_text(text.replace('"10.0"', '"9.0"'))
-        with self.assertRaisesRegex(ValueError, "native loudness sentinel"):
-            project.load(self.candidate)
-        with self.assertRaisesRegex(ValueError, "older projects"):
-            self.apply()
-        self.assertEqual(self.target.read_bytes(), self.raw)
-        self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
-
     def test_nonfinite_tokens_and_other_overflow_are_rejected_in_loudness_field(self) -> None:
         text = self.silent_current_text()
         for token in ("NaN", "Infinity", "-Infinity", "-1e999", "1e999"):
@@ -767,32 +757,37 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "/clientName changed"):
             self.apply()
 
-    def test_cli_reads_an_older_project_but_refuses_to_apply_it(self) -> None:
-        self.doc["version"] = "9.0"
-        self.doc["authoringClientName"]["version"] = "2025.0.3"
-        raw = project.encode_document(self.doc)
-        self.target.write_bytes(raw)
-        self.stage()
-        for command, arguments in (
-            ("inspect", []),
-            ("validate", []),
-            ("diff", [str(self.candidate)]),
-            ("apply", [str(self.candidate), "--expected-sha256", project.digest(raw)]),
+    def test_cli_reads_legacy_audio_projects_but_refuses_to_apply_them(self) -> None:
+        for client_version, format_version in (
+            ("2025.0.3", "9.0"),
+            ("2026.2.4", "10.0"),
+            ("2026.2.5", "10.0"),
         ):
-            with self.subTest(command=command):
-                output, error = io.StringIO(), io.StringIO()
-                with patch("sys.stdout", output), patch("sys.stderr", error):
-                    status = project.main([command, str(self.target), *arguments])
-                payload = json.loads(output.getvalue())
-                if command == "apply":
-                    self.assertEqual(status, 1)
-                    self.assertFalse(payload["ok"])
-                    self.assertIn("older projects", payload["error"])
-                    self.assertIn("older projects", error.getvalue())
-                else:
-                    self.assertEqual(status, 0, payload)
-        self.assertEqual(self.target.read_bytes(), raw)
-        self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
+            self.doc["version"] = format_version
+            self.doc["authoringClientName"]["version"] = client_version
+            raw = self.silent_current_text().encode()
+            self.target.write_bytes(raw)
+            self.candidate.write_bytes(raw)
+            for command, arguments in (
+                ("inspect", []),
+                ("validate", []),
+                ("diff", [str(self.candidate)]),
+                ("apply", [str(self.candidate), "--expected-sha256", project.digest(raw)]),
+            ):
+                with self.subTest(client_version=client_version, command=command):
+                    output, error = io.StringIO(), io.StringIO()
+                    with patch("sys.stdout", output), patch("sys.stderr", error):
+                        status = project.main([command, str(self.target), *arguments])
+                    payload = json.loads(output.getvalue())
+                    if command == "apply":
+                        self.assertEqual(status, 1)
+                        self.assertFalse(payload["ok"])
+                        self.assertIn("older projects", payload["error"])
+                        self.assertIn("older projects", error.getvalue())
+                    else:
+                        self.assertEqual(status, 0, payload)
+            self.assertEqual(self.target.read_bytes(), raw)
+            self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
 
     def test_invalid_candidate_is_not_applied(self) -> None:
         candidate = self.stage()
