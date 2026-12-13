@@ -222,6 +222,74 @@ class LocateTests(unittest.TestCase):
 
 
 class ReadbackTests(unittest.TestCase):
+    def test_other_effect_parameters_do_not_count_as_visual_animations(self) -> None:
+        for effect_name, parameter_name in (("fade", "intensity"), ("MediaMatte", "matteMode")):
+            with self.subTest(effect=effect_name, parameter=parameter_name):
+                clip = media(
+                    2,
+                    0,
+                    TICKS,
+                    effects=[
+                        {
+                            "effectName": effect_name,
+                            "parameters": {
+                                parameter_name: {
+                                    "keyframes": [dict(endTime=TICKS, duration=TICKS)]
+                                },
+                            },
+                        }
+                    ],
+                )
+                rows = native_lua.expected(document([clip]))
+                self.assertEqual(
+                    native_lua.compare(rows, [observed(1, 1, 0, TICKS, effects=1)]), []
+                )
+
+    def test_matte_intensity_interval_counts_as_a_visual_animation(self) -> None:
+        duration = 2 * TICKS
+        clip = media(
+            2,
+            0,
+            duration,
+            effects=[
+                {
+                    "effectName": "MediaMatte",
+                    "bypassed": False,
+                    "category": "categoryVisualEffects",
+                    "parameters": {
+                        "matteMode": 1,
+                        "trackDepth": 10002,
+                        "intensity": {
+                            "type": "double",
+                            "defaultValue": 0.0,
+                            "keyframes": [
+                                dict(
+                                    time=0,
+                                    endTime=duration,
+                                    duration=duration,
+                                    value=1.0,
+                                    interp="linr",
+                                )
+                            ],
+                        },
+                    },
+                }
+            ],
+        )
+        rows = native_lua.expected(document([], [], [clip]))
+        got = observed(3, 1, 0, duration, effects=1, visualAnimations=1)
+        self.assertEqual(native_lua.compare(rows, [got]), [])
+        got["visualAnimations"] = 0
+        self.assertEqual(
+            native_lua.compare(rows, [got]),
+            ["lane 3 clip 1 (id 2): visualAnimations JSON 1 vs Camtasia 0"],
+        )
+        clip["animationTracks"] = {"visual": [dict(endTime=duration, duration=duration)]}
+        saved_rows = native_lua.expected(document([], [], [clip]))
+        self.assertEqual(saved_rows, rows)
+        clip["animationTracks"]["visual"].append(dict(endTime=TICKS, duration=TICKS))
+        self.assertEqual(native_lua.expected(document([], [], [clip]))[0]["visualAnimations"], 2)
+
     def test_matching_view_reports_no_mismatch(self) -> None:
         clip = media(
             3,

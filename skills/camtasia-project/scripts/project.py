@@ -435,9 +435,9 @@ def native_hazards(doc: dict[str, Any]) -> list[str]:
     reaches AnimationTrack::mutex() during native loading. The same ten-preset
     corpus saves successfully with only that redundant keyframe removed.
     This guard claims no safety result for other animated behavior shapes.
-    Mac 2026.2.4 separately refuses positive-time linear Media Matte intensity
-    points with equal time/endTime and zero duration during native opening.
-    The same build drops later CSML scenes on save; explicit native Group
+    Mac 2027.0.2 refuses linear Media Matte intensity points with equal
+    time/endTime and zero duration, including at time zero, during native opening.
+    Mac 2026.2.4 drops later CSML scenes on save; explicit native Group
     sequencing retains their content and intervals before native opening.
     """
     errors = (
@@ -468,15 +468,15 @@ def native_hazards(doc: dict[str, Any]) -> list[str]:
                 if (
                     isinstance(frame, dict)
                     and type(frame.get("time")) in (int, float)
-                    and frame["time"] > 0
+                    and frame["time"] >= 0
                     and frame.get("duration") == 0
                     and frame.get("endTime") == frame["time"]
                     and frame.get("interp") == "linr"
                 ):
                     errors.append(
-                        f"{path}/parameters/intensity/keyframes/{index}: positive-time linear matte "
-                        "point keyframe reproduces a Mac 2026.2.4 parse rejection; "
-                        "use a verified positive-duration intensity interval"
+                        f"{path}/parameters/intensity/keyframes/{index}: Camtasia Mac 2027.0.2 "
+                        "rejects linear matte intensity point keyframes. "
+                        "Use a verified positive-duration intensity interval"
                     )
     return errors
 

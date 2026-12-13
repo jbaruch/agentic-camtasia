@@ -274,6 +274,31 @@ def scalar(value: Any) -> float | None:
     return None
 
 
+def visual_animation_count(intervals: list[Any], effects: list[Any]) -> int:
+    # A native save can materialize the visual interval for a MediaMatte intensity keyframe.
+    # Matching end times and durations identify the same visual animation.
+    represented = {
+        (project.number(interval["endTime"]), project.number(interval["duration"]))
+        for interval in intervals
+        if isinstance(interval, dict) and "endTime" in interval and "duration" in interval
+    }
+    matte_intervals = set()
+    for effect in effects:
+        if not isinstance(effect, dict) or effect.get("effectName") != "MediaMatte":
+            continue
+        parameters = effect.get("parameters")
+        intensity = parameters.get("intensity") if isinstance(parameters, dict) else None
+        frames = intensity.get("keyframes") if isinstance(intensity, dict) else None
+        if not isinstance(frames, list):
+            continue
+        for frame in frames:
+            if isinstance(frame, dict) and "endTime" in frame and "duration" in frame:
+                duration = project.number(frame["duration"])
+                if duration > 0:
+                    matte_intervals.add((project.number(frame["endTime"]), duration))
+    return len(intervals) + len(matte_intervals - represented)
+
+
 def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """What Camtasia should report for each top-level clip, from the JSON alone."""
     rows = []
@@ -296,6 +321,8 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
             value = scalar(parameters.get(key, GEOMETRY_DEFAULTS.get(key, 0.0)))
             if value is not None:
                 geometry[name] = value
+        effects = media.get("effects") or []
+        visual = (tracks or {}).get("visual") or []
         rows.append(
             {
                 "lane": c["lane"],
@@ -303,8 +330,8 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "id": c["id"],
                 "start": project.number(media["start"]),
                 "duration": project.number(media["duration"]),
-                "effects": len(media.get("effects") or []),
-                "visualAnimations": len((tracks or {}).get("visual") or []),
+                "effects": len(effects),
+                "visualAnimations": visual_animation_count(visual, effects),
                 "geometry": geometry,
             }
         )
