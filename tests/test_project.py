@@ -257,50 +257,6 @@ class ProjectTests(unittest.TestCase):
             any("unrecognized clip type" in w for w in report["validation"]["warnings"])
         )
 
-    def test_native_unicode_ranges_use_byte_coverage_without_mutating_text(self) -> None:
-        self.doc["version"] = "9.0"
-        self.doc["authoringClientName"]["version"] = "2025.0.3"
-        text = "Unicode: café — 日本語"
-        callout = clip(
-            11,
-            "Callout",
-            **{
-                "def": {
-                    "text": text,
-                    "textAttributes": {
-                        "keyframes": [{"value": [{"rangeStart": 0, "rangeEnd": len(text)}]}]
-                    },
-                }
-            },
-        )
-        callout.pop("src")
-        self.lane()["medias"].append(callout)
-        before = copy.deepcopy(self.doc)
-        result = project.validate(self.doc, self.root)
-        self.assertTrue(result["ok"])
-        self.assertTrue(any("UTF-8 byte length 28" in w for w in result["warnings"]))
-        self.assertEqual(before, self.doc)
-        callout["def"]["textAttributes"]["keyframes"][0]["value"][0]["rangeEnd"] = 28
-        self.assertFalse(project.validate(self.doc, self.root)["warnings"])
-
-    def test_unicode_warning_is_limited_to_the_exercised_native_build(self) -> None:
-        self.doc["version"] = "9.0"
-        self.doc["authoringClientName"]["version"] = "2025.0.3"
-        self.doc["authoringClientName"]["platform"] = "Windows"
-        self.lane()["medias"].append(
-            clip(
-                11,
-                "Callout",
-                **{
-                    "def": {
-                        "text": "日本語",
-                        "textAttributes": {"keyframes": [{"value": [{"rangeEnd": 3}]}]},
-                    }
-                },
-            )
-        )
-        self.assertFalse(project.validate(self.doc, self.root)["warnings"])
-
     def test_rational_source_duration_and_still_hold(self) -> None:
         self.lane()["medias"][0].update(_type="IMFile", mediaDuration=1, duration=100000)
         self.lane()["medias"].append(clip(11, start=100000, mediaDuration="100/3", scalar="1/3"))
@@ -392,13 +348,15 @@ class ProjectTests(unittest.TestCase):
             ):
                 project.load(self.candidate)
 
-    def test_observed_legacy_native_loudness_decimal_remains_readable(self) -> None:
+    def test_legacy_native_loudness_decimal_is_rejected(self) -> None:
         text = self.silent_current_text().replace('"2027.0.2"', '"2025.0.3"')
         self.candidate.write_text(text.replace('"10.0"', '"9.0"'))
-        doc, _ = project.load(self.candidate)
-        self.assertTrue(project.validate(doc, self.root)["ok"])
-        encoded = project.encode_document(doc)
-        self.assertIn(b"-1.79769313486232e+308", encoded)
+        with self.assertRaisesRegex(ValueError, "native loudness sentinel"):
+            project.load(self.candidate)
+        with self.assertRaisesRegex(ValueError, "older projects"):
+            self.apply()
+        self.assertEqual(self.target.read_bytes(), self.raw)
+        self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
 
     def test_nonfinite_tokens_and_other_overflow_are_rejected_in_loudness_field(self) -> None:
         text = self.silent_current_text()
@@ -776,12 +734,65 @@ class ProjectTests(unittest.TestCase):
                     self.apply(preserve=["0:0"])
                 self.assertEqual(self.target.read_bytes(), self.raw)
 
-    def test_format_identity_cannot_be_changed_by_relabeling(self) -> None:
+    def test_unsupported_original_and_candidate_cannot_be_applied(self) -> None:
+        for version, platform, format_version in (
+            ("2025.0.3", "Mac", "9.0"),
+            ("2026.2.4", "Mac", "10.0"),
+            ("2026.2.5", "Mac", "10.0"),
+            ("2027.0.3", "Mac", "10.0"),
+            ("2027.0.2", "Windows", "10.0"),
+            ("2027.0.2", "Mac", "9.0"),
+        ):
+            foreign = copy.deepcopy(self.doc)
+            foreign["authoringClientName"].update(version=version, platform=platform)
+            foreign["version"] = format_version
+            foreign_raw = project.encode_document(foreign)
+            for original, candidate in (
+                (self.raw, foreign_raw),
+                (foreign_raw, self.raw),
+                (foreign_raw, foreign_raw),
+            ):
+                with self.subTest(identity=(version, platform, format_version), original=original):
+                    self.target.write_bytes(original)
+                    self.candidate.write_bytes(candidate)
+                    with self.assertRaisesRegex(ValueError, "older projects"):
+                        self.apply(expected=project.digest(original))
+                    self.assertEqual(self.target.read_bytes(), original)
+                    self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
+
+    def test_client_name_change_is_still_refused(self) -> None:
         candidate = self.stage()
-        candidate["version"] = "9.0"
-        self.candidate.write_text(json.dumps(candidate))
-        with self.assertRaisesRegex(ValueError, "format identity"):
+        candidate["clientName"] = "Changed"
+        self.candidate.write_bytes(project.encode_document(candidate))
+        with self.assertRaisesRegex(ValueError, "/clientName changed"):
             self.apply()
+
+    def test_cli_reads_an_older_project_but_refuses_to_apply_it(self) -> None:
+        self.doc["version"] = "9.0"
+        self.doc["authoringClientName"]["version"] = "2025.0.3"
+        raw = project.encode_document(self.doc)
+        self.target.write_bytes(raw)
+        self.stage()
+        for command, arguments in (
+            ("inspect", []),
+            ("validate", []),
+            ("diff", [str(self.candidate)]),
+            ("apply", [str(self.candidate), "--expected-sha256", project.digest(raw)]),
+        ):
+            with self.subTest(command=command):
+                output, error = io.StringIO(), io.StringIO()
+                with patch("sys.stdout", output), patch("sys.stderr", error):
+                    status = project.main([command, str(self.target), *arguments])
+                payload = json.loads(output.getvalue())
+                if command == "apply":
+                    self.assertEqual(status, 1)
+                    self.assertFalse(payload["ok"])
+                    self.assertIn("older projects", payload["error"])
+                    self.assertIn("older projects", error.getvalue())
+                else:
+                    self.assertEqual(status, 0, payload)
+        self.assertEqual(self.target.read_bytes(), raw)
+        self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
 
     def test_invalid_candidate_is_not_applied(self) -> None:
         candidate = self.stage()
@@ -802,24 +813,6 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(project.validate(self.doc, self.root)["ok"])
         self.lane()["medias"] = [clip()]
         self.assertFalse(project.validate(self.doc, self.root)["ok"])
-
-    def test_native_behavior_crash_shape_is_rejected_without_mutation(self) -> None:
-        self.doc["version"] = "9.0"
-        self.doc["authoringClientName"]["version"] = "2025.0.3"
-        parameter = {
-            "type": "double",
-            "defaultValue": 1.08,
-            "keyframes": [{"time": 0, "endTime": 0, "duration": 0, "value": 1.08}],
-        }
-        behavior = {
-            "_type": "GenericBehaviorEffect",
-            "center": {"parameters": {"scale": parameter}},
-        }
-        self.lane()["medias"][0]["effects"] = [behavior]
-        self.assertTrue(any("crash" in e for e in project.validate(self.doc, self.root)["errors"]))
-        self.assertIn("keyframes", parameter)
-        parameter.pop("keyframes")
-        self.assertTrue(project.validate(self.doc, self.root)["ok"])
 
     def test_existing_backup_collision_refuses_without_overwrite(self) -> None:
         self.stage()

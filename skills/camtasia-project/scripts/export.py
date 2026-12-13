@@ -217,10 +217,7 @@ def export(
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
-    if (
-        not project.is_native_format10(doc)
-        or doc["authoringClientName"]["version"] != native_roundtrip.SUPPORTED_BUILD[0]
-    ):
+    if not project.is_native_format10(doc):
         raise ValueError("export a verified Mac format-10 project saved by Camtasia 2027.0.2")
     identity = app_identity(app)
     try:

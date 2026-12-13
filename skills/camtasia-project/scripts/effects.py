@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Construct from native templates, inspect, edit or remove visual effects.
 
-CLIENT_FORMATS owns the verified Mac builds. inspect PROJECT lists physical
+inspect PROJECT lists physical
 instances, array positions and optional stable effectIndex tokens. set PROJECT
 --clip-id ID --effect NAME [--effect-token TOKEN] --spec SPEC --output CANDIDATE
 patches an existing effect; remove uses the same selector without a spec.
@@ -77,7 +77,6 @@ from typing import Any
 import hotspots
 import project
 
-CLIENT_FORMATS = {"2025.0.3": "9.0", "2026.2.4": "10.0", "2026.2.5": "10.0", "2027.0.2": "10.0"}
 CATEGORY = "categoryVisualEffects"
 MIRRORED_CONTROLS = (
     "effectName",
@@ -111,16 +110,8 @@ class JsonHelpParser(argparse.ArgumentParser):
 
 
 def require_native(doc: dict[str, Any]) -> None:
-    client = doc.get("authoringClientName", {})
-    if (
-        not isinstance(client, dict)
-        or client.get("name") != "Camtasia"
-        or client.get("platform") != "Mac"
-        or not isinstance(client.get("version"), str)
-        or client.get("version") not in CLIENT_FORMATS
-        or doc.get("version") != CLIENT_FORMATS[client["version"]]
-    ):
-        raise ValueError("use a verified Mac authoring build/format from CLIENT_FORMATS")
+    if not project.is_native_format10(doc):
+        raise ValueError("use a verified Mac 2027.0.2 format-10 project")
 
 
 def effects_of(node: dict[str, Any]) -> list[dict[str, Any]]:

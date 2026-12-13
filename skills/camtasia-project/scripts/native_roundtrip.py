@@ -26,7 +26,7 @@ import native_health
 SCHEMA_ERROR_LIMIT = 10
 
 
-SUPPORTED_BUILD = ("2027.0.2", "2027.147")
+SUPPORTED_BUILD = project.SUPPORTED_BUILD
 SUPPORTED_PROJECT = (
     "The plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0). "
     "The owner must first open and save an older project in Camtasia 2027.0.2 "

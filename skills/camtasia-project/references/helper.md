@@ -1,10 +1,5 @@
 # Project helper contract
 
-For Mac 2025.0.3 format 9, validation also warns about rich-text ranges that
-end before the text's UTF-8 byte length. This advisory detects the reproduced
-missing-suffix case; it does not rewrite text, choose fonts, or prove complete
-styling coverage. See [native verification](native-verification.md).
-
 `scripts/project.py` requires Python 3.11+. All output is JSON; errors also
 produce stderr diagnostics. Success exits 0, operational/validation failure 1,
 and argument errors 2. No `project.py` command launches Camtasia, edits media, or exports video;
@@ -35,6 +30,12 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 | `diff BEFORE AFTER [--limit N]` | Two bundles or JSON files | Change count, JSON pointers, bounded before/after previews, truncation flag. Read-only. Array changes are positional, not a semantic ID diff. |
 | `diff BEFORE AFTER --ignore-ids [--limit N]` | Two bundles or JSON files with matching positive edit rates | Read-only comparison of top-level clips across Camtasia saves that renumber IDs. |
 | `apply TARGET CANDIDATE --expected-sha256 HASH [--preserve-track S:T] [--contiguous-track S:T]` | Existing target, staged full JSON candidate, inspection hash | Validates destination references; checks unchanged identity, selected preserved data, live ownership, and baseline; writes backup and atomic replacement. |
+
+Apply requires the target and candidate to identify Camtasia Mac 2027.0.2
+and project format 10.0. The matching application is build 2027.147.
+An unsupported identity exits 1 with an error before any backup or replacement,
+even when the inputs are identical. Inspect, validate, and diff remain
+available for unfamiliar identities, subject to their usual input checks.
 
 ### Comparing clips across ID renumbering
 
@@ -775,7 +776,7 @@ text glyph ordering and new parameter combinations retain their own checks.
 ## Visual-effect JSON editing
 
 Use `scripts/effects.py` for construction from a saved native template, existing
-static scalar edits, bypass and removal. Its module docstring, `CLIENT_FORMATS`,
+static scalar edits, bypass and removal. Its module docstring, `require_native`,
 `EFFECT_TYPES`, `LINKED_RECORDING_TYPES`, `constructor_owners`, `add_effect`,
 `owner_defaults` and `patch_parameter` own the
 build, owner, parameter, reset and preservation contracts. Read the relevant
