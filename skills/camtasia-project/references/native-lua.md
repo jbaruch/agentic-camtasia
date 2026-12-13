@@ -110,6 +110,66 @@ project for direct Lua or AppleScript work.
 
 A native save after any of these renumbers IDs from 1. Read IDs again.
 
+## Timing edits
+
+Pass a saved `.tscproj`, the source project’s scene-0 top-level `--clip-id`
+and a new sibling `--output` file.
+
+- `split --at SECONDS` takes an absolute timeline position.
+- `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
+  amounts default to zero.
+- `split` and `trim` put new video edges on the project frame grid. Audio-only
+  `AMFile` edges can land on any whole project tick. A `StitchedMedia` target
+  stays on the frame grid even when every segment is audio: subframe cuts on
+  audio-only stitches have no 2027.0.2 saved and rendered evidence yet.
+- `stretch --factor RATIONAL` scales the duration. The runner passes the
+  numerator and denominator as integer literals for Lua to divide at the
+  native call. A clip can end at the next clip's start. See `stretch` in the
+  script for the supported range and refusals.
+
+Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
+`result.after` carry Lua-read `start` and `duration` in ticks. Split returns
+both pieces in timeline order in `result.after`. `diffIgnoreIds` reports
+`count`, `changes` and `truncated` from the saved candidate or an `error`
+if that comparison is unavailable. Exit 0 reports success, 1 reports a
+refusal or native failure, and 2 reports invalid CLI syntax. Errors go to
+stderr.
+
+Reinspect the saved candidate for renumbered IDs and export it to verify
+rendered timing. See `split`, `trim` and `stretch` in
+`skills/camtasia-project/scripts/native_lua.py` for argument validation and
+refusals, and `edit` and `session` for reporting and candidate retention.
+
+### Native timing target scope
+
+1. Limit this exception to `split`, `trim`, and `stretch` in `native_lua.py`
+   on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
+   enumerate scene-0 tracks and their top-level media but found no Lua handle
+   for an existing nested child. The smallest probe is to open a saved project
+   with one populated group and attempt to obtain its existing child's media
+   handle from the group exposed in `tracks[i].mediaVector`.
+2. Resolve the clip ID across all scenes and nested containers in the saved
+   JSON. Refuse a missing or ambiguous ID, a nested clip, or a clip outside
+   scene 0 before opening a candidate. Bind only the located scene-0 top-level
+   clip through its verified lane, position, start and duration.
+
+### Native timing evidence
+
+In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
+2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
+disposable project created and saved through AppleScript, with a six-second
+linked A/V take placed through Lua. The saved baseline was one `UnifiedMedia`
+at 1 s with duration 6 s and `mediaStart` 0 s. Lua before/after timing matched
+the saved JSON for each edit.
+
+| Operation | Saved timing after edit | Headless MP4 |
+| --- | --- | --- |
+| `split --at 4` | Two `UnifiedMedia` clips. The first starts at 1 s with duration 3 s and `mediaStart` 0 s. The second starts at 4 s with duration 3 s and `mediaStart` 3 s. | 7.0 s, video and audio, no silence gap at the join |
+| `trim --start 1 --end 1` | Start 2 s, duration 4 s, `mediaStart` 1 s | 6.0 s, video and audio |
+| `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
+
+[Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+
 ## Editor behavior
 
 AppleScript `open` sometimes stalled Camtasia's Opening window with an empty

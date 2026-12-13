@@ -4,6 +4,9 @@
 native_lua.py construct PROJECT --clip-id ID (--effect NAME | --behavior NAME |
     --transition NAME --side left|right --duration SECONDS) --output CANDIDATE
 native_lua.py captions PROJECT --clip-id ID [--style block|scrolling] --output CANDIDATE
+native_lua.py split PROJECT --clip-id ID --at SECONDS --output CANDIDATE
+native_lua.py trim PROJECT --clip-id ID [--start SECONDS] [--end SECONDS] --output CANDIDATE
+native_lua.py stretch PROJECT --clip-id ID --factor RATIONAL --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -21,9 +24,9 @@ If a Script Execution Request blocks automation,
 report it as a residual.
 
 Each command opens PROJECT (or the new CANDIDATE) as the only document, runs one
-generated script, then saves (construct, captions) or closes unsaved (others)
+generated script, then saves (construct, captions, split, trim, stretch) or closes unsaved (others)
 through native_lua.applescript; the project opens through
-LaunchServices (`open -a`), which brings Camtasia to the front. construct and captions first copy a .tscproj
+LaunchServices (`open -a`), which brings Camtasia to the front. Edits first copy a .tscproj
 file byte-for-byte to CANDIDATE, a new file in the same directory, so relative
 media resolve; the original is never opened or changed. Clips are located by
 their scene-0 lane and position, confirmed against the JSON start/duration,
@@ -32,6 +35,10 @@ transition by its native name (see inventory) with Camtasia's defaults; a
 transition duration is whole project ticks. captions adds a native dynamic-caption
 display for an audio-bearing clip's transcription. Camtasia renumbers IDs on
 save, so read IDs again from the candidate.
+
+split takes absolute timeline seconds. trim takes seconds to remove from either
+end. stretch takes a rational duration multiplier. See split, trim and stretch
+for input validation and edit and session for reporting and candidate retention.
 
 readback compares Camtasia's loaded view of each top-level clip (lane, start,
 duration, scalar translation/scale/crop, effect and visual-animation counts)
@@ -44,7 +51,7 @@ frame (whole-tick time) to a new PNG through Camtasia.outputSingleFrame.
 
 Stdout is JSON schema_version 1 owner camtasia-native-lua with ok, command,
 project/candidate hashes, editor and the command's result. renderVerified is
-false for construct and captions. Exit 0 success, 1 refusal, mismatch or native
+false for edits. Exit 0 success, 1 refusal, mismatch or native
 failure, 2 syntax. Errors are JSON on stderr.
 """
 
@@ -187,7 +194,7 @@ def locate(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     return matches[0]
 
 
-def whole_ticks(seconds: Fraction, edit_rate: int, label: str) -> int:
+def whole_ticks(seconds: Fraction, edit_rate: int | Fraction, label: str) -> int:
     ticks = seconds * edit_rate
     if ticks.denominator != 1 or ticks < 0:
         raise ValueError(f"{label} must be a nonnegative whole number of project ticks")
@@ -487,10 +494,13 @@ def new_candidate(source: Path, output: Path) -> Path:
     return output
 
 
-def clip_target(doc: dict[str, Any], clip_id: int) -> str:
-    c = locate(doc, clip_id)
+def clip_binding(c: dict[str, Any]) -> str:
     m = c["media"]
     return f"local m = clip({c['lane']}, {c['position']}, {m['start']}, {m['duration']})\n"
+
+
+def clip_target(doc: dict[str, Any], clip_id: int) -> str:
+    return clip_binding(locate(doc, clip_id))
 
 
 def named_insert(name: str, names: str, action: str, count: str) -> str:
@@ -533,6 +543,132 @@ def captions(doc: dict[str, Any], args: argparse.Namespace) -> str:
         "local before = P.numTracks\n"
         f"local added = Camtasia.speech.addDynamicCaptions(m{style})\n"
         "finish({added = added, lanesBefore = before, lanesAfter = P.numTracks})\n"
+    )
+
+
+CUT_TIMING = """\
+local function timing(m)
+  local r = m.timeRange
+  return {start = r.start, duration = r.duration}
+end
+"""
+
+
+def timing_target(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
+    paths = project.clip_paths(doc)
+    matches = [
+        node
+        for path, node in project.objects(doc.get("timeline", {}), "/timeline")
+        if path in paths and node.get("id") == clip_id
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"clip {clip_id} must identify exactly one clip; check the project JSON")
+    for c in top_clips(doc):
+        if c["media"] is matches[0]:
+            return c
+    raise ValueError(
+        f"clip {clip_id} is outside the scene-0 top level; native Lua cannot edit nested clips "
+        "or clips in other scenes. Select a scene-0 top-level clip"
+    )
+
+
+def require_cut_frame(doc: dict[str, Any], media_type: str, seconds: Fraction, label: str) -> None:
+    if media_type == "AMFile":
+        return
+    fps = project.number(doc.get("videoFormatFrameRate"))
+    if fps <= 0 or (seconds * fps).denominator != 1:
+        raise ValueError(
+            f"{label} must land on a whole project frame; check the project frame rate"
+        )
+
+
+def split(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    c = timing_target(doc, args.clip_id)
+    start, duration = c["media"]["start"], c["media"]["duration"]
+    seconds = rational(args.at)
+    ticks = whole_ticks(seconds, project.number(doc.get("editRate")), "--at")
+    if not start < ticks < start + duration:
+        raise ValueError("--at must be strictly inside the clip on the timeline")
+    require_cut_frame(doc, c["type"], seconds, "--at")
+    lane, position = c["lane"], c["position"]
+    return (
+        CUT_TIMING
+        + clip_binding(c)
+        + f"""\
+local before = timing(m)
+local track = P.tracks[{lane}]
+for i, other in ipairs(track.mediaVector) do
+  local r = other.timeRange
+  if i ~= {position} and r.start < {ticks} and r.start + r.duration > {ticks} then
+    error('another clip crosses --at on this lane; move it to a different lane', 0)
+  end
+end
+track:splitAtTime({ticks})
+local left = clip({lane}, {position}, {start}, {ticks - start})
+local right = clip({lane}, {position + 1}, {ticks}, {start + duration - ticks})
+finish({{before = before, after = {{timing(left), timing(right)}}}})
+"""
+    )
+
+
+def trim(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    c = timing_target(doc, args.clip_id)
+    m = c["media"]
+    edit_rate = project.number(doc.get("editRate"))
+    start = whole_ticks(rational(args.start), edit_rate, "--start")
+    end = whole_ticks(rational(args.end), edit_rate, "--end")
+    if start + end == 0 or start + end >= m["duration"]:
+        raise ValueError("trim must remove some time and leave a positive clip duration")
+    if start:
+        require_cut_frame(doc, c["type"], (m["start"] + start) / edit_rate, "new --start edge")
+    if end:
+        new_end = m["start"] + m["duration"] - end
+        require_cut_frame(doc, c["type"], new_end / edit_rate, "new --end edge")
+    actions = "".join(
+        f"m:trim{edge}({amount})\n" for edge, amount in (("Start", start), ("End", end)) if amount
+    )
+    return (
+        CUT_TIMING
+        + clip_binding(c)
+        + f"""\
+local before = timing(m)
+{actions}finish({{before = before, after = timing(m)}})
+"""
+    )
+
+
+def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    """Accept 0 < factor <= 100 and emit the rational operands for Lua division."""
+    c = timing_target(doc, args.clip_id)
+    if c["type"] == "StitchedMedia":
+        raise ValueError("Camtasia cannot stretch StitchedMedia; select an unstitched clip")
+    factor = project.number(args.factor)
+    if not 0 < factor <= 100:
+        raise ValueError("--factor must be greater than 0 and at most 100")
+    start, duration = c["media"]["start"], c["media"]["duration"]
+    new_duration = factor * duration
+    if new_duration < 1:
+        raise ValueError("--factor must leave at least one project tick of clip duration")
+    if max(factor.numerator, factor.denominator) > int(sys.float_info.max):
+        raise ValueError("--factor operands exceed Lua's numeric range; use a smaller ratio")
+    new_end = start + new_duration
+    if any(
+        other["lane"] == c["lane"]
+        and other["position"] > c["position"]
+        and other["media"]["start"] < new_end
+        for other in top_clips(doc)
+    ):
+        raise ValueError(
+            "the stretched clip would overlap the next clip on this lane; reduce --factor"
+        )
+    return (
+        CUT_TIMING
+        + clip_binding(c)
+        + f"""\
+local before = timing(m)
+m:stretch({factor.numerator} / {factor.denominator})
+finish({{before = before, after = timing(m)}})
+"""
     )
 
 
@@ -610,7 +746,9 @@ finish({
 """
 
 
-def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
+def edit(
+    path: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None = None
+) -> dict[str, Any]:
     candidate = new_candidate(path, Path(args.output))
     try:
         result, editor = session(candidate, body, True, args.editor_app, args.timeout)
@@ -632,7 +770,7 @@ def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
             f"Preserve {candidate}. Camtasia saved a candidate that fails validation: "
             + "; ".join(validation["errors"][:3])
         )
-    return dict(
+    fields = dict(
         candidate=str(candidate),
         candidateSha256=project.digest(raw),
         editor=editor,
@@ -641,6 +779,19 @@ def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
         renderVerified=False,
         next="Read clip IDs again from the candidate, render it and inspect the change.",
     )
+    if before is not None:
+        try:
+            changes = list(
+                project.clip_differences(before, saved, candidate.parent, candidate.parent)
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            fields["diffIgnoreIds"] = {"error": str(exc)}
+        else:
+            limit = project.DEFAULT_DIFF_LIMIT
+            fields["diffIgnoreIds"] = dict(
+                count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
+            )
+    return fields
 
 
 def readback(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
@@ -681,11 +832,13 @@ def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str
     return dict(editor=editor, output=str(output), ticks=ticks, result=result)
 
 
+CUT_OPS = {"split": split, "trim": trim, "stretch": stretch}
 EDIT_OPS = {
     "effect": partial(add_effect, "effect", "effectLibrary.visualEffectNames", "Effect"),
     "behavior": partial(add_effect, "behavior", "behaviorLibrary.behaviorNames", "BehaviorEffect"),
     "transition": transition,
     "captions": captions,
+    **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
 
@@ -701,7 +854,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if name == "construct":
         name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")
     if name in EDIT_OPS:
-        fields = edit(path, EDIT_OPS[name](doc, args), args)
+        fields = edit(path, EDIT_OPS[name](doc, args), args, doc if name in CUT_OPS else None)
     else:
         fields = READ_OPS[name](path, doc, args)
     _, raw = project.load(project.project_file(path))
@@ -719,14 +872,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("construct", "captions", "readback", "inventory", "frame"):
+    for name in ("construct", "captions", *CUT_OPS, *READ_OPS):
         command = commands.add_parser(name)
         command.add_argument("project", type=Path)
         command.add_argument("--editor-app", type=Path)
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
-        if name in ("construct", "captions", "frame"):
+        if name in ("construct", "frame") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
-        if name in ("construct", "captions"):
+        if name == "construct" or name in EDIT_OPS:
             command.add_argument("--clip-id", type=int, required=True)
         if name == "construct":
             kind = command.add_mutually_exclusive_group(required=True)
@@ -736,6 +889,13 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
+        if name == "split":
+            command.add_argument("--at", required=True)
+        if name == "trim":
+            command.add_argument("--start", default="0")
+            command.add_argument("--end", default="0")
+        if name == "stretch":
+            command.add_argument("--factor", required=True)
         if name == "frame":
             command.add_argument("--time", required=True)
             command.add_argument("--width", type=int)

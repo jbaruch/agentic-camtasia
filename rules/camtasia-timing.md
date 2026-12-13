@@ -23,6 +23,13 @@ description: Clock domains and container timing for Camtasia edits
 - Treat still-image holds separately from playback of finite video or audio.
 - Clone with fresh clip IDs and remap internal references, including transitions.
 
+## Native Lua Container Exception
+
+- Narrow exception for native Lua timing edits.
+- Applies when `native_lua.py` runs `split`, `trim` or `stretch` on Camtasia Mac 2027.0.2.
+- Preconditions are binding: read `skills/camtasia-project/references/native-lua.md` Native timing target scope before relying on it.
+- Follow Containers for every other case.
+
 ## Changes
 
 - When splitting linked media, update wrapper and child timing in their respective domains.

@@ -44,6 +44,7 @@ def document(*lanes: list[dict]) -> dict:
     return {
         "version": "10.0",
         "editRate": TICKS,
+        "videoFormatFrameRate": 30,
         "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
         "timeline": {
             "sceneTrack": {
@@ -210,6 +211,150 @@ class LuaTextTests(unittest.TestCase):
             native_lua.whole_ticks(native_lua.rational("1/3"), 100, "t")
         with self.assertRaises(ValueError):
             native_lua.rational("soon")
+
+    def test_split_uses_absolute_timeline_ticks_and_reads_both_pieces(self) -> None:
+        doc = document([media(2, 0, TICKS)], [media(4, TICKS, 2 * TICKS)])
+        doc["videoFormatFrameRate"] = "30000/1001"
+        body = self.body("split", doc, at="1001/500")
+        ticks = 1001 * TICKS // 500
+        self.assertIn(f"clip(2, 1, {TICKS}, {2 * TICKS})", body)
+        self.assertIn(f"track:splitAtTime({ticks})", body)
+        self.assertIn(f"clip(2, 2, {ticks}, {3 * TICKS - ticks})", body)
+        self.assertIn("after = {timing(left), timing(right)}", body)
+
+    def test_split_refuses_edges_outside_subticks_and_subframes(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        for at, error in (
+            ("0", "strictly inside"),
+            ("1", "strictly inside"),
+            ("3", "strictly inside"),
+            ("4", "strictly inside"),
+            ("1.0000000001", "whole number of project ticks"),
+            ("1.01", "whole project frame"),
+        ):
+            with self.subTest(at=at), self.assertRaisesRegex(ValueError, error):
+                self.body("split", doc, at=at)
+
+    def test_audio_cuts_allow_subframes_but_require_whole_ticks(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS, _type="AMFile")])
+        self.assertIn(
+            f"track:splitAtTime({101 * TICKS // 100})", self.body("split", doc, at="1.01")
+        )
+        self.assertIn(
+            f"m:trimStart({TICKS // 100})\nm:trimEnd({TICKS // 100})",
+            self.body("trim", doc, start="0.01", end="0.01"),
+        )
+        for op, values in (
+            ("split", {"at": "1.0000000001"}),
+            ("trim", {"start": "0", "end": "1e-10"}),
+        ):
+            with (
+                self.subTest(op=op),
+                self.assertRaisesRegex(ValueError, "whole number of project ticks"),
+            ):
+                self.body(op, doc, **values)
+
+    def test_video_cuts_refuse_subframes_on_each_new_edge(self) -> None:
+        for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout"):
+            doc = document([media(4, TICKS, 2 * TICKS, _type=kind)])
+            for op, values in (
+                ("split", {"at": "1.01"}),
+                ("trim", {"start": "0.01", "end": "0"}),
+                ("trim", {"start": "0", "end": "0.01"}),
+            ):
+                with (
+                    self.subTest(kind=kind, op=op, values=values),
+                    self.assertRaisesRegex(ValueError, "whole project frame"),
+                ):
+                    self.body(op, doc, **values)
+
+    def test_video_trim_checks_resulting_timeline_edges_at_rational_fps(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        doc["videoFormatFrameRate"] = "30000/1001"
+        body = self.body("trim", doc, start="1/1000", end="911/30000")
+        self.assertIn(f"m:trimStart({TICKS // 1000})", body)
+        self.assertIn(f"m:trimEnd({911 * TICKS // 30000})", body)
+
+    def test_trim_passes_only_positive_removed_amounts_in_ticks(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        body = self.body("trim", doc, start="1/2", end="0.2")
+        self.assertIn(f"m:trimStart({TICKS // 2})\nm:trimEnd({TICKS // 5})", body)
+        self.assertIn("after = timing(m)", body)
+        self.assertNotIn("trimEnd", self.body("trim", doc, start="1", end="0"))
+
+    def test_trim_refuses_negative_subticks_noop_and_empty_clip(self) -> None:
+        doc = document([media(4, TICKS, TICKS)])
+        for start, end, error in (
+            ("-0.5", "0", "whole number of project ticks"),
+            ("0", "0.0000000001", "whole number of project ticks"),
+            ("0", "0", "remove some time"),
+            ("1", "0", "positive clip duration"),
+            ("1/2", "3/4", "positive clip duration"),
+        ):
+            with self.subTest(start=start, end=end), self.assertRaisesRegex(ValueError, error):
+                self.body("trim", doc, start=start, end=end)
+
+    def test_stretch_passes_rational_operands_and_reads_timing(self) -> None:
+        doc = document([media(4, TICKS, TICKS)])
+        body = self.body("stretch", doc, factor="3/2")
+        self.assertIn("m:stretch(3 / 2)", body)
+        self.assertIn("after = timing(m)", body)
+        self.assertIn("m:stretch(1 / 3)", self.body("stretch", doc, factor="1/3"))
+        self.assertIn("m:stretch(100 / 1)", self.body("stretch", doc, factor="100"))
+        for factor in ("0", "-1/2", "101", "1e999"):
+            with (
+                self.subTest(factor=factor),
+                self.assertRaisesRegex(ValueError, "greater than 0 and at most 100"),
+            ):
+                self.body("stretch", doc, factor=factor)
+        for factor in ("1e-300", "1e-999"):
+            with (
+                self.subTest(factor=factor),
+                self.assertRaisesRegex(ValueError, "one project tick"),
+            ):
+                self.body("stretch", doc, factor=factor)
+        with self.assertRaisesRegex(ValueError, "invalid rational"):
+            self.body("stretch", doc, factor="1/0")
+        with self.assertRaisesRegex(ValueError, "Lua's numeric range"):
+            self.body("stretch", doc, factor=f"{10**310 + 1}/{10**310}")
+        stitched = document([media(4, TICKS, TICKS, _type="StitchedMedia")])
+        with self.assertRaisesRegex(ValueError, "cannot stretch StitchedMedia"):
+            self.body("stretch", stitched, factor="3/2")
+
+    def test_stretch_can_extend_into_a_gap_and_ignores_other_lanes(self) -> None:
+        doc = document(
+            [media(4, TICKS, TICKS), media(5, 3 * TICKS, TICKS)], [media(6, 2 * TICKS, TICKS)]
+        )
+        self.assertIn("m:stretch(3 / 2)", self.body("stretch", doc, factor="3/2"))
+
+    def test_timing_lookup_refuses_nested_and_later_scene_targets(self) -> None:
+        child = media(4, 0, TICKS)
+        later_scene = document([media(3, 0, TICKS)])
+        later_scene["timeline"]["sceneTrack"]["scenes"].extend(
+            document([child])["timeline"]["sceneTrack"]["scenes"]
+        )
+        for doc in (
+            document([media(3, 0, TICKS, _type="Group", tracks=[{"medias": [child]}])]),
+            document([media(3, 0, TICKS, _type="StitchedMedia", medias=[child])]),
+            document([media(3, 0, TICKS, _type="UnifiedMedia", video=child)]),
+            later_scene,
+        ):
+            for op, values in (
+                ("split", {"at": "1/2"}),
+                ("trim", {"start": "0", "end": "1/2"}),
+                ("stretch", {"factor": "3/2"}),
+            ):
+                with (
+                    self.subTest(doc=doc, op=op),
+                    self.assertRaisesRegex(ValueError, "clip 4 is outside the scene-0 top level"),
+                ):
+                    self.body(op, doc, **values)
+
+    def test_timing_lookup_refuses_missing_or_ambiguous_ids(self) -> None:
+        group = media(3, 0, TICKS, _type="Group", tracks=[{"medias": [media(4, 0, TICKS)]}])
+        for doc in (document([media(3, 0, TICKS)]), document([group, media(4, TICKS, TICKS)])):
+            with self.subTest(doc=doc), self.assertRaisesRegex(ValueError, "exactly one clip"):
+                self.body("stretch", doc, factor="3/2")
 
 
 class ReplyTests(unittest.TestCase):
@@ -425,6 +570,44 @@ class SessionTests(unittest.TestCase):
             native_lua.session(self.project, "", False, None, 5)
         self.assertEqual([call.args[0] for call in commands.call_args_list], ["empty", "discard"])
 
+    def test_each_cut_keeps_the_candidate_after_save_timeout_or_validation_failure(self) -> None:
+        original = self.project.read_bytes()
+        saved = original + b"\n"
+        for op, inputs in (
+            ("split", {"at": "1/2"}),
+            ("trim", {"start": "0", "end": "1/2"}),
+            ("stretch", {"factor": "3/2"}),
+        ):
+            for error_text in ("AppleEvent timed out", "fails validation: broken save"):
+                output = self.project.with_name(f"{op}-{error_text.split()[0]}.tscproj")
+                args = argparse.Namespace(
+                    command=op, project=self.project, clip_id=4, output=output,
+                    editor_app=None, timeout=5, **inputs,
+                )  # fmt: skip
+                self.actions.clear()
+                self.validate.side_effect = [{"ok": True}, {"ok": False, "errors": ["broken save"]}]
+
+                def command(action, path, editor):
+                    self.record(action)
+                    if action == "save":
+                        path.write_bytes(saved)
+                        if error_text == "AppleEvent timed out":
+                            raise subprocess.TimeoutExpired(error_text, 90)
+                    return True
+
+                with (
+                    self.subTest(op=op, failure=error_text),
+                    patch.object(native_lua, "open_document"),
+                    patch.object(native_lua, "applescript", side_effect=command),
+                    patch.object(native_lua, "call_mcp", return_value=native_lua.SENTINEL + "{}"),
+                ):
+                    with self.assertRaisesRegex(ValueError, error_text) as error:
+                        native_lua.run(args)
+                    self.assertIn(str(output), str(error.exception))
+                    self.assertEqual(self.actions, ["empty", "save"])
+                    self.assertEqual(output.read_bytes(), saved)
+                    self.assertEqual(self.project.read_bytes(), original)
+
     def test_missing_mcp_names_the_supported_build_before_editor_automation(self) -> None:
         server = self.project.parent / "Camtasia.app/Contents/Resources/CamtasiaMCP"
         server.unlink()
@@ -453,7 +636,7 @@ class SessionTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.project = self.root / "talk.tscproj"
         self.doc = document([media(4, 0, TICKS)])
         self.project.write_text(json.dumps(self.doc))
@@ -537,6 +720,120 @@ class CommandTests(unittest.TestCase):
         for output in (self.root / "taken.tscproj", elsewhere / "c.tscproj"):
             with self.subTest(output=output), self.assertRaises((ValueError, FileExistsError)):
                 native_lua.new_candidate(self.project, output)
+
+    def test_cut_reports_native_timing_and_the_saved_id_independent_diff(self) -> None:
+        output = self.root / "split.tscproj"
+        half = TICKS // 2
+        result = {
+            "before": {"start": 0, "duration": TICKS},
+            "after": [{"start": 0, "duration": half}, {"start": half, "duration": half}],
+        }
+
+        def saved(path, _body, save, *_):
+            self.assertTrue(save)
+            path.write_text(json.dumps(document([media(1, 0, half), media(2, half, half)])))
+            return result, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=saved),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(
+                "split", str(self.project), "--clip-id", "4", "--at", "1/2", "--output", str(output)
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"], result)
+        summary = report["diffIgnoreIds"]
+        self.assertEqual(summary["count"], 3)
+        self.assertEqual([c["change"] for c in summary["changes"]], ["removed", "added", "added"])
+        self.assertEqual(json.loads(self.project.read_bytes()), self.doc)
+
+    def test_empty_trim_refuses_before_creating_or_opening_the_candidate(self) -> None:
+        output = self.root / "trim.tscproj"
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "trim", str(self.project), "--clip-id", "4", "--output", str(output)
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("remove some time", report["error"])
+        self.assertFalse(output.exists())
+        session.assert_not_called()
+
+    def test_cut_reports_diff_errors_and_keeps_the_saved_candidate(self) -> None:
+        for exception in (ValueError, KeyError, TypeError):
+            output = self.root / f"{exception.__name__}.tscproj"
+            error = exception("invalid clip timing")
+            with (
+                self.subTest(exception=exception),
+                patch.object(native_lua, "session", return_value=({}, {"app": "x"})),
+                patch.object(native_lua.project, "validate", return_value={"ok": True}),
+                patch.object(native_lua.project, "clip_differences", side_effect=error),
+            ):
+                code, report = self.run_main(
+                    "split",
+                    str(self.project),
+                    "--clip-id",
+                    "4",
+                    "--at",
+                    "1/2",
+                    "--output",
+                    str(output),
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(report["candidate"], str(output))
+                self.assertEqual(report["diffIgnoreIds"], {"error": str(error)})
+                self.assertTrue(output.is_file())
+
+    def test_stretch_allows_an_exact_abut_and_refuses_any_overlap(self) -> None:
+        self.project.write_text(
+            json.dumps(document([media(5, 8 * TICKS, TICKS), media(4, TICKS, 6 * TICKS)]))
+        )
+        output = self.root / "stretch.tscproj"
+        command = (
+            "stretch",
+            str(self.project),
+            "--clip-id",
+            "4",
+            "--output",
+            str(output),
+            "--factor",
+        )
+        for factor in ("7000000001/6000000000", "3/2"):
+            with self.subTest(factor=factor), patch.object(native_lua, "session") as session:
+                code, report = self.run_main(*command, factor)
+                self.assertEqual(code, 1)
+                self.assertIn("would overlap the next clip", report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
+
+        def saved(path, body, save, *_):
+            self.assertTrue(save)
+            self.assertIn("m:stretch(7 / 6)", body)
+            path.write_text(
+                json.dumps(document([media(1, TICKS, 7 * TICKS), media(2, 8 * TICKS, TICKS)]))
+            )
+            return {"after": {"start": TICKS, "duration": 7 * TICKS}}, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=saved),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(*command, "7/6")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"]["after"]["duration"], 7 * TICKS)
+
+    def test_nested_timing_target_refuses_before_creating_or_opening_candidate(self) -> None:
+        group = media(3, 0, TICKS, _type="Group", tracks=[{"medias": [media(4, 0, TICKS)]}])
+        self.project.write_text(json.dumps(document([group])))
+        output = self.root / "trim.tscproj"
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "trim", str(self.project), "--clip-id", "4", "--end", "1/2", "--output", str(output)
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("native Lua cannot edit nested clips", report["error"])
+        self.assertFalse(output.exists())
+        session.assert_not_called()
 
     def test_frame_links_the_written_png_into_place(self) -> None:
         output = self.root / "frame.png"

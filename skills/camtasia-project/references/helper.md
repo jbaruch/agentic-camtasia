@@ -229,8 +229,9 @@ are in [delivery](delivery.md#headless-mp4-export).
 
 `skills/camtasia-project/scripts/native_lua.py` runs Camtasia's in-app Lua API
 against one document: `construct` adds an effect, behavior or transition by
-native name to a copy of the project without a template project; `captions`
-adds a native dynamic-caption display; `readback` compares Camtasia's loaded
+native name to a copy of the project without a template project. `split`,
+`trim` and `stretch` edit the timing of a scene-0 top-level clip. `captions`
+adds a native dynamic-caption display. `readback` compares Camtasia's loaded
 view of every top-level clip with the JSON; `inventory` lists the build's
 effects (with parameter limits and defaults), behaviors, transitions, canned
 animations and caption styles; `frame` renders one PNG. Its module docstring,
@@ -239,6 +240,9 @@ animations and caption styles; `frame` renders one PNG. Its module docstring,
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --behavior fade --output "<candidate.tscproj>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<project.tscproj>" --clip-id 6 --transition Fade --side right --duration 1/2 --output "<candidate.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" split "<project.tscproj>" --clip-id 6 --at 2 --output "<split.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" trim "<project.tscproj>" --clip-id 6 --start 1/2 --end 1 --output "<trimmed.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" stretch "<project.tscproj>" --clip-id 6 --factor 3/2 --output "<stretched.tscproj>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" readback "<project>"
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --time 2.5 --output "<new.png>"
 ```
@@ -251,8 +255,8 @@ a probe based on the value observed after **Always Allow**. Its effect on a
 fresh profile is unverified. If a **Script Execution Request** appears, stop
 and record a residual. The agent must neither click the request nor ask someone
 to click it. The operator may independently enable **Always allow script execution**
-once as initial setup. `construct` and `captions` save and validate a new
-candidate. Pass a `.tscproj` file and choose a new `.tscproj` beside it. Read IDs again
+once as initial setup. Edit commands save and validate a new candidate. Pass a
+`.tscproj` file and choose a new `.tscproj` beside it. Read IDs again
 after the save. Their JSON report includes the candidate path and
 hash, native result and validation. The
 [Lua verification procedure](native-verification.md#native-adapter-procedure)
@@ -260,6 +264,8 @@ documents readback and frame outputs, exits and recovery. Preflight failure
 removes the new copy. Once opening starts, a failure leaves the candidate in
 place. Stop and [observe the operation](native-verification.md#serialized-native-work-and-stability)
 before taking further action.
+See the [timing edit contract](native-lua.md#timing-edits) for cut-specific
+inputs and report fields.
 
 ## Source bundle staging
 
