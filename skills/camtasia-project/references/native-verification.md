@@ -11,7 +11,7 @@ native save, schema and render results on this build.
 The pycamtasia schema is pinned to commit
 `443a41e37cddb460c0aa6e046c951cb17f241bf3` and SHA-256
 `e8df2fab865f9a42b953985c01a47bfc898da3641b50dc7d0af80af53794f08a`.
-The auditor verifies those exact bytes. The Mac 2027.0.2 profile applies the
+The auditor verifies those exact bytes. The [Mac 2027.0.2 profile](../assets/mac-2027.0.2-profile.json) applies the
 format-10 corrections documented in the [Mac build guide](mac-versions.md)
 to that exact authoring identity and format. A native 2027.0.2 save passed the
 profile. Its raw upstream report still flags the known `transcriptionSet`

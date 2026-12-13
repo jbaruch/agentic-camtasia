@@ -75,17 +75,33 @@ class Camtasia202702Tests(unittest.TestCase):
             self.assertEqual(rich_run(result, name)["value"], 1)
         self.assertEqual(result["authoringClientName"]["version"], "2027.0.2")
 
-    def test_profile_reuses_current_corrections_for_the_exact_build(self):
-        baseline, doc, _ = schema_fixtures.SchemaAuditTests().current_profile_fixture()
-        profile = schema_audit.read_profile("mac-2027.0.2")
-        self.assertEqual(profile["changes"], schema_audit.read_profile("mac-2026.2.5")["changes"])
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            schema_audit.audit(doc, baseline, profile)
+    def test_profile_keeps_corrections_for_the_exact_build(self):
+        baseline, doc, profile = schema_fixtures.SchemaAuditTests().current_profile_fixture()
+        self.assertEqual(profile["upstreamCommit"], schema_audit.UPSTREAM_COMMIT)
+        self.assertEqual(profile["upstreamSha256"], schema_audit.UPSTREAM_SHA256)
+        for version in ("2025.0.3", "2026.2.4", "2026.2.5"):
+            doc["authoringClientName"]["version"] = version
+            with (
+                self.subTest(version=version),
+                self.assertRaisesRegex(ValueError, "does not match"),
+            ):
+                schema_audit.audit(doc, baseline, profile)
         result = schema_audit.audit(current(doc), baseline, profile)
         self.assertTrue(result["ok"], result)
+        self.assertTrue(result["upstreamErrors"])
         self.assertEqual(result["profile"], "mac-2027.0.2-format-10")
-        doc["timeline"]["effect"] = {"effectName": "InventedEffect"}
+        effect = doc["timeline"]["effect"]
+        effect["effectName"] = "Border"
+        self.assertNotIn(
+            "Border", baseline["definitions"]["effect"]["properties"]["effectName"]["enum"]
+        )
+        self.assertTrue(schema_audit.audit(doc, baseline, profile)["ok"])
+        effect["effectName"] = "InventedEffect"
         self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
+        effect["effectName"] = "Border"
+        doc["timeline"]["sourceTrack"]["transcriptionSet"] = "true"
+        self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
+        self.assertEqual(schema_audit.read_profile("mac-2027.0.2"), profile)
 
 
 if __name__ == "__main__":
