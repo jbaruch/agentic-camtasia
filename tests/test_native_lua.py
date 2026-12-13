@@ -246,7 +246,7 @@ class DocumentActionTests(unittest.TestCase):
     editor = {"app": "/Camtasia.app", "pid": 7}
     candidate = Path("/disposable.tscproj")
 
-    def test_document_refusals_defer_to_the_owner(self) -> None:
+    def test_document_refusals_report_the_reason(self) -> None:
         for action, refusal in (
             (
                 "empty",
@@ -259,25 +259,30 @@ class DocumentActionTests(unittest.TestCase):
             with (
                 self.subTest(action=action),
                 patch.object(native_lua.subprocess, "run", return_value=result),
-                self.assertRaisesRegex(
-                    ValueError, "Have the owner save and close any other Camtasia documents"
-                ) as raised,
+                self.assertRaisesRegex(ValueError, "Do not retry or write again") as raised,
             ):
                 native_lua.applescript(action, self.candidate, self.editor)
             self.assertIn(refusal, str(raised.exception))
+            if action == "empty":
+                self.assertIn(
+                    "Have the owner save and close any other Camtasia documents",
+                    str(raised.exception),
+                )
             self.assertNotIn("kill ", str(raised.exception))
 
-    def test_preflight_timeout_gives_owner_guidance(self) -> None:
+    def test_preflight_timeout_points_to_failure_procedure(self) -> None:
         with (
             patch.object(
                 native_lua.subprocess, "run", side_effect=subprocess.TimeoutExpired("osascript", 90)
             ),
-            self.assertRaisesRegex(ValueError, "Have the owner save and close") as raised,
+            self.assertRaisesRegex(
+                ValueError, r"Camtasia empty did not complete.*Do not retry or write again"
+            ) as raised,
         ):
             native_lua.applescript("empty", self.candidate, self.editor)
         self.assertNotIn("kill ", str(raised.exception))
 
-    def test_apple_event_timeout_gives_conditional_restart_guidance(self) -> None:
+    def test_apple_event_timeout_points_to_failure_procedure(self) -> None:
         result = subprocess.CompletedProcess(
             [], 1, "", "execution error: AppleEvent timed out. (-1712)"
         )
@@ -285,21 +290,24 @@ class DocumentActionTests(unittest.TestCase):
             patch.object(native_lua.subprocess, "run", return_value=result),
             self.assertRaisesRegex(
                 ValueError,
-                r"AppleEvent timed out.*Only if you started the recorded editor "
-                r"and can confirm that the disposable candidate is its only open document, "
-                r"stop its PID with `kill 7`",
-            ),
+                r"Camtasia save failed.*AppleEvent timed out.*Do not retry or write again.*"
+                r"Observe the operation.*preserve project state and diagnostics.*"
+                r"Run native_health\.py.*Serialized native work and stability.*"
+                r"references/native-verification\.md",
+            ) as raised,
         ):
             native_lua.applescript("save", self.candidate, self.editor)
+        for instruction in ("kill ", "relaunch", "rerun", "open -a"):
+            self.assertNotIn(instruction, str(raised.exception))
 
-    def test_open_stall_gives_conditional_restart_guidance(self) -> None:
+    def test_open_stall_points_to_failure_procedure(self) -> None:
         opened = subprocess.CompletedProcess([], 0, "", "")
         loading = subprocess.CompletedProcess([], 1, "", "execution error: still loading (3)")
         with (
             patch.object(native_lua.subprocess, "run", side_effect=[opened, loading]),
             patch.object(native_lua.time, "monotonic", side_effect=[0, 1]),
             self.assertRaisesRegex(
-                ValueError, r"did not finish opening.*candidate is its only open document.*kill 7"
+                ValueError, r"did not finish opening.*Do not retry or write again"
             ),
         ):
             native_lua.open_document(self.candidate, self.editor, wait=0)

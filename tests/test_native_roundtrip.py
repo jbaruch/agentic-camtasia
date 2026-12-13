@@ -100,12 +100,17 @@ class NativeRoundtripTests(unittest.TestCase):
                 patch.object(native_roundtrip.subprocess, "run", return_value=result),
                 self.assertRaisesRegex(
                     ValueError,
-                    r"original JSON is at .*before-native-.*\.tscproj.*Preserve that backup.*"
-                    r"Have the owner save and close any other Camtasia documents",
+                    r"Original JSON is at .*before-native-.*\.tscproj.*Preserve that backup.*"
+                    r"Do not retry or write again",
                 ) as raised,
             ):
                 native_roundtrip.roundtrip(self.bundle)
             self.assertIn(refusal, str(raised.exception))
+            if refusal.startswith("Save and close"):
+                self.assertIn(
+                    "Have the owner save and close any other Camtasia documents",
+                    str(raised.exception),
+                )
             self.assertNotIn("kill ", str(raised.exception))
         self.assertEqual(self.target.read_bytes(), self.raw)
         backups = list(self.bundle.glob("*.before-native-*"))
@@ -128,7 +133,7 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(native_roundtrip.subprocess, "run", return_value=result),
         ):
             with self.assertRaisesRegex(
-                ValueError, "unexpected native response.*Have the owner save and close"
+                ValueError, "unexpected native response.*Original JSON.*Do not retry or write again"
             ) as raised:
                 native_roundtrip.roundtrip(self.bundle)
         self.assertNotIn("kill ", str(raised.exception))
@@ -163,7 +168,7 @@ class NativeRoundtripTests(unittest.TestCase):
             ),
             patch.object(native_roundtrip.subprocess, "run", return_value=response),
         ):
-            with self.assertRaisesRegex(ValueError, "stability checks failed.*original JSON"):
+            with self.assertRaisesRegex(ValueError, "stability checks failed.*Original JSON"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
@@ -293,7 +298,7 @@ class NativeRoundtripTests(unittest.TestCase):
             ),
             patch.object(native_roundtrip.subprocess, "run", return_value=response),
         ):
-            with self.assertRaisesRegex(ValueError, "editor instance changed.*original JSON"):
+            with self.assertRaisesRegex(ValueError, "editor instance changed.*Original JSON"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
@@ -321,14 +326,17 @@ class NativeRoundtripTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(
                 ValueError,
-                r"did not complete.*original JSON is at.*Only if you started the recorded editor "
-                r"and can confirm that the disposable candidate is its only open document, "
-                r"stop its PID with `kill 731`.*open -a",
-            ):
+                r"did not complete.*Original JSON is at.*Preserve that backup.*"
+                r"Do not retry or write again.*preserve project state and diagnostics.*"
+                r"Run native_health\.py.*Serialized native work and stability.*"
+                r"references/native-verification\.md",
+            ) as raised:
                 native_roundtrip.roundtrip(self.bundle)
-        self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
+        backup = list(self.bundle.glob("*.before-native-*"))[0]
+        self.assertIn(str(backup), str(raised.exception))
+        self.assertEqual(backup.read_bytes(), self.raw)
 
-    def test_apple_event_timeout_gives_conditional_restart_guidance(self) -> None:
+    def test_apple_event_timeout_points_to_failure_procedure(self) -> None:
         result = subprocess.CompletedProcess(
             [], 1, "", "execution error: AppleEvent timed out. (-1712)"
         )
@@ -336,10 +344,15 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", return_value=result),
             self.assertRaisesRegex(
-                ValueError, r"AppleEvent timed out.*candidate is its only open document.*kill 731"
-            ),
+                ValueError,
+                r"AppleEvent timed out.*Original JSON is at.*Do not retry or write again.*"
+                r"Observe the operation.*Run native_health\.py.*"
+                r"Serialized native work and stability.*references/native-verification\.md",
+            ) as raised,
         ):
             native_roundtrip.roundtrip(self.bundle)
+        for instruction in ("kill ", "relaunch", "rerun", "open -a"):
+            self.assertNotIn(instruction, str(raised.exception))
 
     def test_unreadable_native_save_names_the_retained_original(self) -> None:
         def native(args, **kwargs):
@@ -350,7 +363,7 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", side_effect=native),
         ):
-            with self.assertRaisesRegex(ValueError, "cannot read.*original JSON is at"):
+            with self.assertRaisesRegex(ValueError, "cannot read.*Original JSON is at"):
                 native_roundtrip.roundtrip(self.bundle)
         self.assertEqual(list(self.bundle.glob("*.before-native-*"))[0].read_bytes(), self.raw)
 
