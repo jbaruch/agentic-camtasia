@@ -348,14 +348,15 @@ candidate of its own, it removes its copies and reports the rollback. The
 [timing edit exit codes](#timing-edits) and candidate retention rules apply.
 Camtasia 2027.0.2 writes a crash-recovery snapshot to
 `~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when an inserted
-asset carries media. The snapshot survives save and close. The
-[AutoSave cleanup contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope)
-authorizes cleanup after a confirmed save and close with no documents open.
+asset carries media. The snapshot survives save and close. Cleanup requires a
+confirmed save and close with no documents open.
+See the [operator-designated AutoSave owner contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope).
 The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name
 has a PID field equal to the verified editor PID and whose sorted
 `sourceBin[].src` values equal the saved candidate's sorted values.
 `autosaveRemoved` and `autosaveRetained` list removed and retained new file
-names. Malformed snapshots stay in place. A cleanup failure returns
+names. A malformed snapshot with the verified editor PID stops cleanup before
+any removals and is reported with the reason. A cleanup failure returns
 `ok: false` and exit 1, keeps the candidate and staged media, and reports
 retained snapshot paths in `error` and `autosaveError`. If the directory
 cannot be listed, the error names the directory. A failed unlink stops

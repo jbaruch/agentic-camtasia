@@ -1461,9 +1461,7 @@ class CommandTests(unittest.TestCase):
         other_sources = f"{uuid}-7-0002.tscproj"
         other_pid = f"{uuid}-70-0003.tscproj"
         bad_name = f"{uuid}-8-7-0004.tscproj"
-        bad_json = f"{uuid}-7-0005.tscproj"
-        bad_bin = f"{uuid}-7-0006.tscproj"
-        bad_entry = f"{uuid}-7-0007.tscproj"
+        bad_json = f"{uuid}-70-0005.tscproj"
         preexisting = f"{uuid}-7-0000.tscproj"
 
         def snapshot(name: str, source_bin: object) -> None:
@@ -1483,14 +1481,10 @@ class CommandTests(unittest.TestCase):
             snapshot(other_pid, sources)
             snapshot(bad_name, sources)
             (autosaves / bad_json).write_text("{not json")
-            snapshot(bad_bin, None)
-            snapshot(bad_entry, [*sources, "invalid row"])
             return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
 
         snapshot(preexisting, sources)
-        expected_retained = sorted(
-            [other_sources, other_pid, bad_name, bad_json, bad_bin, bad_entry]
-        )
+        expected_retained = sorted([other_sources, other_pid, bad_name, bad_json])
 
         output = self.root / "candidate.tscproj"
         empty_calls: list[str] = []
@@ -1525,7 +1519,19 @@ class CommandTests(unittest.TestCase):
             "01234567-89AB-CDEF-0123-456789ABCDEF-7-0002.tscproj",
         ]
 
-        for failure in ("Other documents are open", "Directory unreadable", "Unlink refused"):
+        malformed = {
+            "Expecting property name enclosed in double quotes": "{not json",
+            "expected a sourceBin array": json.dumps(dict(document([]), sourceBin=None)),
+            "expected a nonempty sourceBin entry src": json.dumps(
+                dict(document([]), sourceBin=["invalid row"])
+            ),
+        }
+        for failure in (
+            "Other documents are open",
+            "Directory unreadable",
+            "Unlink refused",
+            *malformed,
+        ):
             with self.subTest(failure=failure):
                 autosaves = self.root / failure
                 autosaves.mkdir()
@@ -1542,6 +1548,8 @@ class CommandTests(unittest.TestCase):
                     path.write_text(json.dumps(saved))
                     for name in names:
                         (autosaves / name).write_text(json.dumps(saved))
+                    if failure in malformed:
+                        (autosaves / names[1]).write_text(malformed[failure])
                     return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
 
                 def list_directory(path):
@@ -1574,9 +1582,14 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(report["candidate"], str(output))
                 self.assertEqual(report["autosaveRemoved"], [])
                 self.assertIn(failure, report["error"])
+                self.assertEqual(report["autosaveError"], report["error"])
                 self.assertIn(str(output), report["error"])
                 self.assertTrue(output.exists())
                 self.assertTrue((self.root / "picture.png").exists())
+                if failure in malformed:
+                    snapshot = autosaves / names[1]
+                    self.assertIn(f"Cannot verify ownership of {snapshot}", report["error"])
+                    self.assertEqual(snapshot.read_text(), malformed[failure])
                 if failure == "Directory unreadable":
                     self.assertEqual(report["autosaveRetained"], [])
                     self.assertIn(str(autosaves), report["error"])

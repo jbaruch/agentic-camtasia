@@ -1015,8 +1015,8 @@ def retire_library_autosaves(
                     doc, _ = project.load(snapshot)
                     if snapshot_sources(doc) == expected:
                         matches.append(snapshot)
-                except (ValueError, RecursionError):
-                    continue  # Malformed snapshots cannot be attributed to this session.
+                except (OSError, ValueError, RecursionError) as exc:
+                    raise ValueError(f"Cannot verify ownership of {snapshot}: {exc}") from exc
         for snapshot in matches:
             snapshot.unlink()
             removed.append(snapshot.name)

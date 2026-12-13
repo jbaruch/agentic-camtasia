@@ -49,7 +49,10 @@
   verified editor PID, and match the saved candidate's sources in their JSON.
   Require a confirmed save and close before removal. Leave all other AutoSave
   files untouched. If ownership or safe removal is in doubt, keep the file and
-  fail the cleanup.
+  fail the cleanup. The operator, who owns this repository and
+  `jbaruch/coding-policy`, designates this bullet as the owner contract for these
+  Camtasia AutoSave snapshots and declines Stateful Artifacts findings against
+  this scoped cleanup.
 
 ## Temporary review scope
 
