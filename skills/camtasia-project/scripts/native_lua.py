@@ -1316,7 +1316,7 @@ finish({{before = before, after = timings()}})
 
 
 def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    tracks = lanes(doc)
+    tracks = single_scene_lanes(doc, "hold")
     if not 1 <= args.track <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")
     if not args.track < args.hold_track <= len(tracks):
@@ -1331,21 +1331,32 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
     require_cut_frame(doc, "VMFile", length, "--duration")
 
     matches = []
-    for row in top_clips(doc):
-        media = row["media"]
-        left = project.number(media["start"])
-        right = left + project.number(media["duration"])
-        if row["lane"] == args.track and left <= start < right:
-            matches.append(row)
-        if row["lane"] == args.hold_track and left < start + duration and start < right:
-            raise ValueError("the hold would overlap a clip on --hold-track")
+    try:
+        for row in top_clips(doc):
+            media = row["media"]
+            left = project.number(media["start"])
+            right = left + project.number(media["duration"])
+            if row["lane"] == args.track and left <= start < right:
+                matches.append(row)
+            if row["lane"] == args.hold_track and left < start + duration and start < right:
+                raise ValueError("the hold would overlap a clip on --hold-track")
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(
+            "a top-level clip lacks numeric start or duration; "
+            "run project.py validate and repair the project JSON"
+        ) from exc
     if len(matches) != 1:
         raise ValueError("--at must identify exactly one top-level clip on --track")
     row = matches[0]
     media = row["media"]
     video = media.get("video") if row["type"] == "UnifiedMedia" else media
-    if not isinstance(video, dict) or video.get("_type") != "VMFile":
-        raise ValueError("hold needs a top-level video file or linked A/V clip")
+    if row["type"] not in ("VMFile", "UnifiedMedia") or (
+        not isinstance(video, dict) or video.get("_type") != "VMFile"
+    ):
+        raise ValueError(
+            "hold needs a top-level VMFile or UnifiedMedia clip; "
+            "Group, StitchedMedia and other containers are unsupported"
+        )
     if any(project.number(clip.get("scalar")) != 1 for clip in (media, video)):
         raise ValueError("hold does not support stretched clips")
     relative = start - project.number(media["start"])

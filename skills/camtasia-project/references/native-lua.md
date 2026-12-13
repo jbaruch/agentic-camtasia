@@ -206,7 +206,7 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch`, `ripple` and `audio-range` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range` and `hold` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -225,6 +225,11 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    ramps. Bind the affected clips by lane, position, start and duration. For
    linked A/V, address the top-level wrapper in Lua and read the saved audio
    parameters from its audio payload.
+5. For `hold`, refuse projects with more than one scene. The selected source
+   must be a scene-0 top-level `VMFile` or `UnifiedMedia` clip, the types
+   verified in the native evidence on PR #136
+   (https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692).
+   Refuse `Group`, `StitchedMedia` and other containers at the selected time.
 
 ### Native timing evidence
 

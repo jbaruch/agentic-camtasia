@@ -2348,7 +2348,9 @@ class CommandTests(unittest.TestCase):
             ("UnifiedMedia", 1, "0.5", "1", "1", "2", 3, "exactly one top-level clip"),
             ("UnifiedMedia", 1, "1", "1", "1", "2", 1, "would overlap"),
             ("UnifiedMedia", "3/2", "1", "1", "1", "2", 3, "stretched clips"),
-            ("AMFile", 1, "1", "1", "1", "2", 3, "top-level video file"),
+            ("AMFile", 1, "1", "1", "1", "2", 3, "top-level VMFile or UnifiedMedia"),
+            ("Group", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
+            ("StitchedMedia", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
         ):
             linked.update(_type=kind, scalar=scalar)
             witness["start"] = witness_start * TICKS
@@ -2363,6 +2365,26 @@ class CommandTests(unittest.TestCase):
                 self.assertRegex(report["error"], error)
                 session.assert_not_called()
                 self.assertFalse(output.exists())
+
+    def test_hold_refuses_malformed_timing_and_multi_scene_before_session(self) -> None:
+        doc, _, _, _ = self.audio_split_fixture()
+        output = self.root / "hold.tscproj"
+        witness = native_lua.top_clips(doc)[1]["media"]
+        del witness["start"]
+        scenes = doc["timeline"]["sceneTrack"]["scenes"]
+        broken = json.loads(json.dumps(doc))
+        two = json.loads(json.dumps(doc))
+        two["timeline"]["sceneTrack"]["scenes"].append(json.loads(json.dumps(scenes[0])))
+        for label, candidate, error in (("start", broken, "."), ("scenes", two, "single-scene")):
+            self.project.write_text(json.dumps(candidate))
+            with self.subTest(label=label), patch.object(native_lua, "session") as session:
+                code, report = self.run_main(
+                    "hold", str(self.project), "--track", "1", "--at", "1.5",
+                    "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+                )  # fmt: skip
+                self.assertEqual(code, 1, report)
+                self.assertRegex(report["error"], error)
+                session.assert_not_called()
 
     def test_hold_reports_missing_media_start_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()
