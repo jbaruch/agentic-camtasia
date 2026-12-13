@@ -39,11 +39,11 @@ verified. Start with the smallest probe below.
 | Placeholder creation | Probe `P:createPlaceholder` on one scratch clip and compare the saved owner, dimensions and timing. |
 | Template-free caption transition and media clearing | Probe the `mediaAsCallout` transition setters on one caption and the `setQuickProperty*` family on one bound media property. Compare each save with a same-build specimen. |
 
-## Backlog candidate
+## Caption sidecar delivery
 
-Caption SRT/VTT export is derivable from project JSON (`captionData` and
-`AMFile.parameters.captions` points). It falls outside local-MP4 delivery.
-`captions.py` has no sidecar export command.
+The operator approved SRT and WebVTT sidecars for local MP4 delivery on
+2026-12-13. [Caption sidecar export](../skills/camtasia-project/references/captions.md#export-explicit-closed-captions)
+uses explicit saved cues. Transcript segmentation remains separate.
 
 ## Out of scope
 

@@ -337,14 +337,47 @@ one-second timeline offset; both the native VTT export and inspected frames
 confirm cues at 1–2 and 2–4 seconds. Historical (non-executable): in the UI probe, caption export reset the format
 menu to SRT, selecting VTT explicitly and inspecting the file contents was
 needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT.
-Sidecar export is derivable from project JSON and outside local-MP4 scope.
-It remains a backlog candidate.
-
 For SRT/VTT cue authoring, translate the parsed cue times and text to the
 [caption JSON helper input](helper.md#caption-json-editing) and compare the
 saved cues with the source. A native sidecar importer remains a residual.
 Its smallest probe is to check the Lua inventory for an import entry point
 and try one disposable two-cue SRT if a matching operation is exposed.
+
+## Export explicit closed captions
+
+Native verification on Camtasia Mac 2027.0.2 passed for SRT and WebVTT sidecars
+(see [PR #128 evidence](https://github.com/jbaruch/agentic-camtasia/pull/128#issuecomment-7677249071)).
+
+Run `captions.py sidecar` on the same Camtasia Mac 2027.0.2 project used for
+[local MP4 export](delivery.md#selectable-captions). Pass a new output path
+with the matching suffix in an existing directory. The command refuses a missing
+or non-directory parent before writing anything.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/captions.py" sidecar project.cmproj --format vtt --output master.vtt
+```
+
+Use `--format srt --output master.srt` for SubRip. For a partial MP4, pass
+the same `--start SECONDS` and `--duration SECONDS` arguments used with
+`export.py`. The sidecar clips cues to the range and sets time zero at its
+start. The command uses the existing closed-cue mapper for standalone Caption
+clips, audio-owned captions and supported stitch parents, including trims,
+inverse speed and Group clocks. Overlapping cues remain in start and end
+order, with project order for exact ties.
+
+Both formats use UTF-8 without a BOM. SRT uses CRLF and WebVTT uses LF. Cue
+endpoints round to the nearest millisecond, with half milliseconds rounded up.
+Cues whose rounded endpoints coincide are omitted. Blank cue lines are removed
+so they cannot end a cue early. Ampersands and angle brackets use character
+references. SRT also escapes braces used by some readers as styling controls.
+Entity display in SRT depends on the reader.
+
+The sidecar carries text and timing. Supported native text-only RTF is decoded
+to plain text. Unsupported RTF and unsupported caption clocks fail with a
+diagnostic before the output is written. Cue selection uses the explicit
+project points independently of render visibility settings. Transcript words
+and dynamic-caption display content are outside this command's scope. An empty
+result writes a zero-byte SRT or a header-only WebVTT and reports zero cues.
 
 ## SAMI and native RTF strings
 

@@ -48,6 +48,10 @@ multiscene mapping refuse. Standalone frozen pictures use separate Caption media
 Use native Groups for mixed/multiple-source compositions and select each caption
 child by its inspected audio/source IDs. Group mapping retains per-source clocks.
 
+sidecar PROJECT --format srt|vtt --output FILE [--start SECONDS] [--duration SECONDS]
+exports explicit closed cues on the same clock as export.py's local MP4. Use
+the same range arguments for both. The JSON result reports cueCount and outputSha256.
+
 sequence-scenes PROJECT --spec SPEC --output CANDIDATE explicitly converts a
 CSML-only multiscene document to one native timeline on Mac 2026.2.4. That build
 discards later scene entries on save. Spec schema_version 1 has durations: one
@@ -187,14 +191,18 @@ from __future__ import annotations
 
 import copy
 from fractions import Fraction
+import html
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 from typing import Any
 
 import annotations
 import effects
+import export
 import hotspots
 import project
 import transitions
@@ -1862,6 +1870,93 @@ def inventory(doc: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def sidecar_timestamp(milliseconds: int, separator: str) -> str:
+    seconds, ms = divmod(milliseconds, 1000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{ms:03d}"
+
+
+def export_sidecar(
+    doc: dict[str, Any], output: Path, format_name: str, start: Fraction, duration: Fraction | None
+) -> dict[str, Any]:
+    output = output.expanduser()
+    if not output.parent.is_dir():
+        raise ValueError(
+            f"--output directory {output.parent} does not exist or is not a directory; "
+            "create it or choose an existing directory"
+        )
+    require_native(doc)
+    root_tracks(doc)
+    first = export.ticks(start, RATE, "start")
+    last = None
+    if duration is not None:
+        span = export.ticks(duration, RATE, "duration")
+        if span == 0:
+            raise ValueError("--duration must be positive")
+        last = first + span
+    if output.suffix.lower() != f".{format_name}":
+        raise ValueError(f"--output must name a .{format_name} file")
+
+    cues = []
+    for row in inventory(doc)["closed"]:
+        kind = row["ownerType"]
+        if kind not in ("Caption", "AMFile", "StitchedMedia") or not row["path"].endswith(
+            "/captionData" if kind == "Caption" else "/captions"
+        ):
+            continue
+        for cue in map_captions(doc, row["clipId"], closed_only=True)["closed"]:
+            left = max(project.number(cue["timelineStartTicks"]), first)
+            right = project.number(cue["timelineEndTicks"])
+            if last is not None:
+                right = min(right, last)
+            if left < right and cue["value"]:
+                cues.append((left - first, right - first, cue["value"]))
+
+    srt = format_name == "srt"
+    separator = "," if srt else "."
+    milliseconds_per_tick = Fraction(1000, RATE)
+    blocks = []
+    for left, right, value in sorted(cues, key=lambda cue: (cue[0], cue[1])):
+        # Round to nearest millisecond with half ties toward the next millisecond.
+        begin = int(left * milliseconds_per_tick + Fraction(1, 2))
+        end = int(right * milliseconds_per_tick + Fraction(1, 2))
+        if begin == end:
+            continue
+        text = value.lstrip("\ufeff \t\r\n")
+        if text.startswith(r"{\rtf"):
+            value = "".join(char for char, _ in rtf_characters(text))
+        lines = [
+            html.escape(line, quote=False)
+            for line in value.replace("\x00", "\ufffd").splitlines()
+            if line.strip()
+        ]
+        if not lines:
+            continue
+        if srt:
+            # Some SubRip readers interpret brace-delimited styling overrides.
+            lines = [line.replace("{", "&#123;").replace("}", "&#125;") for line in lines]
+        timing = f"{sidecar_timestamp(begin, separator)} --> {sidecar_timestamp(end, separator)}"
+        prefix = [str(len(blocks) + 1)] if srt else []
+        blocks.append("\n".join([*prefix, timing, *lines]) + "\n\n")
+    content = ("" if srt else "WEBVTT\n\n") + "".join(blocks)
+    data = (content.replace("\n", "\r\n") if srt else content).encode("utf-8")
+    with tempfile.TemporaryDirectory(prefix=".camtasia-sidecar-", dir=output.parent) as temp:
+        partial = Path(temp) / output.name
+        partial.write_bytes(data)
+        try:
+            os.link(partial, output)
+        except FileExistsError:
+            raise ValueError(f"{output} exists; choose a new output path") from None
+    return dict(
+        format=format_name,
+        output=str(output),
+        outputSha256=project.digest(data),
+        cueCount=len(blocks),
+        nativeVerified=False,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = JsonHelpParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1902,6 +1997,12 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 command.add_argument("--spec", type=Path, required=True)
             command.add_argument("--output", type=Path, required=True)
+    sidecar = commands.add_parser("sidecar", help="export explicit closed-caption cues")
+    sidecar.add_argument("project", type=Path)
+    sidecar.add_argument("--format", choices=("srt", "vtt"), required=True)
+    sidecar.add_argument("--output", type=Path, required=True)
+    sidecar.add_argument("--start", default="0", metavar="SECONDS")
+    sidecar.add_argument("--duration", metavar="SECONDS")
     args = parser.parse_args(argv)
     try:
         doc, raw = project.load(args.project)
@@ -1914,6 +2015,16 @@ def main(argv: list[str] | None = None) -> int:
             report["mapping"] = map_captions(doc, args.clip_id, closed_only=args.closed_only)
         elif args.command == "rtf-text":
             report["cues"] = inspect_rtf(doc, args.clip_id)
+        elif args.command == "sidecar":
+            report.update(
+                export_sidecar(
+                    doc,
+                    args.output,
+                    args.format,
+                    project.number(args.start),
+                    project.number(args.duration) if args.duration is not None else None,
+                )
+            )
         else:
             if args.command == "copy-block-transition":
                 template, template_raw = project.load(args.template_project)
