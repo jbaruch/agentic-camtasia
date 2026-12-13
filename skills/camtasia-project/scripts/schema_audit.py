@@ -185,20 +185,24 @@ def group_caption_schema_view(doc: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def require_matching_profile(doc: dict[str, Any], profile: dict[str, Any]) -> None:
+    match = profile["appliesTo"]
+    if (
+        doc.get("version") != match["formatVersion"]
+        or doc.get("authoringClientName") != match["authoringClient"]
+    ):
+        raise ValueError(
+            "compatibility profile does not match this document's editor build and format"
+        )
+
+
 def audit(
     doc: dict[str, Any], schema: dict[str, Any], profile: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     raw_errors = errors_for(schema, doc)
     corrected_errors = raw_errors
     if profile is not None:
-        match = profile["appliesTo"]
-        if (
-            doc.get("version") != match["formatVersion"]
-            or doc.get("authoringClientName") != match["authoringClient"]
-        ):
-            raise ValueError(
-                "compatibility profile does not match this document's editor build and format"
-            )
+        require_matching_profile(doc, profile)
         checked = group_caption_schema_view(doc) if is_native_format10(doc) else doc
         corrected_errors = errors_for(apply_profile(schema, profile), checked)
     hazards = native_hazards(doc) + nonfinite_errors(doc)

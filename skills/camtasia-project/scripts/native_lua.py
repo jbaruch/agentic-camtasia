@@ -218,7 +218,14 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
         # (references/animations.md); timing and effects stay on the wrapper.
         owner = media.get("video") if media.get("_type") == "UnifiedMedia" else media
         owner = owner if isinstance(owner, dict) else {}
-        parameters = owner.get("parameters") or {}
+        parameters = owner.get("parameters")
+        tracks = owner.get("animationTracks")
+        where = f"lane {c['lane']} clip {c['position']} (id {c['id']})"
+        if parameters is not None and not isinstance(parameters, dict):
+            raise ValueError(f"{where}: correct parameters to a JSON object before readback")
+        if tracks is not None and not isinstance(tracks, dict):
+            raise ValueError(f"{where}: correct animationTracks to a JSON object before readback")
+        parameters = parameters or {}
         geometry = {}
         for key, name in GEOMETRY.items():
             value = scalar(parameters.get(key, GEOMETRY_DEFAULTS.get(key, 0.0)))
@@ -232,7 +239,7 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "start": project.number(media["start"]),
                 "duration": project.number(media["duration"]),
                 "effects": len(media.get("effects") or []),
-                "visualAnimations": len((owner.get("animationTracks") or {}).get("visual") or []),
+                "visualAnimations": len((tracks or {}).get("visual") or []),
                 "geometry": geometry,
             }
         )

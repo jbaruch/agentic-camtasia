@@ -143,6 +143,7 @@ def roundtrip(
             raise ValueError(
                 f"cannot load {schema_path}; use the pinned schema from fetch: {exc}"
             ) from exc
+        schema_audit.require_matching_profile(before, profile)
     backup = target.with_name(f"{target.stem}.before-native-{project.digest(raw)}.tscproj")
     try:
         with backup.open("xb") as stream:
@@ -204,10 +205,10 @@ def roundtrip(
     after_report = project.validate(after, target.parent)
     readback = {"clips": None, "mismatches": []}
     if after_report["ok"]:
-        # Lua sessions use select_editor from this module.
-        import native_lua
-
         try:
+            # Lua sessions use select_editor from this module.
+            import native_lua
+
             # Preserve the original clip expectations across Camtasia's save.
             loaded = native_lua.readback(
                 path,
@@ -222,7 +223,7 @@ def roundtrip(
             if editor["pid"] not in health_after["editorPids"]:
                 raise ValueError("the editor instance changed during native verification")
             readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
-        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+        except Exception as exc:
             recovery = editor_recovery(str(exc))
             detail = str(exc).removesuffix(recovery).rstrip()
             raise ValueError(
@@ -231,13 +232,19 @@ def roundtrip(
             ) from exc
     schema_result = None
     if schema is not None:
-        import schema_audit
+        try:
+            import schema_audit
 
-        audited = schema_audit.audit(after, schema, profile)
-        errors = audited["errors"] + [
-            {"message": message} for message in audited["nativeCompatibilityErrors"]
-        ]
-        schema_result = {"ok": audited["ok"], "errors": errors[:SCHEMA_ERROR_LIMIT]}
+            audited = schema_audit.audit(after, schema, profile)
+            errors = audited["errors"] + [
+                {"message": message} for message in audited["nativeCompatibilityErrors"]
+            ]
+            schema_result = {"ok": audited["ok"], "errors": errors[:SCHEMA_ERROR_LIMIT]}
+        except Exception as exc:
+            raise ValueError(
+                f"native save succeeded but the schema audit could not complete: {exc}. "
+                f"{backup_notice}"
+            ) from exc
     return {
         "ok": after_report["ok"]
         and not readback["mismatches"]

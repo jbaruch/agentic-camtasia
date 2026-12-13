@@ -143,6 +143,29 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertIn(str(backup.resolve()), error)
         self.assertIn(error, stderr.getvalue())
 
+    def test_readback_exception_names_retained_original_backup(self) -> None:
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], 0, str(self.bundle), ""),
+            ),
+            patch.object(native_lua, "readback", side_effect=RuntimeError("readback exception")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("loaded-state readback failed: readback exception", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
+
     def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
         for case in ("matches", "retimed clip", "invalid reply"):
             with self.subTest(case=case):
@@ -321,6 +344,61 @@ class NativeRoundtripTests(unittest.TestCase):
                 native_roundtrip.roundtrip(self.bundle, schema_path=schema_path)
         run.assert_not_called()
         self.assertFalse(list(self.bundle.glob("*.before-native-*")))
+
+    def test_schema_profile_mismatch_is_refused_before_backup_or_automation(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        self.doc["authoringClientName"]["build"] = "2027.147"
+        raw = json.dumps(self.doc).encode()
+        self.target.write_bytes(raw)
+
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run") as run,
+            patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("compatibility profile does not match", error)
+        self.assertIn(error, stderr.getvalue())
+        run.assert_not_called()
+        self.assertEqual(self.target.read_bytes(), raw)
+        self.assertFalse(list(self.bundle.glob("*.before-native-*")))
+
+    def test_post_save_schema_audit_exception_names_retained_original_backup(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        saved = json.dumps(dict(self.doc, title="Native save")).encode()
+
+        def save(args, **kwargs):
+            self.target.write_bytes(saved)
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run", side_effect=save),
+            patch.object(native_lua, "session", return_value=([], self.editor)),
+            patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
+            patch.object(schema_audit, "audit", side_effect=RuntimeError("audit exception")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("schema audit could not complete: audit exception", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertEqual(self.target.read_bytes(), saved)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (

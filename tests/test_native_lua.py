@@ -124,6 +124,15 @@ class ReadbackTests(unittest.TestCase):
         self.assertTrue(any("xPosition JSON 10.0" in m for m in mismatches))
         self.assertTrue(any("effects JSON 1 vs Camtasia 0" in m for m in mismatches))
 
+    def test_readback_expectations_require_object_fields(self) -> None:
+        for field in ("parameters", "animationTracks"):
+            with self.subTest(field=field):
+                clip = media(3, 0, TICKS, **{field: [{}]})
+                with self.assertRaisesRegex(
+                    ValueError, rf"lane 1 clip 1 \(id 3\): correct {field} to a JSON object"
+                ):
+                    native_lua.expected(document([clip]))
+
     def test_missing_and_extra_clips_are_reported(self) -> None:
         rows = native_lua.expected(document([media(3, 0, TICKS)]))
         missing = native_lua.compare(rows, [])
