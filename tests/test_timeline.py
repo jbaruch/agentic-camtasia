@@ -318,6 +318,7 @@ class TimelineTests(unittest.TestCase):
 
     def test_ungroup_keeps_absolute_clocks_and_layer_order(self) -> None:
         doc, parent = self.container("Group")
+        parent["attributes"] = {"ident": "Group 1", "widthAttr": 0.0, "heightAttr": 0.0}
         parent["tracks"][0]["metadata"] = {"IsLocked": "False", "trackHeight": "78"}
         before = copy.deepcopy(doc)
         result, ids = timeline.lift(doc, 10, "Group")
@@ -331,6 +332,42 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(track["medias"], [dict(original, start=parent["start"])])
         self.assertEqual(project.native_lane_collisions(result), [])
         self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_ungroup_single_lane_preserves_root_lane_state(self) -> None:
+        doc, parent = self.container("Group")
+        parent["tracks"][0]["medias"] = []
+        child = parent["tracks"][1]["medias"][0]
+        tracks = project.scene_tracks(doc)[0]
+        tracks[0]["metadata"] = {"IsLocked": "True"}
+        tracks[0]["opaque"] = {"keep": True}
+        attributes = doc["timeline"]["trackAttributes"]
+        attributes[0].update(ident="Dialogue", audioMuted=True, videoHidden=True)
+
+        result, ids = timeline.lift(doc, 10, "Group")
+
+        self.assertEqual(ids, [child["id"]])
+        self.assertEqual(
+            project.scene_tracks(result)[0],
+            [dict(tracks[0], medias=[dict(child, start=parent["start"])]), tracks[1]],
+        )
+        self.assertEqual(result["timeline"]["trackAttributes"], attributes)
+
+    def test_ungroup_refuses_bounds_that_crop_a_child(self) -> None:
+        doc, parent = self.container("Group")
+        # The source video is 1920 by 1080 with default geometry.
+        for key, value in (("widthAttr", 640.0), ("heightAttr", 360.0)):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, f"Group attribute {key}"),
+            ):
+                parent["attributes"] = {key: value}
+                timeline.lift(doc, 10, "Group")
+
+    def test_ungroup_refuses_unknown_group_attributes(self) -> None:
+        doc, parent = self.container("Group")
+        parent["attributes"] = {"opaque": {}}
+        with self.assertRaisesRegex(ValueError, "unmapped attributes: opaque"):
+            timeline.lift(doc, 10, "Group")
 
     def test_ungroup_refuses_unmapped_lane_state_without_writing(self) -> None:
         output = self.root / "candidate.tscproj"

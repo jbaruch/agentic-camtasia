@@ -663,12 +663,21 @@ def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Frac
         if key not in defaults or project.number(value) != defaults[key]:
             raise ValueError(f"reset {kind} parameter {key} before lifting")
     attributes = parent.get("attributes", {})
-    for key, neutral in (
-        ("gain", 1),
-        ("mixToMono", False),
-        ("sourceFileOffset", 0),
-        ("maxDurationAttr", 0),
-    ):
+    neutral_attributes: dict[str, Any] = {
+        "gain": 1,
+        "mixToMono": False,
+        "sourceFileOffset": 0,
+        "maxDurationAttr": 0,
+    }
+    if kind == "Group":
+        # Zero dimensions use native automatic sizing. Explicit bounds can crop children.
+        neutral_attributes.update(widthAttr=0, heightAttr=0, assetProperties=[])
+        unknown = attributes.keys() - neutral_attributes.keys() - {"ident"}
+        if unknown:
+            raise ValueError(
+                f"select a Group without unmapped attributes: {', '.join(sorted(unknown))}"
+            )
+    for key, neutral in neutral_attributes.items():
         if attributes.get(key, neutral) != neutral:
             raise ValueError(f"reset {kind} attribute {key} before lifting")
     return start, duration
@@ -730,12 +739,17 @@ def lift(doc: dict[str, Any], clip_id: int, kind: str) -> tuple[dict[str, Any], 
     if grouped:
         defaults = {**TRACK_ATTRIBUTES, "parameters": {}, "transitions": []}
         default_metadata = TRACK_ATTRIBUTES["metadata"].items()
-        destination_attributes = attributes[track["trackIndex"]]
-        for location, lane_data, structural_keys in (
-            *(("child", child_track, {"trackIndex", "medias"}) for child_track in child_tracks),
-            ("root", track, {"trackIndex", "medias", "transitions"}),
-            ("root", destination_attributes, set()),
-        ):
+        lanes_to_check = [
+            ("child", child_track, {"trackIndex", "medias"}) for child_track in child_tracks
+        ]
+        if len(child_lanes) > 1:
+            lanes_to_check.extend(
+                (
+                    ("root", track, {"trackIndex", "medias", "transitions"}),
+                    ("root", attributes[track["trackIndex"]], set()),
+                )
+            )
+        for location, lane_data, structural_keys in lanes_to_check:
             metadata = lane_data.get("metadata", {})
             if (
                 not isinstance(metadata, dict)

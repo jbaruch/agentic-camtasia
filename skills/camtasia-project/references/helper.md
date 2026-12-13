@@ -219,9 +219,11 @@ refused as a right trim.
 
 Select a top-level parent with scalar 1 and zero in-point. Remove parent
 effects, behaviors, animation, transitions and non-neutral rendering
-parameters first. Nested Groups and stitches, empty Groups, Group child lane
-controls, and conflicting linked clocks are refused. A multi-lane lift also
-requires neutral controls on the Group's root lane.
+parameters first. Ungroup requires automatic Group sizing and refuses unmapped
+Group attributes. Nested Groups and stitches, empty Groups and conflicting linked
+clocks are refused. Ungroup also refuses non-default controls or metadata and
+unknown keys on child lanes. The same lane restrictions apply to the root lane
+when lifting multiple occupied child lanes.
 
 Use the [validate, diff and apply workflow](#track-selectors-and-guarded-apply)
 and verify the saved candidate against the original with a native roundtrip and
