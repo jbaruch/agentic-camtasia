@@ -1411,7 +1411,7 @@ and the display, which `sequence-scenes` produced. Every candidate passed
 `native_roundtrip.py --schema` with no readback mismatches, and the active-word
 highlight stayed on the spoken word. Setting `def.word-wrap` to 0 produced no
 visible change, so use width and height, not the wrap flag, to fit narrow layouts.
-[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/140#issuecomment-7681391919)
+[Probe record](https://github.com/jbaruch/agentic-camtasia/pull/144#issuecomment-7681462847) · [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/140#issuecomment-7681391919)
 
 In the historical probe, **Auto-resize text** saved `resizeText` versus `resizeCallout`.
 Both settings produce identical decoded output in the 600×40, size-96 control;
