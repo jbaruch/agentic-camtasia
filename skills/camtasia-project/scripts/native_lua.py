@@ -1348,12 +1348,19 @@ def audio_split_saved(
             )
         if not expected:
             continue
-        if args.mode == "remove":
+        if stream == "video":
+            # Separation inserts the audio lane above the selected lane, so the
+            # replacement video keeps the original lane index and clip position.
             matches_saved = [
                 row
                 for row in matches_saved
-                if (row["lane"], row["position"]) == (args.track, target["position"])
+                if (row["lane"], row["position"]) == (target["lane"], target["position"])
             ]
+            if not matches_saved:
+                raise ValueError(
+                    f"Preserve {candidate}. The selected linked A/V entry was not replaced "
+                    f"at lane {target['lane']}, position {target['position']}."
+                )
         if len(matches_saved) != 1:
             raise ValueError(
                 f"Preserve {candidate}. Cannot identify the new {kind} among identical saved takes."

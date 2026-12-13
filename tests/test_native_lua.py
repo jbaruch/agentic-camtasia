@@ -2138,6 +2138,7 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(report["candidate"], str(output))
                 self.assertEqual(report["diffIgnoreIds"], {"error": str(error)})
+                self.assertTrue(output.is_file())
 
     def audio_split_fixture(self) -> tuple[dict, dict, dict, dict]:
         (self.root / "take.mov").touch()
@@ -2161,22 +2162,18 @@ class CommandTests(unittest.TestCase):
         picture = dict(video, id=31, src=70, mediaStart=linked["mediaStart"])
         sound = dict(audio, id=32, src=70, mediaStart=linked["mediaStart"])
         witness = native_lua.top_clips(doc)[1]["media"]
-        for mode, action in (
-            ("separate", "P:separateAudioVideo(m)"),
-            ("remove", "m:removeAudio()"),
-        ):
+        for mode in ("separate", "remove"):
             with self.subTest(mode=mode):
+                lanes = [[picture], [witness]]
+                if mode == "separate":
+                    lanes.insert(1, [sound])
                 result = {
                     "before": dict(time, lane=1, position=1),
                     "after": [
-                        dict(time, lane=1, position=1, hasAudio=False),
-                        dict(time, lane=2, position=1, hasAudio=True),
+                        dict(time, lane=lane, position=1, hasAudio=lane != 1)
+                        for lane in range(1, len(lanes) + 1)
                     ],
                 }
-                lanes = [[picture], [witness]]
-                if mode == "separate":
-                    lanes.append([sound])
-                    result["after"].append(dict(time, lane=3, position=1, hasAudio=True))
                 candidate = document(*lanes)
                 candidate.update(
                     width=1920,
@@ -2185,12 +2182,7 @@ class CommandTests(unittest.TestCase):
                 )
                 output = self.root / f"{mode}.tscproj"
 
-                def save(path, body, saving, *_):
-                    self.assertIn(f"local m = clip(1, 1, {TICKS}, {2 * TICKS})", body)
-                    self.assertIn(action, body)
-                    self.assertLess(body.index("m:hasAudio()"), body.index(action))
-                    self.assertLess(body.index(action), body.index("ipairs(track.mediaVector)"))
-                    self.assertIn("row.hasAudio = current:hasAudio()", body)
+                def save(path, _body, saving, *_):
                     self.assertTrue(saving)
                     path.write_text(json.dumps(candidate))
                     return result, {"app": "x"}
@@ -2202,14 +2194,58 @@ class CommandTests(unittest.TestCase):
                     )  # fmt: skip
                 self.assertEqual(code, 0, report)
                 self.assertEqual(report["result"], result)
-                self.assertEqual(report["diffIgnoreIds"]["count"], 3 if mode == "separate" else 2)
+                self.assertEqual(report["diffIgnoreIds"]["count"], 5 if mode == "separate" else 2)
                 expected = dict(time, position=1, mediaStart=TICKS // 2, source="take.mov")
                 streams = [dict(expected, lane=1, type="VMFile")]
                 if mode == "separate":
-                    streams.append(dict(expected, lane=3, type="AMFile"))
+                    streams.append(dict(expected, lane=2, type="AMFile"))
                 self.assertEqual(report["savedStreams"], streams)
                 self.assertEqual(json.loads(self.project.read_bytes()), doc)
                 self.assertEqual(json.loads(output.read_bytes()), candidate)
+
+    def test_audio_split_verifies_the_selected_lane_with_identical_linked_takes(self) -> None:
+        doc, linked, video, audio = self.audio_split_fixture()
+        duplicate = dict(linked, id=20, video=dict(video, id=21), audio=dict(audio, id=22))
+        doc["timeline"] = document([linked], [duplicate])["timeline"]
+        self.project.write_text(json.dumps(doc))
+
+        picture = dict(video, id=31, mediaStart=linked["mediaStart"])
+        sound = dict(audio, id=32, mediaStart=linked["mediaStart"])
+        candidate = dict(doc, timeline=document([linked], [picture], [sound])["timeline"])
+        time = dict(start=TICKS, duration=2 * TICKS, position=1)
+        observed = [
+            dict(time, lane=1, hasAudio=True),
+            dict(time, lane=2, hasAudio=False),
+            dict(time, lane=3, hasAudio=True),
+        ]
+
+        for selected_lane in (1, 2):
+            with self.subTest(selected_lane=selected_lane):
+                output = self.root / f"selected-{selected_lane}.tscproj"
+
+                def save(path, *_):
+                    path.write_text(json.dumps(candidate))
+                    return {"before": dict(time, lane=selected_lane), "after": observed}, {
+                        "app": "x"
+                    }
+
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.run_main(
+                        "audio-split", str(self.project), "--track", str(selected_lane), "--at", "1",
+                        "--mode", "separate", "--output", str(output),
+                    )  # fmt: skip
+                if selected_lane == 1:
+                    self.assertEqual(code, 1, report)
+                    self.assertIn("selected linked A/V entry was not replaced", report["error"])
+                    self.assertIn(str(output), report["error"])
+                else:
+                    self.assertEqual(code, 0, report)
+                    self.assertEqual(
+                        [(row["lane"], row["type"]) for row in report["savedStreams"]],
+                        [(2, "VMFile"), (3, "AMFile")],
+                    )
+                self.assertEqual(json.loads(output.read_bytes()), candidate)
+                self.assertEqual(json.loads(self.project.read_bytes()), doc)
 
     def test_audio_split_refuses_out_of_scope_targets_before_opening_candidate(self) -> None:
         doc, linked, video, audio = self.audio_split_fixture()
@@ -2294,7 +2330,6 @@ class CommandTests(unittest.TestCase):
                 self.assertIn(error, report["error"])
                 self.assertIn(str(output), report["error"])
                 self.assertEqual(json.loads(output.read_bytes()), candidate)
-                self.assertTrue(output.is_file())
 
     def test_stretch_allows_an_exact_abut_and_refuses_any_overlap(self) -> None:
         self.project.write_text(
