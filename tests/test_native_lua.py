@@ -54,6 +54,8 @@ def document(*lanes: list[dict]) -> dict:
         "version": "10.0",
         "editRate": TICKS,
         "videoFormatFrameRate": 30,
+        "width": 1920,
+        "height": 1080,
         "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
         "timeline": {
             "sceneTrack": {
@@ -899,7 +901,11 @@ class SessionTests(unittest.TestCase):
                     editor_app=None, timeout=5, **inputs,
                 )  # fmt: skip
                 self.actions.clear()
-                self.validate.side_effect = [{"ok": True}, {"ok": False, "errors": ["broken save"]}]
+                self.validate.side_effect = [
+                    {"ok": True},
+                    {"ok": True},
+                    {"ok": False, "errors": ["broken save"]},
+                ]
 
                 def command(action, path, editor):
                     self.record(action)
@@ -1084,6 +1090,102 @@ class CommandTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
+
+    def test_edits_report_missing_top_level_clip_start_before_session(self) -> None:
+        del project.scene_tracks(self.doc)[0][0]["medias"][0]["start"]
+        self.project.write_text(json.dumps(self.doc))
+        output = self.root / "candidate.tscproj"
+        cases = {
+            "effect": ("construct", "--effect", "Blur", "--clip-id", "4"),
+            "behavior": ("construct", "--behavior", "Fade", "--clip-id", "4"),
+            "transition": (
+                "construct",
+                "--transition",
+                "Fade",
+                "--clip-id",
+                "4",
+                "--side",
+                "left",
+                "--duration",
+                "1",
+            ),
+            "captions": ("captions", "--clip-id", "4"),
+            "audio-range": (
+                "audio-range",
+                "--track",
+                "1",
+                "--start",
+                "0",
+                "--duration",
+                "1",
+                "--mode",
+                "silence",
+                "--ramp",
+                "1/10",
+            ),
+            "audio-split": ("audio-split", "--track", "1", "--at", "0", "--mode", "separate"),
+            "place": (
+                "place",
+                "--kind",
+                "placeholder",
+                "--track",
+                "1",
+                "--at",
+                "1",
+                "--duration",
+                "1",
+            ),
+            "hold": ("hold", "--track", "1", "--hold-track", "2", "--at", "0", "--duration", "1"),
+            "split": ("split", "--clip-id", "4", "--at", "1/2"),
+            "trim": ("trim", "--clip-id", "4", "--end", "1/2"),
+            "stretch": ("stretch", "--clip-id", "4", "--factor", "2"),
+            "ripple": ("ripple", "--start", "0", "--duration", "1"),
+        }
+        self.assertEqual(cases.keys(), native_lua.EDIT_OPS.keys())
+        for op, (command, *flags) in cases.items():
+            with self.subTest(op=op), patch.object(native_lua, "session") as session:
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = native_lua.main(
+                        [command, str(self.project), "--output", str(output), *flags]
+                    )
+                self.assertEqual(code, 1)
+                self.assertEqual(out.getvalue(), "")
+                report = json.loads(err.getvalue())
+                self.assertEqual(report.keys(), {"ok", "error"})
+                self.assertIs(report["ok"], False)
+                self.assertIn("run project.py validate", report["error"])
+                self.assertIn("/medias/0/start", report["error"])
+                session.assert_not_called()
+                self.assertFalse(output.exists())
+
+    def test_cuts_report_string_timing_before_session(self) -> None:
+        output = self.root / "candidate.tscproj"
+        for command, flags, clip_id, field, value in (
+            ("split", ("--at", "1/2"), 4, "start", "0"),
+            ("trim", ("--end", "1/2"), 4, "duration", str(TICKS)),
+            ("stretch", ("--factor", "2"), 4, "duration", str(TICKS)),
+            ("stretch", ("--factor", "2"), 5, "start", str(TICKS)),
+        ):
+            with self.subTest(command=command, clip_id=clip_id, field=field):
+                clips = [saved_media(4, 0, TICKS), saved_media(5, TICKS, TICKS)]
+                clips[clip_id - 4][field] = value
+                self.project.write_text(json.dumps(document(clips)))
+                with patch.object(native_lua, "session") as session:
+                    code, report = self.run_main(
+                        command,
+                        str(self.project),
+                        "--output",
+                        str(output),
+                        "--clip-id",
+                        "4",
+                        *flags,
+                    )
+                self.assertEqual(code, 1, report)
+                self.assertIs(report["ok"], False)
+                self.assertIn("use JSON numbers", report["error"])
+                session.assert_not_called()
+                self.assertFalse(output.exists())
 
     def test_donor_generates_native_lua_and_reports_the_saved_bundle(self) -> None:
         app = self.root / "Camtasia.app"
@@ -1285,7 +1387,7 @@ class CommandTests(unittest.TestCase):
             self.project.write_text(json.dumps(doc))
             code, report = self.place_clip(output)
             self.assertEqual(code, 1)
-            self.assertIn("single-scene", report["error"])
+            self.assertIn("drops later scenes on save", report["error"])
             self.assertFalse(output.exists())
             session.assert_not_called()
 
@@ -1892,7 +1994,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(failing.read_bytes(), self.project.read_bytes())
         invalid = self.root / "invalid.tscproj"
         rejected = patch.object(
-            native_lua.project, "validate", return_value={"ok": False, "errors": ["broken"]}
+            native_lua.project,
+            "validate",
+            side_effect=[{"ok": True}, {"ok": False, "errors": ["broken"]}],
         )
         with rejected, patch.object(native_lua, "session", side_effect=saved):
             code, report = self.run_main(
@@ -2025,7 +2129,7 @@ class CommandTests(unittest.TestCase):
                     *scope,
                 )
                 self.assertEqual(code, 1)
-                self.assertIn("single-scene project", report["error"])
+                self.assertIn("drops later scenes on save", report["error"])
                 self.assertFalse(output.exists())
                 session.assert_not_called()
 
@@ -2034,7 +2138,9 @@ class CommandTests(unittest.TestCase):
     ) -> None:
         output = self.root / "ripple.tscproj"
         for kind in ("Group", "StitchedMedia"):
-            self.project.write_text(json.dumps(document([media(4, TICKS, 2 * TICKS, _type=kind)])))
+            self.project.write_text(
+                json.dumps(document([saved_media(4, TICKS, 2 * TICKS, _type=kind, tracks=[])]))
+            )
             for start, duration in (("2", "1"), ("0", "2")):
                 for scope in ((), ("--track", "1")):
                     with (
@@ -2058,9 +2164,10 @@ class CommandTests(unittest.TestCase):
                         session.assert_not_called()
 
     def test_audio_range_refuses_before_creating_or_opening_candidate(self) -> None:
-        audio = media(4, TICKS, TICKS, _type="AMFile")
-        group = media(7, TICKS, TICKS, _type="Group", medias=[audio])
-        stitch = media(7, TICKS, TICKS, _type="StitchedMedia", medias=[audio])
+        audio = saved_media(4, TICKS, TICKS, _type="AMFile", src=1)
+        group = saved_media(7, TICKS, TICKS, _type="Group", tracks=[{"medias": [audio]}])
+        stitch = saved_media(7, TICKS, TICKS, _type="StitchedMedia", medias=[audio])
+        (self.root / "take.mov").touch()
         output = self.root / "audio.tscproj"
         for clips, overrides, error in (
             ([audio], {"track": "0"}, "existing scene-0 lane"),
@@ -2077,7 +2184,7 @@ class CommandTests(unittest.TestCase):
             ([audio], {"duration": "3/4"}, "continuous top-level audio"),
             ([audio], {"start": "5/4", "duration": "3/4"}, "continuous top-level audio"),
             (
-                [audio, media(6, 2 * TICKS + 1, TICKS, _type="AMFile")],
+                [audio, saved_media(6, 2 * TICKS + 1, TICKS, _type="AMFile", src=1)],
                 {"start": "5/4", "duration": "3/4"},
                 "continuous top-level audio",
             ),
@@ -2095,13 +2202,13 @@ class CommandTests(unittest.TestCase):
             ([audio], {"start": "0.5"}, "fully covered"),
             ([audio], {"duration": "1.5"}, "fully covered"),
             (
-                [audio, media(6, 3 * TICKS, TICKS, _type="AMFile")],
+                [audio, saved_media(6, 3 * TICKS, TICKS, _type="AMFile", src=1)],
                 {"duration": "3"},
                 "fully covered",
             ),
             ([audio], {"start": "2"}, "range over top-level audio"),
             ([], {}, "range over top-level audio"),
-            ([media(7, TICKS, TICKS)], {}, "range over top-level audio"),
+            ([saved_media(7, TICKS, TICKS)], {}, "range over top-level audio"),
             ([group], {"start": "1.5"}, "edge falls inside Group clip 7"),
             ([group], {"duration": "0.5"}, "edge falls inside Group clip 7"),
             ([stitch], {"start": "1.5"}, "edge falls inside StitchedMedia clip 7"),
@@ -2110,7 +2217,7 @@ class CommandTests(unittest.TestCase):
             ([stitch], {}, "range over top-level audio"),
         ):
             with self.subTest(clips=clips, overrides=overrides):
-                doc = document(clips)
+                doc = dict(document(clips), sourceBin=[{"id": 1, "src": "take.mov"}])
                 self.project.write_text(json.dumps(doc))
                 options = {
                     "track": "1", "start": "1", "duration": "1", "mode": "silence", "ramp": "1/4"
@@ -2167,7 +2274,7 @@ class CommandTests(unittest.TestCase):
                 str(output),
             )
         self.assertEqual(code, 1)
-        self.assertIn("single-scene project", report["error"])
+        self.assertIn("drops later scenes on save", report["error"])
         self.assertFalse(output.exists())
         session.assert_not_called()
 
@@ -2352,7 +2459,13 @@ class CommandTests(unittest.TestCase):
             ("Group", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
             ("StitchedMedia", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
         ):
-            linked.update(_type=kind, scalar=scalar)
+            clip = linked.copy()
+            clip.update(_type=kind, scalar=scalar)
+            if kind == "AMFile":
+                clip["src"] = 7
+            if kind == "Group":
+                clip["tracks"] = []
+            project.scene_tracks(doc)[0][0]["medias"] = [clip]
             witness["start"] = witness_start * TICKS
             self.project.write_text(json.dumps(doc))
             with self.subTest(kind=kind, at=at, duration=duration, error=error):
@@ -2375,7 +2488,10 @@ class CommandTests(unittest.TestCase):
         broken = json.loads(json.dumps(doc))
         two = json.loads(json.dumps(doc))
         two["timeline"]["sceneTrack"]["scenes"].append(json.loads(json.dumps(scenes[0])))
-        for label, candidate, error in (("start", broken, "."), ("scenes", two, "single-scene")):
+        for label, candidate, error in (
+            ("start", broken, "/start"),
+            ("scenes", two, "drops later scenes on save"),
+        ):
             self.project.write_text(json.dumps(candidate))
             with self.subTest(label=label), patch.object(native_lua, "session") as session:
                 code, report = self.run_main(
@@ -2401,7 +2517,7 @@ class CommandTests(unittest.TestCase):
 
         self.assertEqual(code, 1, report)
         self.assertIn("mediaStart", report["error"])
-        self.assertIn("select another clip", report["error"])
+        self.assertIn("run project.py validate", report["error"])
         session.assert_not_called()
         self.assertFalse(output.exists())
 
@@ -2519,7 +2635,7 @@ class CommandTests(unittest.TestCase):
         multiple["timeline"]["sceneTrack"]["scenes"] += doc["timeline"]["sceneTrack"]["scenes"]
         output = self.root / "out.tscproj"
         for source, lane, at, error in (
-            (multiple, "1", "1", "single-scene"),
+            (multiple, "1", "1", "drops later scenes on save"),
             (doc, "0", "1", "existing scene-0 lane"),
             (doc, "3", "1", "existing scene-0 lane"),
             (doc, "1", "3", "exactly one top-level clip"),
@@ -2534,21 +2650,21 @@ class CommandTests(unittest.TestCase):
                 "top-level linked A/V",
             ),
             (
-                document([dict(linked, _type="Group", tracks=[{"medias": [linked]}])]),
+                document([dict(linked, id=30, _type="Group", tracks=[{"medias": [linked]}])]),
                 "1",
                 "2",
                 "top-level linked A/V",
             ),
             (
-                document([dict(linked, _type="StitchedMedia", medias=[linked])]),
+                document([dict(linked, id=30, _type="StitchedMedia", medias=[linked])]),
                 "1",
                 "2",
                 "top-level linked A/V",
             ),
-            (document([linked, witness]), "1", "1", "exactly one top-level clip"),
+            (document([linked, witness]), "1", "1", "overlaps media"),
         ):
             with self.subTest(lane=lane, at=at, error=error):
-                self.project.write_text(json.dumps(source))
+                self.project.write_text(json.dumps(dict(source, sourceBin=doc["sourceBin"])))
                 with patch.object(native_lua, "session") as session:
                     code, report = self.run_main(
                         "audio-split", str(self.project), "--track", lane, "--at", at,
@@ -2598,7 +2714,9 @@ class CommandTests(unittest.TestCase):
 
     def test_stretch_allows_an_exact_abut_and_refuses_any_overlap(self) -> None:
         self.project.write_text(
-            json.dumps(document([media(5, 8 * TICKS, TICKS), media(4, TICKS, 6 * TICKS)]))
+            json.dumps(
+                document([saved_media(5, 8 * TICKS, TICKS), saved_media(4, TICKS, 6 * TICKS)])
+            )
         )
         output = self.root / "stretch.tscproj"
         command = (
@@ -2635,7 +2753,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report["result"]["after"]["duration"], 7 * TICKS)
 
     def test_nested_timing_target_refuses_before_creating_or_opening_candidate(self) -> None:
-        group = media(3, 0, TICKS, _type="Group", tracks=[{"medias": [media(4, 0, TICKS)]}])
+        group = saved_media(
+            3, 0, TICKS, _type="Group", tracks=[{"medias": [saved_media(4, 0, TICKS)]}]
+        )
         self.project.write_text(json.dumps(document([group])))
         output = self.root / "trim.tscproj"
         with patch.object(native_lua, "session") as session:
