@@ -1157,8 +1157,8 @@ def ensure_closed(target: Path) -> None:
     marker = target.with_name("~" + target.name)
     if marker.is_file() and marker.stat().st_size:
         raise ValueError(
-            f"{marker} has recovery/live data. Preserve it. Have the owner save and close "
-            "the sole matching document with native_lua.applescript save or record a recovery residual."
+            f"{marker} has recovery/live data. Preserve it. Close or save the sole matching document "
+            "only with native_lua.applescript, otherwise record a recovery residual."
         )
     if sys.platform != "darwin":
         raise ValueError(
@@ -1200,7 +1200,7 @@ def ensure_closed(target: Path) -> None:
         if identity == target_identity:
             raise ValueError(
                 f"Camtasia holds the project JSON at {resolved_target}; "
-                "Have the owner save and close the target"
+                "stop, change nothing and record the open handle as a residual"
             )
         name = fields.get("n", "")
         if bundle is None or not name.startswith("/"):
@@ -1242,8 +1242,7 @@ def ensure_closed(target: Path) -> None:
                 continue
             raise ValueError(
                 f"Camtasia holds {opened} inside the project bundle; "
-                "Have the owner save and close the target. "
-                "If already closed, stop and record the cached handle as a residual."
+                "stop, change nothing and record the open handle as a residual."
             )
 
 
