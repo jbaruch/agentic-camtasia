@@ -2285,23 +2285,28 @@ class CommandTests(unittest.TestCase):
         # The hold touches the next clip but does not overlap it.
         witness = native_lua.top_clips(doc)[1]["media"]
         witness["start"] = 3 * TICKS
-        self.project.write_text(json.dumps(doc))
         start, duration = 3 * TICKS // 2, 3 * TICKS // 2
-        expected = dict(start=start, duration=duration, mediaStart=TICKS)
         hold = saved_media(40, start, duration, _type="IMFile", src=7)
-        hold["mediaStart"] = TICKS
         output = self.root / "hold.tscproj"
 
         def save(path, body, saving, *_):
             self.assertTrue(saving)
             self.assertIn(f"m:createExtendedFrame({TICKS // 2}, {duration})", body)
             self.assertIn(f"track:addMediaAtTime({start}, held)", body)
+            self.assertIn(f"mediaStart = {native_lua.lua_string(source_time)}}})", body)
             candidate = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
             path.write_text(json.dumps(candidate))
-            return expected, {"app": "x"}
+            return dict(start=start, duration=duration, mediaStart=source_time), {"app": "x"}
 
-        for held_time, expected_code in ((TICKS, 0), (0, 1)):
+        for in_point, source_time, held_time, expected_code in (
+            (TICKS // 2, str(TICKS), TICKS, 0),
+            (TICKS // 2, str(TICKS), 0, 1),
+            ("2116800001/6", "4233600001/6", "8467200002/12", 0),
+            ("2116800001/6", "4233600001/6", 4233600001 / 6, 1),
+        ):
             with self.subTest(held_time=held_time):
+                linked["mediaStart"] = in_point
+                self.project.write_text(json.dumps(doc))
                 hold["mediaStart"] = held_time
                 with patch.object(native_lua, "session", side_effect=save):
                     code, report = self.run_main(
@@ -2313,7 +2318,13 @@ class CommandTests(unittest.TestCase):
                     self.assertIn("saved IMFile does not match", report["error"])
                     self.assertTrue(output.is_file())
                 else:
-                    self.assertEqual(report["savedHold"], dict(expected, type="IMFile"))
+                    self.assertEqual(
+                        report["savedHold"],
+                        dict(type="IMFile", start=start, duration=duration, mediaStart=held_time),
+                    )
+                    self.assertEqual(
+                        report["result"]["mediaStart"], TICKS if held_time == TICKS else source_time
+                    )
                     self.assertEqual(
                         native_lua.lanes(json.loads(output.read_bytes())),
                         native_lua.lanes(document([linked], [hold, witness])),
@@ -2352,6 +2363,25 @@ class CommandTests(unittest.TestCase):
                 self.assertRegex(report["error"], error)
                 session.assert_not_called()
                 self.assertFalse(output.exists())
+
+    def test_hold_reports_missing_media_start_before_session(self) -> None:
+        doc, linked, _, _ = self.audio_split_fixture()
+        native_lua.top_clips(doc)[1]["media"]["start"] = 3 * TICKS
+        del linked["mediaStart"]
+        self.project.write_text(json.dumps(doc))
+        output = self.root / "hold.tscproj"
+
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+
+        self.assertEqual(code, 1, report)
+        self.assertIn("mediaStart", report["error"])
+        self.assertIn("select another clip", report["error"])
+        session.assert_not_called()
+        self.assertFalse(output.exists())
 
     def audio_split_fixture(self) -> tuple[dict, dict, dict, dict]:
         (self.root / "take.mov").touch()

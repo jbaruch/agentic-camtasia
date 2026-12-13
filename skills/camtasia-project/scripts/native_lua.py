@@ -1351,9 +1351,16 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
     relative = start - project.number(media["start"])
     if relative.denominator != 1:
         raise ValueError("the clip-relative frame must land on a whole project tick")
+    try:
+        media_start = project.number(media.get("mediaStart"))
+    except ValueError as exc:
+        raise ValueError(
+            "The selected clip needs a numeric or rational mediaStart. "
+            "Repair its source in-point or select another clip."
+        ) from exc
     # Camtasia applies mediaStart itself. Adding it to the Lua argument would
     # shift a trimmed clip's held frame twice.
-    source_time = project.number(media["mediaStart"]) + relative
+    source_time = media_start + relative
     return (
         CUT_TIMING
         + clip_binding(row)
@@ -1377,7 +1384,7 @@ if placed.start ~= {start} or placed.duration ~= {duration} then
   error("Camtasia did not place the hold at the requested timing", 0)
 end
 finish({{start = placed.start, duration = placed.duration,
-  mediaStart = {lua_ratio(source_time, "held source time")}}})
+  mediaStart = {lua_string(str(source_time))}}})
 """
     )
 
@@ -1802,25 +1809,30 @@ def edit_candidate(
                 f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
             )
     if args.command == "hold":
+        timing_keys = ("start", "duration", "mediaStart")
+        expected_hold = (
+            {key: project.number(result[key]) for key in timing_keys}
+            if isinstance(result, dict) and all(key in result for key in timing_keys)
+            else {}
+        )
         holds = [
             {
                 "type": row["type"],
-                **{key: row["media"][key] for key in ("start", "duration", "mediaStart")},
+                **{key: row["media"][key] for key in timing_keys},
             }
             for row in top_clips(saved)
             if row["lane"] == args.hold_track
             and row["type"] == "IMFile"
-            and isinstance(result, dict)
-            and all(
-                row["media"].get(key) == result.get(key)
-                for key in ("start", "duration", "mediaStart")
-            )
+            and {key: project.number(row["media"][key]) for key in timing_keys} == expected_hold
         ]
         if len(holds) != 1:
             raise ValueError(
                 f"Preserve {candidate}. The saved IMFile does not match the requested hold timing."
             )
         fields["savedHold"] = holds[0]
+        source_time = expected_hold["mediaStart"]
+        if source_time.denominator == 1:
+            fields["result"] = dict(result, mediaStart=int(source_time))
     if args.command == "audio-range":
         rate = project.number(saved.get("editRate"))
         start = whole_ticks(rational(args.start), rate, "--start")
