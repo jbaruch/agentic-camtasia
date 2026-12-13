@@ -11,6 +11,9 @@
 
 ### Changed
 
+- Consecutive native commands now proceed when Camtasia keeps regular media
+  files open under the bundle’s `media/` directory after closing a document (#113).
+
 - Headless export now rejects missing referenced media and missing or dangling
   timeline source IDs before rendering. Missing files for unused sources no
   longer block export (#111).

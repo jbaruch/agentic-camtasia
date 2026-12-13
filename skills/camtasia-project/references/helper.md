@@ -88,13 +88,17 @@ hash. A different candidate with a stale hash is refused. Existing backups are
 never overwritten with different data. Permissions on the replaced JSON are
 retained. No bundle companion or media file is replaced.
 
-Live ownership checks support macOS: nonempty recovery markers and Camtasia
-file handles prevent a write. Inspection failures also prevent a write. An
-empty marker alone is inconclusive. No filesystem transaction can lock
-Camtasia's in-memory state: keep the project closed throughout the operation.
-The editor can retain media handles after document closure. If that blocks a
-closed candidate, stop and record the cached handle as a residual. Preserve
-recovery markers. Have the owner save and close any open work.
+On macOS, nonempty recovery markers and Camtasia handles with the same
+filesystem identity as the target project JSON prevent a write, including
+handles reported with different filename casing. Within a `.cmproj` bundle,
+only handles on regular files whose resolved paths lie below the bundle's
+`media/` directory are allowed. Camtasia can cache those handles after document
+closure. Handles on other bundle entries block writes, including other JSON
+files, recovery companions, `audiate/`, `bookmarks.plist`, and secondary
+projects. Inspection failures also block writes. An empty recovery marker alone
+is inconclusive. Preserve recovery markers for Camtasia to process and keep the
+project closed throughout the operation.
+Have the owner save and close any open work. Record unresolved handles as residuals.
 
 For Lottie sources, `allSourcesBundled` covers the JSON itself. The
 [native Lottie dependency cases](lottie.md#internal-images-glyphs-and-project-relocation)
