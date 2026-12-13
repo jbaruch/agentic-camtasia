@@ -1298,6 +1298,16 @@ lookup files without importing resources, rejects ambiguous filenames and
 leaves native lookup/render verification separate from its selected-file audit.
 New keyframe authoring remains outside this helper's verified scope.
 
+On Camtasia Mac 2027.0.2 (build 2027.147), the 2026-12-13 foreman probe
+constructed a `LutEffect` with `native_lua.py` and selected a synthetic
+inversion CUBE by filename. Passing the CUBE directory as a CLExporter
+`--colorLUTSearchPath` changed the decoded frame from `#426bc2` to
+`#bb933c`. The render without the directory matched the unfiltered control.
+Use `luts.py set --lut-folder DIR` and
+[`export.py --lut-folder DIR`](delivery.md#headless-mp4-export) for this
+project-local route. Export preflight refuses a missing filename before
+CLExporter can silently omit the filter.
+
 Mac 2026.2.4 natively applies **Basic Black & White** as `LutEffect`, category
 `categoryVisualEffects`, `bypassed: false`. A linked AV clip mirrors the effect
 on its wrapper and video child; its audio child remains unchanged. The wrapper's

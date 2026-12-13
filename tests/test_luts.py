@@ -485,6 +485,50 @@ class LutTests(unittest.TestCase):
                 self.assertEqual(output.read_text(), "occupied")
                 self.assertEqual(source.read_bytes(), before)
 
+    def test_cli_sets_custom_source_only_from_a_valid_lookup_folder(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = app_fixture(root)
+            folder = root / "custom LUTs"
+            folder.mkdir()
+            cube = folder / "Custom.cube"
+            cube.write_text("LUT_3D_SIZE 2\n")
+            source, settings, output = [
+                root / name for name in ("in.json", "spec.json", "out.json")
+            ]
+            source.write_bytes(project.encode_document(fixture()))
+            settings.write_text(json.dumps(spec(source=cube.name)))
+            argv = [
+                "set",
+                str(source),
+                "--clip-id",
+                "3",
+                "--spec",
+                str(settings),
+                "--app",
+                str(app),
+                "--output",
+                str(output),
+            ]
+            custom = [*argv, "--lut-folder", str(folder)]
+            with patch.object(Path, "home", return_value=root / "home"):
+                for args, message in [
+                    (argv, "missing LUT"),
+                    ([*argv, "--lut-folder", str(cube)], "existing directory"),
+                    (custom, "complete finite 3D CUBE"),
+                ]:
+                    with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                        self.assertEqual(luts.main(args), 1)
+                    self.assertIn(message, json.loads(stderr.getvalue())["error"])
+                    self.assertFalse(output.exists())
+                cube.write_text(CUBE)
+                with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                    self.assertEqual(luts.main(custom), 0)
+            self.assertEqual(lut(project.load(output)[0])["parameters"]["lutSource"], cube.name)
+            resource = json.loads(stdout.getvalue())["resource"]
+            self.assertEqual(resource["locations"][0]["path"], str(cube))
+            self.assertEqual(resource["rows"], 8)
+
     def test_cli_corrupt_effect_names_refuse_as_json_before_inspection_or_staging(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

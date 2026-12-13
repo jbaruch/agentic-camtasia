@@ -3,7 +3,7 @@
 
 export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
 [--start SECONDS] [--duration SECONDS] [--timeout SECONDS] [--font-folder DIR ...]
-[--font-handoff PATH]
+[--font-handoff PATH] [--lut-folder DIR ...]
 
 PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
 the Mac 2027.0.2 format-10 check. APP (default /Applications/Camtasia.app)
@@ -21,6 +21,9 @@ The renderer uses re-verified private copies of the handoff fonts after any
 explicit --font-folder entries. Choose an output outside the handoff directory.
 Timeline source references and supported local PNG dependencies inside SVG
 sources used on the timeline must resolve to existing files.
+Each --lut-folder adds an existing directory to the Color LUT search path for
+this render. Every timeline LutEffect must name a CUBE in the installed Color
+LUTs, the user's Color LUTs or an explicit --lut-folder.
 
 The exporter writes into a private temporary directory beside the output; the
 file is hard-linked into place (never replacing an existing file) only after it exits
@@ -28,7 +31,7 @@ with code 0 or 3, reports its production summary, leaves a nonempty file and
 emits no missing-file diagnostic on stderr. Any other result, a timeout or
 an existing output refuses and removes the temporary directory. The project, media and
 app are never modified. Stdout schema_version 1 owner camtasia-export contains
-the project hash, app identity, settings, original additional fontFolders, output
+the project hash, app identity, settings, additional fontFolders and lutFolders, output
 path/hash/bytes, exporter exit code and production seconds.
 renderVerified is always false: decode the output
 and inspect frames and audio. Exit 0 success, 1 refusal or I/O error, 2 syntax.
@@ -53,6 +56,7 @@ from typing import Any
 from xml.parsers.expat import ExpatError
 
 import font_resources
+import luts
 import native_roundtrip
 import project
 import svg_images
@@ -205,6 +209,26 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
             svg_images.local_png_references(source, svg_images.read_document(source))
 
 
+def check_lut_files(doc: dict[str, Any], app: Path, folders: list[Path]) -> None:
+    roots = []
+    for path, effect in project.objects(doc.get("timeline", {}), "/timeline"):
+        if effect.get("effectName") != "LutEffect":
+            continue
+        parameters = effect.get("parameters")
+        source = parameters.get("lutSource") if isinstance(parameters, dict) else None
+        try:
+            name = luts.source_filename(source)
+        except ValueError as exc:
+            raise ValueError(f"{path}/parameters/lutSource: {exc}") from exc
+        if not roots:
+            roots = [*luts.lookup_roots(app), *folders]
+        if not any((root / name).is_file() for root in roots):
+            raise ValueError(
+                f"{path}/parameters/lutSource: missing LUT {name!r}; restore the installed "
+                "or user Color LUTs file, or pass --lut-folder DIR with the named CUBE"
+            )
+
+
 def export(
     project_path: Path,
     output: Path,
@@ -217,6 +241,7 @@ def export(
     *,
     font_folders: tuple[Path, ...] = (),
     font_handoff: Path | None = None,
+    lut_folders: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
@@ -236,6 +261,8 @@ def export(
     if span <= 0:
         raise ValueError("--duration must be positive")
     check_source_files(doc, source.parent)
+    lut_paths = luts.folder_paths(lut_folders)
+    check_lut_files(doc, Path(identity["path"]), lut_paths)
     project_sha256 = project.digest(raw)
     handoff = None
     if font_handoff is not None:
@@ -295,6 +322,7 @@ def export(
             "false",
             *search_arguments(Path(identity["path"])),
             *(item for path in render_font_paths for item in ("--fontSearchFolder", path)),
+            *(item for path in lut_paths for item in ("--colorLUTSearchPath", str(path))),
         ]
         try:
             result = subprocess.run(
@@ -334,6 +362,7 @@ def export(
         "projectSha256": project_sha256,
         "app": {key: identity[key] for key in ("path", "version", "build")},
         "fontFolders": font_paths,
+        "lutFolders": [str(path) for path in lut_paths],
         "settings": {
             "width": size[0],
             "height": size[1],
@@ -367,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     parser.add_argument("--font-folder", type=Path, action="append", default=[], metavar="DIR")
     parser.add_argument("--font-handoff", type=Path, metavar="PATH")
+    parser.add_argument("--lut-folder", type=Path, action="append", default=[], metavar="DIR")
     args = parser.parse_args(argv)
     try:
         result = export(
@@ -380,10 +410,11 @@ def main(argv: list[str] | None = None) -> int:
             args.timeout,
             font_folders=tuple(args.font_folder),
             font_handoff=args.font_handoff,
+            lut_folders=tuple(args.lut_folder),
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         action = (
-            "preserve diagnostics and check the project, app, font folder, font handoff "
+            "preserve diagnostics and check the project, app, LUT folder, font folder, font handoff "
             "and output path"
         )
         print(json.dumps(dict(ok=False, error=str(exc), action=action)), file=sys.stderr)

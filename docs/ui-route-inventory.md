@@ -1,6 +1,6 @@
 # Non-UI route inventory
 
-The 60 original IDs resolve to 31 routes, 25 residuals, and 4 out-of-scope entries. It traces commands and recorded
+The 60 original IDs resolve to 32 routes, 24 residuals, and 4 out-of-scope entries. It traces commands and recorded
 evidence for Camtasia Mac 2027.0.2. Run the linked helpers from
 `skills/camtasia-project/scripts/`. A **route** covers the stated outcome
 within its documented input bounds. A **residual** row has at least one
@@ -72,7 +72,7 @@ coverage. First-host transcription consent remains an operator action.
 | 46 | Deliver audio only | route | `export.py`, then `ffmpeg -i IN.mp4 -vn` with PCM, MP3 or AAC output. Native format variants are excluded. [Derived outputs](../skills/camtasia-project/references/delivery.md#derived-outputs-with-ffmpeg) · [Release scope](../AGENTS.md#release-scope) |
 | 47 | Set project normalization and update a source | route | Stage the intended `shouldApplyLoudnessNormalization` and a compatible replacement at the source path in a copied bundle. Check refreshed source metadata via `native_roundtrip.py` and decoded audio via `export.py`. [Audio source controls](../skills/camtasia-project/references/audio.md#sources-and-lossless-controls) |
 | 48 | Automatically sync media by audio | residual | Known offsets can be applied to clip starts in JSON and verified from decoded audio. On two short clips with a known delay, cross-correlate decoded PCM, apply the measured delta and verify transient alignment with `export.py`. [Audio alignment](../skills/camtasia-project/references/audio.md#audio-based-media-alignment) |
-| 49 | Import a new custom CUBE | residual | `luts.py resources` and `set` cover files already in lookup roots. Stage one new inversion CUBE in a disposable profile's lookup directory and verify a fresh `export.py` resolves it and inverts a control frame. [LUT helper](../skills/camtasia-project/references/helper.md#color-lut-json-editing) |
+| 49 | Use a new custom CUBE | route | Construct `LutEffect`, select the CUBE filename with `luts.py set --lut-folder DIR`, and render with `export.py --lut-folder DIR`. The foreman probe decoded an inverted control frame with the extra search path. [LUT evidence](../skills/camtasia-project/references/advanced-features.md#color-lut-filters) |
 | 50 | Turn a timeline selection into a Library asset | residual | Stage one minimal text-only `.asset` with its documented companion files, then `native_lua.py library-insert` and verify the Group and rendered text. [Asset layout](../skills/camtasia-project/references/library.md#create-and-export-an-editable-asset) |
 | 51 | Export an asset or Library archive | residual | Build a `.libzip` from one owned asset and `Packages.json`; check archive layout, hashes, and isolated roundtrip intake. [Library archive format](../skills/camtasia-project/references/library.md#whole-library-archives-and-isolated-re-import) |
 | 52 | Import an archive or direct media into the Library | residual | Unpack one unique scratch archive into an isolated owned Library, then compare post-restart inventory and companions. Repeat with one staged PNG media asset. [Library intake](../skills/camtasia-project/references/library.md#pending-library-probes) · [Direct media](../skills/camtasia-project/references/library.md#direct-png-wav-and-mp4-library-assets) |

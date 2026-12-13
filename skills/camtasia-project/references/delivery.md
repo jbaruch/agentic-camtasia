@@ -21,6 +21,14 @@ For timeline SVG sources, preflight checks local absolute PNG paths and
 and names the SVG, image index and PNG path. Restore the PNG or embed it
 in a [staged bundle](bundles.md). Other SVG dependencies require separate checks.
 
+Pass `--lut-folder DIR` once per custom CUBE directory. The JSON report lists
+those directories in `lutFolders`. Before launch, export checks each timeline
+`LutEffect` filename against installed and user Color LUTs and the supplied
+folders. A missing CUBE stops export and names the project field and filename.
+Supply the directory holding that CUBE or restore the resource to its lookup
+location. Use [the LUT helper](helper.md#color-lut-json-editing) to select and
+validate a complete 3D CUBE, then inspect the decoded render for its effect.
+
 The export settings are H.264 High (`avc1`, AutoLevel) with a 24-frame keyframe
 interval, AAC audio, and automatic bit rates. Exercised output at 640×360 has
 `yuv420p` video and stereo AAC at 44100 Hz.

@@ -43,7 +43,6 @@ original IDs and the verified parts of mixed operations.
 | Convert and refill an existing placeholder | 42 | Probe conversion of one scaled clip and replacement from source start. Compare timing, transforms and effects after save and export. [Placeholder contract](../skills/camtasia-project/references/advanced-features.md#placeholder-replacement) |
 | Fresh SVG and Lottie import and placement | 43 | Test `P:canLoadSource` on one self-contained example of each. If accepted, use `P:createMedia` and check saved tracks and headless frames. |
 | Automatic audio sync | 48 | Cross-correlate two short decoded tracks with a known delay. Apply the measured offset to a staged clip start and verify transient alignment in the decoded export. [Audio alignment](../skills/camtasia-project/references/audio.md#audio-based-media-alignment) |
-| New custom CUBE intake | 49 | Stage one inversion CUBE in a disposable profile's LUT lookup directory, select it with `luts.py set`, and compare a fresh export frame with the unfiltered control. |
 | Author an editable Library asset | 50 | Assemble one text-only `.asset` with its documented companions. Use `native_lua.py library-insert` and verify its saved Group and rendered text. [Asset layout](../skills/camtasia-project/references/library.md#create-and-export-an-editable-asset) |
 | Library archive export and intake | 51, 52, 57 | Build and unpack a one-asset `.libzip` in an isolated Library. Check IDs and companion hashes after restart. Repeat intake with a colliding outer label and distinct internal stem, and with one direct PNG asset. [Archive collisions](../skills/camtasia-project/references/library.md#archive-import-collisions-and-isolated-intake) |
 | Ungroup | 54 | Lift one unity-speed Group's children into scratch root lanes. Compare absolute bounds and group-end audio with the saved control. [Ungroup contract](../skills/camtasia-project/references/library.md#rendering-audio-endpoints-and-ungrouping) |
@@ -58,6 +57,13 @@ Additional named residuals from the related completion probes:
 | Native matte intensity points | Take one Camtasia-saved 2027 point-form specimen if one becomes available. Roundtrip and compare an intermediate frame with a working positive-duration interval. [#142](https://github.com/jbaruch/agentic-camtasia/pull/142) records rejection of the tested linear point form. |
 | Non-solid annotation fill | Obtain one Camtasia-saved non-solid preset and compare a decoded frame with the solid control. [#130](https://github.com/jbaruch/agentic-camtasia/pull/130) records that the tested alternate values saved but rendered as solid. |
 | Automatic caption fit and disabled wrapping | On one constrained block display, compare rendered lines and clipping with an explicit `annotations.py set` width edit. [#144](https://github.com/jbaruch/agentic-camtasia/pull/144) establishes width-driven box reflow and records no visible change from the tested wrap flag. |
+
+## New custom CUBE intake
+
+Inventory row 49 has a headless route. Select a CUBE by filename with
+`luts.py set --lut-folder DIR` and pass the same directory to
+`export.py --lut-folder DIR`. The foreman probe verified an inverted control
+frame through CLExporter. [LUT evidence](../skills/camtasia-project/references/advanced-features.md#color-lut-filters)
 
 ## Caption sidecar delivery
 

@@ -204,7 +204,7 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 `export` own the inputs, defaults, success detection and refusal rules.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-handoff PATH] [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-handoff PATH] [--font-folder DIR ...] [--lut-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
 Pass a saved format-10.0 project, the exact 2027 app via `--app` if it
@@ -880,17 +880,17 @@ lookup, parameter and preservation contracts. Read [the LUT native evidence](adv
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/luts.py" resources --app "<matching-Camtasia.app>"
 python3 -B "{camtasia_skill_root}/scripts/luts.py" inspect "<project>"
-python3 -B "{camtasia_skill_root}/scripts/luts.py" set "<project>" --clip-id 10 --effect-token 7 --spec "<lut-spec.json>" --app "<matching-Camtasia.app>" --output "<candidate.json>"
+python3 -B "{camtasia_skill_root}/scripts/luts.py" set "<project>" --clip-id 10 --effect-token 7 --spec "<lut-spec.json>" --app "<matching-Camtasia.app>" [--lut-folder DIR ...] --output "<candidate.json>"
 ```
 
 The schema-version-one spec accepts `source`, `intensity`, `range`, `easeIn`,
 `easeOut` and `bypassed`; provide at least one. Example:
 `{"schema_version":1,"source":"Basic Black & White.cube","intensity":"1/2","range":"grey-shadows","easeIn":1,"easeOut":"3/2"}`.
-Use an exact filename from `resources`; `--app` is required when changing it.
-Discovery reads the selected installation and the observed native user Color
-LUTs directory. The CUBE file must already exist in one of those locations.
-Otherwise record a missing-resource residual. No file is copied,
-installed or modified. Same-name/case aliases with different hashes refuse.
+Use an exact CUBE filename and supply `--app` when changing it. Lookup includes
+the installed and user Color LUTs directories and any repeatable `--lut-folder`
+directories. A custom CUBE stays in its source directory. Same-name or case
+aliases with different hashes refuse. Pass the same custom folders to
+[`export.py`](delivery.md#headless-mp4-export) to render the candidate.
 
 Edits return a separate candidate, hashes, inventory, `changed`, `written` and
 `nativeVerified: false`. A resource change also returns its filename, locations,

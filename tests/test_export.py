@@ -19,6 +19,7 @@ import font_resources  # noqa: E402
 import project  # noqa: E402
 from test_font_resources import font_file  # noqa: E402
 from test_lottie_images import png  # noqa: E402
+from test_luts import CUBE  # noqa: E402
 from test_project import clip, document  # noqa: E402
 from test_svg_images import svg  # noqa: E402
 
@@ -113,6 +114,65 @@ class ExportTests(unittest.TestCase):
 
     def leftovers(self) -> list[str]:
         return sorted(path.name for path in self.output.parent.iterdir())
+
+    def write_lut_project(self, *names: object) -> None:
+        doc = native()
+        video = project.scene_tracks(doc)[0][0]["medias"][0]
+        video["effects"] = [
+            {"effectName": "LutEffect", "parameters": {"lutSource": name}} for name in names
+        ]
+        self.project.write_text(json.dumps(doc))
+
+    def test_lut_folders_resolve_installed_user_and_custom_sources(self) -> None:
+        home = self.root / "home"
+        installed = self.app / "Contents/Resources/Color LUTs"
+        user = home / "Library/Application Support/TechSmith/Camtasia/Color LUTs"
+        first, second = self.root / "LUT folder", self.root / "other"
+        names = ("Installed.cube", "User.cube", "First.cube", "Second.CUBE")
+        for directory, name in zip((installed, user, first, second), names, strict=True):
+            directory.mkdir(parents=True)
+            (directory / name).write_text(CUBE)
+        self.write_lut_project(*names)
+        argv = [str(self.project), "--output", str(self.output), "--app", str(self.app)]
+        with patch.object(Path, "home", return_value=home):
+            with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(export.main(argv), 1)
+            self.assertRegex(json.loads(stderr.getvalue())["error"], "First.cube.*--lut-folder")
+            self.assertFalse(self.log.exists())
+            self.assertEqual(self.leftovers(), [])
+            with contextlib.redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(
+                    export.main([*argv, "--lut-folder", str(first), "--lut-folder", str(second)]),
+                    0,
+                )
+        self.assertEqual(json.loads(stdout.getvalue())["lutFolders"], [str(first), str(second)])
+        args = self.stub()["args"]
+        paths = [
+            value
+            for flag, value in zip(args[::2], args[1::2], strict=True)
+            if flag == "--colorLUTSearchPath"
+        ]
+        self.assertEqual(paths[-2:], [str(first), str(second)])
+        self.assertIn(str(user), paths)
+
+    def test_invalid_lut_folders_and_selectors_refuse_before_rendering(self) -> None:
+        regular_file = self.root / "file.cube"
+        regular_file.write_text(CUBE)
+        for directory in (self.root / "absent", regular_file):
+            with (
+                self.subTest(directory=directory),
+                self.assertRaisesRegex(ValueError, "--lut-folder .* existing directory"),
+            ):
+                self.run_export(lut_folders=(directory,))
+        for name in (None, "", "../file.cube", "folder\\file.cube", "file.txt"):
+            self.write_lut_project(name)
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ValueError, r"/effects/0/parameters/lutSource:.*\.cube"),
+            ):
+                self.run_export()
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.leftovers(), [])
 
     def stage_font_handoff(self) -> Path:
         doc = native()
