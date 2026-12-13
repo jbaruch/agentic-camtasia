@@ -762,10 +762,15 @@ def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> l
         media = row["media"]
         clip_start = project.number(media["start"])
         clip_end = clip_start + project.number(media["duration"])
+        if row["type"] in ("Group", "StitchedMedia"):
+            if clip_start < start < clip_end or clip_start < end < clip_end:
+                raise ValueError(
+                    f"audio-range edge falls inside {row['type']} clip {row['id']}; "
+                    "move the edge to or outside the container boundary"
+                )
+            continue
         if clip_start >= end or clip_end <= start:
             continue
-        if row["type"] in ("Group", "StitchedMedia"):
-            raise ValueError("choose an audio range outside groups and stitches")
         audio = media.get("audio") if row["type"] == "UnifiedMedia" else media
         if isinstance(audio, dict) and audio.get("_type") == "AMFile":
             clips.append(dict(row, audio=audio, start=clip_start, end=clip_end))
@@ -773,8 +778,13 @@ def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> l
 
 
 def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    tracks = lanes(doc)
+    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
+        raise ValueError(
+            "audio-range needs a single-scene project; select a project with one scene"
+        )
     lane = args.track
-    if not 1 <= lane <= len(lanes(doc)):
+    if not 1 <= lane <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")
     rate = project.number(doc.get("editRate"))
     start = whole_ticks(rational(args.start), rate, "--start")

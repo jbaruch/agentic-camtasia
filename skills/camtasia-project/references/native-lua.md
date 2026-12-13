@@ -163,15 +163,13 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    a nested clip, or a clip outside scene 0 before opening a candidate. Bind
    only the located scene-0 top-level clip through its verified lane, position,
    start and duration.
-3. For `ripple`, inspect the named scene-0 lane's top-level clips or all
-   scene-0 lanes for project scope. Before opening a candidate, refuse a project
-   with more than one scene or a start or end edge strictly inside an in-scope
-   top-level `Group` or `StitchedMedia`.
-3. For `audio-range`, resolve the lane and range against the saved scene-0
-   top-level clips before opening a candidate. Refuse intersecting groups
-   and stitches. Bind the affected audio clips by lane, position, start and
-   duration. For linked A/V, address the top-level wrapper in Lua and read
-   the saved audio parameters from its audio payload.
+3. For `ripple` and `audio-range`, inspect top-level clips on the named
+   scene-0 lane or all scene-0 lanes for project-scope `ripple`. Before opening
+   a candidate, refuse projects with more than one scene and intervals with an
+   edge strictly inside an in-scope `Group` or `StitchedMedia`.
+4. For `audio-range`, bind the affected clips by lane, position, start and
+   duration. For linked A/V, address the top-level wrapper in Lua and read the
+   saved audio parameters from its audio payload.
 
 ### Native timing evidence
 

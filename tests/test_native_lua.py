@@ -444,6 +444,27 @@ class LuaTextTests(unittest.TestCase):
                 self.assertIn(f"track:{call}", body)
                 self.assertIn("before = before, after = timings()", body)
 
+    def test_audio_range_accepts_container_boundaries_and_ignores_other_lanes(self) -> None:
+        doc = document(
+            [
+                media(4, 0, TICKS, _type="Group"),
+                media(5, TICKS, TICKS, _type="AMFile"),
+                media(6, 2 * TICKS, TICKS, _type="StitchedMedia"),
+            ],
+            [media(7, TICKS // 2, TICKS, _type="Group")],
+        )
+        body = self.body(
+            "audio-range",
+            doc,
+            track=1,
+            start="1",
+            duration="1",
+            ramp="0",
+            mode="silence",
+            volume=None,
+        )
+        self.assertIn(f"track:silenceRange(Camtasia.TimeRange({TICKS}, {TICKS}), 0)", body)
+
     def test_timing_lookup_refuses_nested_and_later_scene_targets(self) -> None:
         child = media(4, 0, TICKS)
         later_scene = document([media(3, 0, TICKS)])
@@ -965,7 +986,8 @@ class CommandTests(unittest.TestCase):
 
     def test_audio_range_refuses_before_creating_or_opening_candidate(self) -> None:
         audio = media(4, TICKS, TICKS, _type="AMFile")
-        later = document([audio])["timeline"]["sceneTrack"]["scenes"][0]
+        group = media(7, TICKS, TICKS, _type="Group", medias=[audio])
+        stitch = media(7, TICKS, TICKS, _type="StitchedMedia", medias=[audio])
         output = self.root / "audio.tscproj"
         for clips, overrides, error in (
             ([audio], {"track": "0"}, "existing scene-0 lane"),
@@ -994,16 +1016,15 @@ class CommandTests(unittest.TestCase):
             ([audio], {"start": "2"}, "range over top-level audio"),
             ([], {}, "range over top-level audio"),
             ([media(7, TICKS, TICKS)], {}, "range over top-level audio"),
-            ([media(7, TICKS, TICKS, _type="Group", medias=[audio])], {}, "groups and stitches"),
-            (
-                [media(7, TICKS, TICKS, _type="StitchedMedia", medias=[audio])],
-                {},
-                "groups and stitches",
-            ),
+            ([group], {"start": "1.5"}, "edge falls inside Group clip 7"),
+            ([group], {"duration": "0.5"}, "edge falls inside Group clip 7"),
+            ([stitch], {"start": "1.5"}, "edge falls inside StitchedMedia clip 7"),
+            ([stitch], {"duration": "0.5"}, "edge falls inside StitchedMedia clip 7"),
+            ([group], {}, "range over top-level audio"),
+            ([stitch], {}, "range over top-level audio"),
         ):
             with self.subTest(clips=clips, overrides=overrides):
                 doc = document(clips)
-                doc["timeline"]["sceneTrack"]["scenes"].append(later)
                 self.project.write_text(json.dumps(doc))
                 options = {"track": "1", "start": "1", "duration": "1", "mode": "silence"}
                 options.update(overrides)
@@ -1016,6 +1037,32 @@ class CommandTests(unittest.TestCase):
                 self.assertIn(error, report["error"])
                 self.assertFalse(output.exists())
                 session.assert_not_called()
+
+    def test_audio_range_refuses_multiple_scenes_before_creating_or_opening_candidate(self) -> None:
+        doc = document([media(4, TICKS, TICKS, _type="AMFile")])
+        later = document([media(5, 0, TICKS)])["timeline"]["sceneTrack"]["scenes"][0]
+        doc["timeline"]["sceneTrack"]["scenes"].append(later)
+        self.project.write_text(json.dumps(doc))
+        output = self.root / "audio.tscproj"
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "audio-range",
+                str(self.project),
+                "--track",
+                "1",
+                "--start",
+                "1",
+                "--duration",
+                "1",
+                "--mode",
+                "silence",
+                "--output",
+                str(output),
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("single-scene project", report["error"])
+        self.assertFalse(output.exists())
+        session.assert_not_called()
 
     def test_audio_range_reports_saved_keyframes_and_diff(self) -> None:
         output = self.root / "audio.tscproj"
