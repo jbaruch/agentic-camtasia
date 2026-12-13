@@ -150,7 +150,7 @@ class MatteCurveTests(unittest.TestCase):
                 mattes.edit_intensity_curve(doc, 3, spec)
             self.assertEqual(doc, curve_fixture())
 
-    def test_native_positive_time_matte_points_are_rejected_without_rewriting(self) -> None:
+    def test_native_matte_points_are_rejected_without_rewriting(self) -> None:
         doc = mattes.edit_media(curve_fixture(), 3, mode="alpha")
         parameter = clip(doc)["effects"][0]["parameters"]["intensity"]
         parameter["keyframes"] = [dict(time=2000, endTime=2000, duration=0, value=1, interp="linr")]
@@ -158,6 +158,7 @@ class MatteCurveTests(unittest.TestCase):
         errors = project.native_hazards(doc)
         self.assertEqual(len(errors), 1)
         self.assertIn("/effects/0/parameters/intensity/keyframes/0", errors[0])
+        self.assertIn("Camtasia Mac 2027.0.2", errors[0])
         self.assertIn("positive-duration intensity interval", errors[0])
         self.assertEqual(doc, before)
         for version, build in (("9.0", "2025.0.3"), ("10.0", "2026.2.3")):
@@ -169,7 +170,11 @@ class MatteCurveTests(unittest.TestCase):
         parameter["keyframes"][0].update(time=1000, duration=1000)
         self.assertEqual(project.native_hazards(doc), [])
         parameter["keyframes"][0].update(time=0, endTime=0, duration=0)
-        self.assertEqual(project.native_hazards(doc), [])
+        before_zero_point = copy.deepcopy(doc)
+        errors = project.native_hazards(doc)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("/effects/0/parameters/intensity/keyframes/0", errors[0])
+        self.assertEqual(doc, before_zero_point)
         clip(doc)["effects"][0]["effectName"] = "Sepia"
         parameter["keyframes"][0].update(time=2000, endTime=2000)
         self.assertEqual(project.native_hazards(doc), [])
