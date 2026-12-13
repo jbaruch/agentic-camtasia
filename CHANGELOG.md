@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.78.0 — 2026-12-13
+
+### Added
+
+- `native_lua.py donor` creates a scratch project carrying a native-default
+  effect, behavior, transition or callout for the JSON helpers'
+  `--template-project`, without touching the target. Failed sessions close only
+  the verified scratch document (#126).
+- `captions.py sidecar` writes SRT or WebVTT files from explicit closed-caption
+  cues on the same clock and range as `export.py`'s local MP4 (#128).
+- `native_lua.py library-insert` inserts a staged Library `.assetproj` by path as
+  a Group, stages the asset's relative media into the target bundle, and removes
+  only the Camtasia AutoSave snapshot its own session created, under the
+  operator's recorded authorization (#129).
+
+### Changed
+
+- The dynamic-caption workflow (block and scrolling) is verified headlessly on
+  Mac 2027.0.2. Hosts need the operator's one-time transcription consent (#127).
+- AGENTS.md records the 2026-12-13 scope decisions. Non-solid callout fill
+  styles are a named residual (#130).
+
 ## 0.77.0 — 2026-12-13
 
 ### Added
