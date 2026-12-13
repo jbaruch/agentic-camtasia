@@ -79,6 +79,37 @@ def spec(points):
     return dict(schema_version=1, points=points)
 
 
+def constructed_fixture(*, linked=False):
+    doc = fixture(linked=linked)
+    video = visual(doc)
+    effect = dict(
+        effectName="CursorPath",
+        bypassed=False,
+        category="categoryVisualEffects",
+        parameters=dict(
+            cursorLocation=dict(type="point", keyframes=[frame(0, [0, 0, 0])]),
+            cursorOpacity=1.0,
+            cursorScale=2.25,
+            cursorTrackLevel=10000.0,
+            cursorAction=dict(
+                type="int",
+                uiHints=dict(userInterfaceType=0, unitType=0),
+                keyframes=[frame(0, 0)],
+            ),
+            smoothCursorAcrossEditDuration=0,
+            cursorImagePath="Mac/pointer",
+        ),
+    )
+    video.update(duration=4 * RATE, mediaDuration=4 * RATE, effects=[effect])
+    if linked:
+        wrapper(doc).update(
+            duration=4 * RATE, mediaDuration=4 * RATE, effects=[copy.deepcopy(effect)]
+        )
+    else:
+        project.scene_tracks(doc)[0][0]["medias"] = [video]
+    return doc
+
+
 def point(time, position, interpolation=None):
     result = dict(time=time, position=position)
     if interpolation is not None:
@@ -109,6 +140,37 @@ def base_points():
 
 
 class CursorPathTests(unittest.TestCase):
+    def test_lua_constructed_root_cursor_path_updates_only_point_keyframes(self):
+        doc = constructed_fixture()
+        before = copy.deepcopy(doc)
+        points = [point("1/2", [100, 100, 0]), point("7/2", [540, 260, 0])]
+        wanted = expected(
+            doc, [frame(RATE // 2, [100, 100, 0]), frame(7 * RATE // 2, [540, 260, 0])]
+        )
+        self.assertEqual(cursor_paths.set_path(doc, 3, spec(points)), wanted)
+        self.assertEqual(doc, before)
+
+    def test_lua_constructed_shape_on_linked_mirrors_still_requires_tokens(self):
+        doc = constructed_fixture(linked=True)
+        before = copy.deepcopy(doc)
+        for clip_id in [3, 10]:
+            with (
+                self.subTest(clip_id=clip_id),
+                self.assertRaisesRegex(ValueError, "effectIndex token"),
+            ):
+                cursor_paths.set_path(doc, clip_id, spec(base_points()))
+        self.assertEqual(doc, before)
+
+    def test_duplicate_root_cursor_paths_refuse_editing(self):
+        for category in ["categoryVisualEffects", "unknown"]:
+            doc = constructed_fixture()
+            effects = visual(doc)["effects"]
+            effects.append(dict(effects[0], category=category))
+            before = copy.deepcopy(doc)
+            with self.subTest(category=category), self.assertRaisesRegex(ValueError, "unique"):
+                cursor_paths.set_path(doc, 3, spec(base_points()))
+            self.assertEqual(doc, before)
+
     def test_native_single_point_deletion_becomes_a_static_cursor_hold(self):
         doc = fixture()
         result = cursor_paths.set_path(doc, 10, spec([point(1, [128, 90, 0])]))

@@ -1006,6 +1006,10 @@ python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" inspect "<project>"
 python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" set-path "<project>" --clip-id 5 --spec "<cursor-path-spec.json>" --output "<candidate.json>"
 ```
 
+For a root video without a path, use the
+[non-UI Lua construction route](created-cursor-paths.md#lua-constructed-root-video)
+to create the effect before running `set-path`.
+
 A version-one spec supplies the complete explicit point list:
 
 ```json

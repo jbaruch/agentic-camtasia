@@ -9,6 +9,21 @@ observations use Camtasia Mac 2026.2.4 (2026.132), format 10, on ordinary MP4
 video. TechSmith's [Cursor Path Creator history](https://support.techsmith.com/hc/en-us/articles/38103527405581-Camtasia-Mac-2022-Version-History)
 describes the user-facing workflow; it does not define these serialized fields.
 
+## Lua-constructed root video
+
+On Camtasia Mac 2027.0.2, construct a path on a standalone root `VMFile` and
+pass the saved project to the [cursor-path helper](helper.md#created-cursor-path-json-editing).
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<seed.tscproj>" --clip-id 5 --effect CursorPath --output "<constructed.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" set-path "<constructed.tscproj>" --clip-id 5 --spec "<cursor-path-spec.json>" --output "<candidate.tscproj>"
+```
+
+The Lua-created effect can omit `metadata.effectIndex`. The helper accepts that
+shape on a root video with a single path. Linked AV mirrors still require
+matching tokens. Native save/reopen and export verification of the edited Lua
+path is pending with the foreman.
+
 ## Native points and mirrored ownership
 
 Cursor Path Creator on linked AV saves `categoryVisualEffects`, `effectName:
