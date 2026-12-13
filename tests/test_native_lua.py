@@ -1222,7 +1222,11 @@ class CommandTests(unittest.TestCase):
 
     def test_place_reports_saved_entries_and_keeps_other_lane_clips(self) -> None:
         for kind, saved_type, properties in (
-            ("placeholder", "PlaceholderMedia", {}),
+            (
+                "placeholder",
+                "PlaceholderMedia",
+                {"attributes": {"width": 1920.0, "height": 1080.0}},
+            ),
             ("group", "Group", {"tracks": [{"medias": []}]}),
         ):
             with self.subTest(kind=kind):
@@ -1251,7 +1255,8 @@ class CommandTests(unittest.TestCase):
                     code, report = self.place_clip(output, kind=kind)
 
                 self.assertEqual(code, 0, report)
-                self.assertEqual(report["savedEntry"], {"type": saved_type, **timing})
+                size = {"width": 1920.0, "height": 1080.0} if kind == "placeholder" else {}
+                self.assertEqual(report["savedEntry"], {"type": saved_type, **timing, **size})
                 self.assertEqual(report["diffIgnoreIds"]["count"], 1)
                 self.assertEqual(report["diffIgnoreIds"]["changes"][0]["change"], "added")
                 self.assertFalse(report["renderVerified"])
@@ -1306,6 +1311,30 @@ class CommandTests(unittest.TestCase):
             code, report = self.place_clip(output, track="1")
         self.assertEqual(code, 1)
         self.assertIn("Saved placement does not match", report["error"])
+        self.assertTrue(output.is_file())
+
+    def test_place_preserves_a_saved_placeholder_without_dimensions(self) -> None:
+        output = self.root / "candidate.tscproj"
+        timing = {"start": 3 * TICKS, "duration": 2 * TICKS}
+
+        def save(path, _body, _should_save, _editor, _timeout):
+            saved, _ = project.load(path)
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(
+                    15,
+                    timing["start"],
+                    timing["duration"],
+                    _type="PlaceholderMedia",
+                    attributes={"width": 0.0, "height": 1080.0},
+                )
+            )
+            path.write_text(json.dumps(saved))
+            return {"before": 0, "after": timing}, {}
+
+        with patch.object(native_lua, "session", side_effect=save):
+            code, report = self.place_clip(output, track="1")
+        self.assertEqual(code, 1)
+        self.assertIn("placeholder dimensions", report["error"])
         self.assertTrue(output.is_file())
 
     def staged_library_asset(self, stored: str | None = None) -> Path:

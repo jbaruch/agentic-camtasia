@@ -180,6 +180,20 @@ class ArgumentParser(argparse.ArgumentParser):
         self.exit(2, json.dumps(dict(ok=False, error=message, action="run --help")) + "\n")
 
 
+def placeholder_size(media: dict) -> tuple[float, float] | None:
+    """Return the saved placeholder's positive attribute dimensions, if present."""
+    attributes = media.get("attributes")
+    if not isinstance(attributes, dict):
+        return None
+    size: list[float] = []
+    for key in ("width", "height"):
+        value = attributes.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            return None
+        size.append(float(value))
+    return size[0], size[1]
+
+
 def lua_string(text: str) -> str:
     """Quote any text as a Lua literal using decimal byte escapes."""
     return '"' + "".join(f"\\{byte}" for byte in text.encode("utf-8")) + '"'
@@ -1681,12 +1695,15 @@ def edit_candidate(
             or len(clips) != len(insertion_lane(before, args).get("medias", [])) + 1
             or len(matches) != 1
             or (kind == "Group" and any(t.get("medias") for t in matches[0]["tracks"]))
+            or (kind == "PlaceholderMedia" and placeholder_size(matches[0]) is None)
         ):
             raise ValueError(
                 f"Preserve {candidate}. Saved placement does not match the requested type, "
-                "timing or empty Group contents."
+                "timing, placeholder dimensions or empty Group contents."
             )
         fields["savedEntry"] = {"type": kind, **planned}
+        if kind == "PlaceholderMedia" and (size := placeholder_size(matches[0])) is not None:
+            fields["savedEntry"].update(width=size[0], height=size[1])
     if args.command == "library-insert":
         after = result.get("after") if isinstance(result, dict) else None
         clips = [c for c in top_clips(saved) if c["lane"] == args.track]
