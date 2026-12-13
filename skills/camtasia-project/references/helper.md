@@ -33,9 +33,11 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 
 Apply requires the target and candidate to identify Camtasia Mac 2027.0.2
 and project format 10.0. The matching application is build 2027.147.
-An unsupported identity exits 1 with an error before any backup or replacement,
-even when the inputs are identical. Inspect, validate, and diff remain
-available for unfamiliar identities, subject to their usual input checks.
+For pre-2027 projects, inspect, validate, and diff provide structural reads
+and comparisons. Inspect reports the saved identity. A successful read or
+validation leaves the project unsupported for writing. Apply reports that
+refusal and exits 1 before any backup or replacement. The project owner must
+open and save the project in Camtasia Mac 2027.0.2 before using apply.
 
 ### Comparing clips across ID renumbering
 
@@ -115,10 +117,10 @@ macOS for native saves.
 
 Validation is deliberately partial. It checks core shape, positive dimensions
 and clocks, parseable rational timing, IDs, local source existence, and
-track-local transition references. Its native guards include the Mac 2026.2.4
-scene-lane collision and reproduced Group reopen-drift checks; see
-`scripts/project.py` — `native_hazards`, `native_lane_collisions` and
-`native_group_reopen_hazards` for their supported scope.
+track-local transition references. Native hazard checks, including duplicate
+sibling track indices, scene-lane collisions, geometry warnings and Group
+reopen drift, apply only to supported Camtasia Mac 2027.0.2 format 10.0
+projects.
 It preserves unfamiliar fields and warns
 on unknown clip types. Nonlocal/foreign-platform paths are reported as
 unchecked. It does not certify source-stream bounds, local clock mapping,

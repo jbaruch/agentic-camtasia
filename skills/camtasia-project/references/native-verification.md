@@ -280,16 +280,18 @@ under the schema, then fold them into static or initial values in native saves.
 An animation marker alone does not turn those points into timed movement.
 The [point-limit investigation](animations.md#ordinary-geometry-point-limits)
 has four controlled shapes, two decoded-identical exports, measured frame
-bounds and stable reconstruction. Validation warns without changing the input;
-the interval helper preserves ambiguous point-shaped curves through refusal.
+bounds and stable reconstruction. For supported projects, validation warns
+without changing the input. The interval helper refuses ambiguous point-shaped
+curves.
 
 **Duplicate sibling track indices can prevent native opening.** A format-10
 Mac 2026.2.4 fixture copied `trackIndex: 2` into two additional scene lanes.
 Schema and earlier structural checks passed, but native opening stalled while
 handling a corrupt project. The retained sample includes a cloud-path lookup;
 that stack does not establish a cloud-service fault. A copied fixture differing
-only at those two index fields opened and saved normally. The helper now rejects
-duplicate present integer indices within each scene or Group's sibling tracks.
+only at those two index fields opened and saved normally. For supported
+projects, the helper rejects duplicate present integer indices within each
+scene or Group's sibling tracks.
 It does not infer contiguous indices or compare different parent containers.
 
 **A valid list of overlays can still collide on a native lane.** A format-10
@@ -297,9 +299,8 @@ Mac 2026.2.4 vertical candidate passed the community schema/profile and core
 structural checks, then failed native opening with `Collision exception.`
 Concurrent panels and labels had shared scene lanes. Separate lanes resolved
 the failure; the corrected project has two fresh-process exports with identical
-decoded video/audio. The helper now rejects the reproduced scene-lane collision
-through its native hazard check; see [helper scope](helper.md). Existing 444
-accepted native snapshots pass this guard. Caption color precedence and the
+decoded video/audio. The helper checks for that collision in supported
+projects. See [helper scope](helper.md). Caption color precedence and the
 separate frozen-highlight export finding are in [captions](captions.md#longer-vertical-edits-and-export-checks).
 
 **A behavior payload can crash the native parser while passing the schema.**
@@ -307,7 +308,7 @@ The original generated `pulsating` phase had a static double `scale` default
 plus a redundant point keyframe at zero. The crash stack reached
 `AnimationTrack::mutex` from `readBehaviorParameterList`. Removing that
 redundant keyframe allowed the same corpus to save. The project helper rejects
-the reproduced shape for this build before a write. The schema-audit helper
+the reproduced shape on supported projects before a write. The schema-audit helper
 includes that semantic guard as a separate result.
 
 **Saving a document does not establish rendering support.** A ten-preset

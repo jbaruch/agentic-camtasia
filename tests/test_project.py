@@ -782,10 +782,16 @@ class ProjectTests(unittest.TestCase):
                     if command == "apply":
                         self.assertEqual(status, 1)
                         self.assertFalse(payload["ok"])
-                        self.assertIn("older projects", payload["error"])
-                        self.assertIn("older projects", error.getvalue())
+                        self.assertIn("unsupported for writes", payload["error"])
+                        self.assertIn("unsupported for writes", error.getvalue())
                     else:
                         self.assertEqual(status, 0, payload)
+                        if command == "validate":
+                            self.assertTrue(payload["ok"])
+                            self.assertIn(
+                                "Partial structural checks; no complete official schema is asserted.",
+                                payload["limits"],
+                            )
             self.assertEqual(self.target.read_bytes(), raw)
             self.assertFalse(list(self.root.glob("*.before-*.tscproj")))
 
