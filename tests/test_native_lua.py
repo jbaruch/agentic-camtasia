@@ -44,6 +44,7 @@ def document(*lanes: list[dict]) -> dict:
     return {
         "version": "10.0",
         "editRate": TICKS,
+        "videoFormatFrameRate": 30,
         "authoringClientName": {"name": "Camtasia", "platform": "Mac", "version": "2027.0.2"},
         "timeline": {
             "sceneTrack": {
@@ -194,6 +195,62 @@ class LuaTextTests(unittest.TestCase):
             native_lua.whole_ticks(native_lua.rational("1/3"), 100, "t")
         with self.assertRaises(ValueError):
             native_lua.rational("soon")
+
+    def test_split_uses_absolute_timeline_ticks_and_reads_both_pieces(self) -> None:
+        doc = document([media(2, 0, TICKS)], [media(4, TICKS, 2 * TICKS)])
+        doc["videoFormatFrameRate"] = "30000/1001"
+        body = self.body("split", doc, at="1001/500")
+        ticks = 1001 * TICKS // 500
+        self.assertIn(f"clip(2, 1, {TICKS}, {2 * TICKS})", body)
+        self.assertIn(f"track:splitAtTime({ticks})", body)
+        self.assertIn(f"clip(2, 2, {ticks}, {3 * TICKS - ticks})", body)
+        self.assertIn("after = {timing(left), timing(right)}", body)
+
+    def test_split_refuses_edges_outside_subticks_and_subframes(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        for at, error in (
+            ("0", "strictly inside"),
+            ("1", "strictly inside"),
+            ("3", "strictly inside"),
+            ("4", "strictly inside"),
+            ("1.0000000001", "whole number of project ticks"),
+            ("1.01", "whole project frame"),
+        ):
+            with self.subTest(at=at), self.assertRaisesRegex(ValueError, error):
+                self.body("split", doc, at=at)
+
+    def test_trim_passes_only_positive_removed_amounts_in_ticks(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        body = self.body("trim", doc, start="1/2", end="0.25")
+        self.assertIn(f"m:trimStart({TICKS // 2})\nm:trimEnd({TICKS // 4})", body)
+        self.assertIn("after = timing(m)", body)
+        self.assertNotIn("trimEnd", self.body("trim", doc, start="1", end="0"))
+
+    def test_trim_refuses_negative_subticks_noop_and_empty_clip(self) -> None:
+        doc = document([media(4, TICKS, TICKS)])
+        for start, end, error in (
+            ("-0.5", "0", "whole number of project ticks"),
+            ("0", "0.0000000001", "whole number of project ticks"),
+            ("0", "0", "remove some time"),
+            ("1", "0", "positive clip duration"),
+            ("1/2", "3/4", "positive clip duration"),
+        ):
+            with self.subTest(start=start, end=end), self.assertRaisesRegex(ValueError, error):
+                self.body("trim", doc, start=start, end=end)
+
+    def test_stretch_passes_a_numeric_multiplier_and_reads_timing(self) -> None:
+        doc = document([media(4, TICKS, TICKS)])
+        body = self.body("stretch", doc, factor="3/2")
+        self.assertIn("m:stretch(1.5)", body)
+        self.assertIn("after = timing(m)", body)
+        for factor in ("0", "-1/2", "1e999", "1e-999"):
+            with self.subTest(factor=factor), self.assertRaisesRegex(ValueError, "positive finite"):
+                self.body("stretch", doc, factor=factor)
+        with self.assertRaisesRegex(ValueError, "invalid rational"):
+            self.body("stretch", doc, factor="1/0")
+        stitched = document([media(4, TICKS, TICKS, _type="StitchedMedia")])
+        with self.assertRaisesRegex(ValueError, "cannot stretch StitchedMedia"):
+            self.body("stretch", stitched, factor="3/2")
 
 
 class ReplyTests(unittest.TestCase):
@@ -521,6 +578,44 @@ class CommandTests(unittest.TestCase):
         for output in (self.root / "taken.tscproj", elsewhere / "c.tscproj"):
             with self.subTest(output=output), self.assertRaises((ValueError, FileExistsError)):
                 native_lua.new_candidate(self.project, output)
+
+    def test_cut_reports_native_timing_and_the_saved_id_independent_diff(self) -> None:
+        output = self.root / "split.tscproj"
+        half = TICKS // 2
+        result = {
+            "before": {"start": 0, "duration": TICKS},
+            "after": [{"start": 0, "duration": half}, {"start": half, "duration": half}],
+        }
+
+        def saved(path, _body, save, *_):
+            self.assertTrue(save)
+            path.write_text(json.dumps(document([media(1, 0, half), media(2, half, half)])))
+            return result, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=saved),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(
+                "split", str(self.project), "--clip-id", "4", "--at", "1/2", "--output", str(output)
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"], result)
+        summary = report["diffIgnoreIds"]
+        self.assertEqual(summary["count"], 3)
+        self.assertEqual([c["change"] for c in summary["changes"]], ["removed", "added", "added"])
+        self.assertEqual(json.loads(self.project.read_bytes()), self.doc)
+
+    def test_empty_trim_refuses_before_creating_or_opening_the_candidate(self) -> None:
+        output = self.root / "trim.tscproj"
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "trim", str(self.project), "--clip-id", "4", "--output", str(output)
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("remove some time", report["error"])
+        self.assertFalse(output.exists())
+        session.assert_not_called()
 
     def test_frame_links_the_written_png_into_place(self) -> None:
         output = self.root / "frame.png"
