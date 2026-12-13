@@ -15,14 +15,24 @@ On Camtasia Mac 2027.0.2, construct a path on a standalone root `VMFile` and
 pass the saved project to the [cursor-path helper](helper.md#created-cursor-path-json-editing).
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<seed.tscproj>" --clip-id 5 --effect CursorPath --output "<constructed.tscproj>"
-python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" set-path "<constructed.tscproj>" --clip-id 5 --spec "<cursor-path-spec.json>" --output "<candidate.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" construct "<seed.tscproj>" --clip-id "<seed-clip-id>" --effect CursorPath --output "<constructed.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" inspect "<constructed.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/cursor_paths.py" set-path "<constructed.tscproj>" --clip-id "<constructed-clip-id>" --spec "<cursor-path-spec.json>" --output "<candidate.tscproj>"
 ```
 
-The Lua-created effect can omit `metadata.effectIndex`. The helper accepts that
-shape on a root video with a single path. Linked AV mirrors still require
-matching tokens. Native save/reopen and export verification of the edited Lua
-path is pending with the foreman.
+Camtasia renumbers clip IDs when it saves, so take `<constructed-clip-id>` from
+the `inspect` output instead of reusing the seed's ID.
+
+The following was locally observed by the foreman on 2026-12-13 with Camtasia
+Mac 2027.0.2 (build 2027.147), macOS 27.2 and format 10.0. The source was a
+4 s 640×360 `VMFile` placed with Lua and saved with AppleScript. The constructed
+effect had no `metadata.effectIndex` and one `cursorLocation` keyframe at 0,
+`[0,0,0]`. The helper accepts that shape on a root video with a single path.
+Linked AV mirrors still require matching tokens. Setting points (0.5 s,
+`[100,100,0]`) and (3.5 s, `[540,260,0]`) passed `native_roundtrip.py --schema`
+with no readback mismatches. The headless MP4 showed the cursor moving from the
+top left to the bottom right, and the base export showed no cursor.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/139#issuecomment-7681334730)
 
 ## Native points and mirrored ownership
 
