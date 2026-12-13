@@ -346,6 +346,16 @@ relative to the target bundle. On failure, the command retains the staged
 media with any candidate it keeps for recovery. If the command leaves no
 candidate of its own, it removes its copies and reports the rollback. The
 [timing edit exit codes](#timing-edits) and candidate retention rules apply.
+Camtasia also writes an autosave snapshot of the edited project to
+`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when it creates the
+Group, and that snapshot persists after save and close. Inputs: the asset and
+the editor PID from the session. Side effects: after a confirmed save and close
+with no document open, the command deletes only the snapshot files new since
+the run began, named with the editor PID, and whose sources match the saved
+candidate. It creates no other files there. Outputs: `autosaveRemoved` and
+`autosaveRetained` list file names, and `autosaveError` appears only when a
+removal was refused or could not be confirmed. A failed run deletes nothing
+and leaves any snapshot in place.
 Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
 headless export to verify the Group and any source-backed child. See
 [staged asset requirements](library.md#insert-a-staged-asset-by-path).

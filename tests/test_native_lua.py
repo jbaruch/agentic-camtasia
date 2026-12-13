@@ -1447,6 +1447,103 @@ class CommandTests(unittest.TestCase):
                     self.assertTrue(output.exists())
                 self.assertEqual(reused.read_bytes(), b"existing")
 
+    def test_library_insert_removes_only_its_own_autosave_snapshots(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        sources = [{"id": 20, "src": "picture.png"}]
+
+        def snapshot(name: str, *, src: str = "picture.png", text: str | None = None) -> None:
+            body = (
+                text
+                if text is not None
+                else json.dumps(dict(document([]), sourceBin=[{"id": 20, "src": src}]))
+            )
+            (autosaves / name).write_text(body)
+
+        def fake_save(path, body, should_save, _editor, _timeout):
+            saved, _ = project.load(path)
+            saved["sourceBin"] = sources
+            staged, _ = project.load(asset)
+            children = project.scene_tracks(staged)[0]
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(9, _type="Group", tracks=children, **timing)
+            )
+            path.write_text(json.dumps(saved))
+            snapshot("6F0C-7-ab12.tscproj")  # this insert's snapshot
+            snapshot("9A1D-7-cd34.tscproj", src="other.png")  # sources differ
+            snapshot("3B2E-8-ef56.tscproj")  # another editor process
+            snapshot("5C4F-7-0a1b.tscproj", text="{not json")  # unreadable
+            return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+        snapshot("0E9B-7-0000.tscproj", src="before.png")  # present before the session
+        before = {entry.name for entry in autosaves.iterdir()}
+        self.assertEqual(before, {"0E9B-7-0000.tscproj"})
+        expected_retained = ["3B2E-8-ef56.tscproj", "5C4F-7-0a1b.tscproj", "9A1D-7-cd34.tscproj"]
+
+        output = self.root / "candidate.tscproj"
+        empty_calls: list[str] = []
+
+        def record(action: str, *_: object) -> bool:
+            empty_calls.append(action)
+            return True
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript", side_effect=record),
+            patch.object(native_lua, "session", side_effect=fake_save),
+        ):
+            code, report = self.insert_library(asset.parent, output)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(empty_calls, ["empty"])
+        self.assertEqual(report["autosaveRemoved"], ["6F0C-7-ab12.tscproj"])
+        self.assertEqual(report["autosaveRetained"], expected_retained)
+        self.assertEqual(
+            {entry.name for entry in autosaves.iterdir()},
+            {"0E9B-7-0000.tscproj", *expected_retained},
+        )
+
+        # An unconfirmed close keeps every new snapshot and says why.
+        for entry in autosaves.iterdir():
+            entry.unlink()
+        output.unlink()
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(
+                native_lua, "applescript", side_effect=ValueError("Other documents are open")
+            ),
+            patch.object(native_lua, "session", side_effect=fake_save),
+        ):
+            code, report = self.insert_library(asset.parent, output)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["autosaveRemoved"], [])
+        self.assertIn("Other documents are open", report["autosaveError"])
+        self.assertIn("6F0C-7-ab12.tscproj", report["autosaveRetained"])
+        self.assertTrue((autosaves / "6F0C-7-ab12.tscproj").exists())
+
+    def test_library_insert_keeps_autosave_snapshots_after_a_failed_session(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        (autosaves / "6F0C-7-ab12.tscproj").write_text(json.dumps(document([])))
+
+        def fail(*_):
+            raise ValueError("Save failed")
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript") as applescript,
+            patch.object(native_lua, "session", side_effect=fail),
+        ):
+            code, report = self.insert_library(asset.parent, self.root / "candidate.tscproj")
+        self.assertEqual(code, 1, report)
+        self.assertIn("Save failed", report["error"])
+        applescript.assert_not_called()
+        self.assertTrue((autosaves / "6F0C-7-ab12.tscproj").exists())
+
     def test_library_insert_removes_a_partial_copy(self) -> None:
         asset = self.staged_library_asset("./picture.png")
         (asset.parent / "picture.png").write_bytes(b"staged image")

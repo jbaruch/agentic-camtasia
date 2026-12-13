@@ -90,6 +90,10 @@ OWNER = "camtasia-native-lua"
 SENTINEL = "AGENTIC_CAMTASIA_LUA_RESULT:"
 DEFAULT_TIMEOUT = 330
 OPEN_WAIT = 120
+# Crash-recovery snapshots that Camtasia writes while a Library asset Group is created.
+CAMTASIA_AUTOSAVE_DIR = Path(
+    "~/Library/Application Support/TechSmith/Camtasia/AutoSave"
+).expanduser()
 PREFERENCES = "com.techsmith.camtasia"
 WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
 CONSTRUCTORS = {
@@ -938,7 +942,86 @@ end
 finish({{before = before, after = after}})
 """
     )
-    return edit_with_staged_media(path, body, args, doc, sources["sources"])
+    autosaves = autosave_names()
+    fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
+    candidate = Path(fields["candidate"])
+    saved, _ = project.load(candidate)
+    fields |= retire_library_autosaves(autosaves, candidate, saved, fields["editor"])
+    return fields
+
+
+def autosave_names() -> set[str]:
+    """Return the names of the Camtasia autosave snapshots currently present."""
+    try:
+        return {entry.name for entry in CAMTASIA_AUTOSAVE_DIR.iterdir()}
+    except FileNotFoundError:
+        return set()
+
+
+def snapshot_sources(doc: dict[str, Any]) -> list[str]:
+    return sorted(
+        str(entry.get("src")) for entry in doc.get("sourceBin", []) if isinstance(entry, dict)
+    )
+
+
+def retire_library_autosaves(
+    before: set[str], candidate: Path, saved: dict[str, Any], editor: dict[str, Any]
+) -> dict[str, Any]:
+    """Remove the autosave snapshots this insert made, after a confirmed save and close.
+
+    Creating a Group from an asset makes Camtasia write a crash-recovery copy of the
+    edited project. The copy survives save and close, and reopening the candidate in
+    the same editor process stalls on it. Remove only snapshots that are new since
+    `before`, carry this session's editor PID and parse as the saved project. Leave
+    everything else for recovery and report it.
+    """
+    new: list[str] = []
+    try:
+        new = sorted(autosave_names() - before)
+        if not new:
+            return dict(autosaveRemoved=[], autosaveRetained=[])
+        pid = editor.get("pid")
+        if not isinstance(pid, int):
+            raise ValueError("the editor PID is unverified, so no snapshot can be matched")
+        owned = [name for name in new if f"-{pid}-" in name and name.endswith(".tscproj")]
+        retained = [name for name in new if name not in owned]
+        removed: list[str] = []
+        error = ""
+        if owned:
+            # The save and close are confirmed only once no document remains open.
+            applescript("empty", candidate, editor)
+            expected = snapshot_sources(saved)
+            for name in owned:
+                snapshot = CAMTASIA_AUTOSAVE_DIR / name
+                if snapshot.is_symlink() or not snapshot.is_file():
+                    retained.append(name)
+                    continue
+                try:
+                    doc, _ = project.load(snapshot)
+                except (OSError, ValueError):
+                    retained.append(name)
+                    continue
+                if snapshot_sources(doc) != expected:
+                    retained.append(name)
+                    continue
+                try:
+                    snapshot.unlink()
+                except OSError as exc:
+                    retained.append(name)
+                    error = f"{error} {name}: {exc}.".strip()
+                else:
+                    removed.append(name)
+        return dict(
+            autosaveRemoved=removed,
+            autosaveRetained=sorted(retained),
+            **({"autosaveError": error} if error else {}),
+        )
+    except (OSError, ValueError) as exc:
+        return dict(
+            autosaveRemoved=[],
+            autosaveRetained=new,
+            autosaveError=f"Left Camtasia autosave snapshots in place: {exc}",
+        )
 
 
 def library_media_copies(
