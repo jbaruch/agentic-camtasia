@@ -17,7 +17,7 @@ a standalone license. The handoff is separate from the `.cmproj`; merely placing
 it beside a project does not install its fonts.
 
 An installed consumer can run the helper with `uv run --with` and the pinned
-requirement named by the helper contract, followed by `python -B`, the installed
+requirement named by the helper contract, followed by `python3 -B`, the installed
 helper path and its command arguments. This keeps optional parser packages out of
 the installed skill tree. Use the repository's `fonts` extra when working from
 its source checkout.
@@ -34,7 +34,7 @@ environment, point uv at the checkout containing `uv.lock`.
 
 ```bash
 uv run --project "<source-checkout>" --locked --extra fonts \
-  python -B "{camtasia_skill_root}/scripts/export.py" \
+  python3 -B "{camtasia_skill_root}/scripts/export.py" \
   "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 
