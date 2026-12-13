@@ -32,6 +32,12 @@ sync PROJECT --reference-clip ID --clip ID [--max-lag SECONDS] measures
 source-audio alignment for two top-level clips. Add --apply --output CANDIDATE
 to stage the measured placement of the selected clip.
 
+ungroup PROJECT --clip-id GROUP --output CANDIDATE lifts a top-level Group
+into root lanes, preserving child lane order. unstitch PROJECT --clip-id STITCH
+--output CANDIDATE lifts contiguous segments onto their original root lane.
+Both require an untrimmed, unity-speed parent with neutral rendering settings.
+Lifted media retain their IDs, source clocks and local effects.
+
 Edits write a new candidate (an identical existing file is a no-op) and
 never modify the project, donor or media. Validate, diff and apply it as
 usual, then use native_roundtrip.py to normalize measured fields.
@@ -346,6 +352,24 @@ def new_clip(
     return clip
 
 
+def overlapping_clip(medias: list[dict[str, Any]], clip: dict[str, Any]) -> dict[str, Any] | None:
+    start = project.number(clip["start"])
+    end = start + project.number(clip["duration"])
+    for other in medias:
+        other_start = project.number(other["start"])
+        if start < other_start + project.number(other["duration"]) and other_start < end:
+            return other
+    return None
+
+
+def append_clip(medias: list[dict[str, Any]], clip: dict[str, Any], lane: int) -> None:
+    other = overlapping_clip(medias, clip)
+    if other is not None:
+        raise ValueError(f"clip on track {lane} overlaps clip {other.get('id')}")
+    medias.append(clip)
+    medias.sort(key=lambda node: project.number(node["start"]))
+
+
 def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], list[int]]:
     require_native(doc)
     if not isinstance(spec, dict) or spec.get("schema_version") != 1:
@@ -400,17 +424,7 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
         if lane == len(tracks):
             tracks.append({"trackIndex": len(attributes), "medias": [], "parameters": {}})
             attributes.append(copy.deepcopy(TRACK_ATTRIBUTES))
-        medias = tracks[lane]["medias"]
-        end = clip["start"] + clip["duration"]
-        for other in medias:
-            other_start = project.number(other["start"])
-            if (
-                clip["start"] < other_start + project.number(other["duration"])
-                and other_start < end
-            ):
-                raise ValueError(f"clip on track {lane} overlaps clip {other.get('id')}")
-        medias.append(clip)
-        medias.sort(key=lambda node: project.number(node["start"]))
+        append_clip(tracks[lane]["medias"], clip, lane)
         added.append(clip_id)
         clip_id += 1
     return result, added
@@ -627,6 +641,124 @@ def sync(
     return doc, report
 
 
+def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Fraction]:
+    start, duration = (project.number(parent[key]) for key in ("start", "duration"))
+    if (
+        start < 0
+        or duration <= 0
+        or project.number(parent["scalar"]) != 1
+        or project.number(parent["mediaStart"]) != 0
+        or project.number(parent["mediaDuration"]) != duration
+        or project.number(parent.get("minMediaStart", 0)) != 0
+    ):
+        raise ValueError(f"select an untrimmed, unity-speed {kind}")
+    if any(parent.get(key) for key in ("effects", "behaviors", "animationTracks")):
+        raise ValueError(f"remove {kind} effects, behaviors and animations before lifting")
+    defaults = {
+        **project.CLIP_GEOMETRY_DEFAULTS,
+        "volume": 1,
+        "smoothCursorAcrossEditDuration": 0,
+    }
+    for key, value in parent.get("parameters", {}).items():
+        if key not in defaults or project.number(value) != defaults[key]:
+            raise ValueError(f"reset {kind} parameter {key} before lifting")
+    attributes = parent.get("attributes", {})
+    for key, neutral in (
+        ("gain", 1),
+        ("mixToMono", False),
+        ("sourceFileOffset", 0),
+        ("maxDurationAttr", 0),
+    ):
+        if attributes.get(key, neutral) != neutral:
+            raise ValueError(f"reset {kind} attribute {key} before lifting")
+    return start, duration
+
+
+def lift_child(child: dict[str, Any], offset: Fraction, duration: Fraction) -> Fraction:
+    local = project.number(child["start"])
+    span = project.number(child["duration"])
+    if local < 0 or span <= 0 or local + span > duration:
+        raise ValueError("select a parent with all children inside its untrimmed bounds")
+    kind = child["_type"]
+    leaf_types = project.KNOWN_CLIPS - {"Group", "StitchedMedia", "UnifiedMedia"}
+    nodes = [child]
+    if kind == "UnifiedMedia":
+        for key in ("video", "audio"):
+            stream = child[key]
+            if stream["_type"] not in leaf_types or any(
+                project.number(stream[field]) != project.number(child[field])
+                for field in ("start", "duration", "mediaStart", "mediaDuration", "scalar")
+            ):
+                raise ValueError("repair linked A/V child clocks before lifting")
+            nodes.append(stream)
+    elif kind not in leaf_types:
+        raise ValueError("lift only known leaf clips and linked A/V children")
+    absolute = offset + local
+    for node in nodes:
+        node["start"] = absolute.numerator if absolute.denominator == 1 else str(absolute)
+    return local + span
+
+
+def lift(doc: dict[str, Any], clip_id: int, kind: str) -> tuple[dict[str, Any], list[int]]:
+    require_native(doc)
+    result = copy.deepcopy(doc)
+    matches = [
+        (tracks, lane, parent)
+        for tracks in project.scene_tracks(result)
+        for lane, track in enumerate(tracks)
+        for parent in track["medias"]
+        if parent.get("id") == clip_id
+    ]
+    if len(matches) != 1 or matches[0][2]["_type"] != kind:
+        raise ValueError(f"select a unique top-level {kind} clip by ID")
+    tracks, lane, parent = matches[0]
+    track = tracks[lane]
+    start, duration = check_lift_parent(parent, kind)
+    if any(
+        clip_id in (transition.get("leftMedia"), transition.get("rightMedia"))
+        for transition in track.get("transitions", [])
+    ):
+        raise ValueError(f"remove transitions attached to the {kind} before lifting")
+
+    grouped = kind == "Group"
+    child_tracks = parent["tracks"] if grouped else [{"medias": parent["medias"]}]
+    child_lanes = [child_track["medias"] for child_track in child_tracks if child_track["medias"]]
+    if not child_lanes or (not grouped and len(child_lanes[0]) < 2):
+        raise ValueError(f"select a populated {kind} with saved children")
+
+    attributes = result["timeline"]["trackAttributes"]
+    lane_controls = ("audioMuted", "videoHidden", "magnetic", "matte", "solo")
+    if grouped:
+        for child_track in child_tracks:
+            if any(child_track.get(key) for key in (*lane_controls, "transitions", "parameters")):
+                raise ValueError("reset Group child lane controls before lifting")
+        if len(child_lanes) > 1 and any(
+            attributes[track["trackIndex"]].get(k) for k in lane_controls
+        ):
+            raise ValueError(
+                "reset the Group's root lane controls before lifting onto multiple lanes"
+            )
+
+    track["medias"].remove(parent)
+    lifted = []
+    last_end = Fraction(0)
+    for index, children in enumerate(child_lanes):
+        destination = track
+        if index:
+            destination = {"trackIndex": len(attributes), "medias": [], "parameters": {}}
+            tracks.insert(lane + index, destination)
+            attributes.append(copy.deepcopy(TRACK_ATTRIBUTES))
+        for child in sorted(children, key=lambda node: project.number(node["start"])):
+            if not grouped and project.number(child["start"]) != last_end:
+                raise ValueError("select an untrimmed stitch with contiguous children")
+            last_end = max(last_end, lift_child(child, start, duration))
+            append_clip(destination["medias"], child, lane + index)
+            lifted.append(child["id"])
+    if last_end != duration:
+        raise ValueError(f"select a {kind} whose children reach the parent end")
+    return result, lifted
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -650,6 +782,11 @@ def main(argv: list[str] | None = None) -> int:
     synchronizer.add_argument("--max-lag", default=str(SYNC_MAX_LAG_SECONDS), metavar="SECONDS")
     synchronizer.add_argument("--apply", action="store_true")
     synchronizer.add_argument("--output", type=Path)
+    for command in ("ungroup", "unstitch"):
+        lifter = commands.add_parser(command)
+        lifter.add_argument("project", type=Path)
+        lifter.add_argument("--clip-id", type=int, required=True)
+        lifter.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "sync" and args.apply != (args.output is not None):
         parser.error("sync requires --apply and --output together")
@@ -673,9 +810,13 @@ def main(argv: list[str] | None = None) -> int:
             spec = json.loads(args.spec.read_text(encoding="utf-8"))
             candidate, clip_ids = place(doc, spec)
             report["clipIds"] = clip_ids
-        else:
+        elif args.command == "sync":
             candidate, alignment = sync(doc, target, args)
             report.update(alignment)
+        else:
+            kind = "Group" if args.command == "ungroup" else "StitchedMedia"
+            candidate, clip_ids = lift(doc, args.clip_id, kind)
+            report["clipIds"] = clip_ids
         if candidate is not None:
             report.update(
                 candidate=str(args.output),

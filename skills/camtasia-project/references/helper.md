@@ -198,6 +198,36 @@ changed only measured loudness/peak, renumbered IDs (sources from 1), the
 duration label and thumbnail; read IDs again after a native save.
 Geometry units are recorded in [the format map](project-format.md#geometry-and-animation).
 
+### Ungroup and unstitch
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" ungroup "<project>" --clip-id 10 --output "<candidate.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" unstitch "<project>" --clip-id 12 --output "<candidate.tscproj>"
+```
+
+Both commands stage a candidate and report the retained child IDs in
+`clipIds`. They move each child's start to the parent start plus its local
+start, including the mirrored starts of linked A/V. Source clocks, effects,
+animations and IDs on the children are preserved.
+
+Ungroup uses the Group's root lane for its lowest occupied child lane and
+inserts one lane immediately above it for each additional occupied child lane,
+in child lane order. Unstitch keeps all contiguous segments on the original
+lane. Both require the children to fit entirely within the parent and reach
+its end. A stitched final segment extending beyond the visible parent is
+refused as a right trim.
+
+Select a top-level parent with scalar 1 and zero in-point. Remove parent
+effects, behaviors, animation, transitions and non-neutral rendering
+parameters first. Nested Groups and stitches, empty Groups, Group child lane
+controls, and conflicting linked clocks are refused. A multi-lane lift also
+requires neutral controls on the Group's root lane.
+
+Use the [validate, diff and apply workflow](#track-selectors-and-guarded-apply)
+and verify the saved candidate against the original with a native roundtrip and
+decoded video and audio comparisons. The JSON command reports
+`nativeVerified: false`.
+
 ## Headless export
 
 `skills/camtasia-project/scripts/export.py` renders a saved format-10 project to
