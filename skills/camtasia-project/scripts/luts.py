@@ -5,6 +5,7 @@ resources --app APP lists CUBE names, paths and SHA-256 hashes from the verified
 installation and native user Color LUTs directory. It reads files, never imports
 or copies resources. Case aliases with different bytes are ambiguous.
 set PROJECT --clip-id ID [--effect-token TOKEN] --spec SPEC [--app APP]
+[--lut-folder DIR ...]
 --output CANDIDATE edits an existing LutEffect through the shared visual selector.
 inspect PROJECT lists its physical instances. Linked mirrors change together;
 audio, other effects, tokens, reset metadata and original presetName survive.
@@ -22,6 +23,8 @@ resource installation and new keyframe authoring need their native contracts.
 Selected resources must be complete finite 3D CUBE tables. Header checks and
 file hashes do not prove native lookup, rendering or complete dependency closure.
 The resource audit describes only the selected file; null means not checked.
+Each --lut-folder adds an existing directory to source lookup for set. Pass the
+same folders to export.py for headless rendering.
 No project/media/resource is overwritten and no editor is launched. Staging is
 exclusive or an identical no-op. Use ordinary diff/validate/apply and matching
 native save/reopen/export afterward. JSON stdout schema_version 1, owner
@@ -100,11 +103,23 @@ def lookup_roots(app: Path, user_root: Path | None = None) -> list[Path]:
     return [installed, *([user] if user.is_dir() else [])]
 
 
-def resources(app: Path, user_root: Path | None = None) -> list[dict[str, Any]]:
+def folder_paths(folders: tuple[Path, ...]) -> list[Path]:
+    paths = []
+    for folder in folders:
+        directory = folder.expanduser().absolute()
+        if not directory.is_dir():
+            raise ValueError(f"--lut-folder {directory} must be an existing directory")
+        paths.append(directory)
+    return paths
+
+
+def resources(
+    app: Path, user_root: Path | None = None, *, lut_folders: tuple[Path, ...] = ()
+) -> list[dict[str, Any]]:
     found: dict[str, list[dict[str, Any]]] = {}
-    for root in lookup_roots(app, user_root):
+    for root in [*lookup_roots(app, user_root), *folder_paths(lut_folders)]:
         for path in sorted(root.iterdir()):
-            if path.suffix.lower() == ".cube":
+            if path.suffix.lower() == ".cube" and path.is_file():
                 raw = path.read_bytes()
                 found.setdefault(path.name, []).append(
                     dict(path=str(path), sha256=project.digest(raw), bytes=len(raw))
@@ -168,19 +183,36 @@ def cube_metadata(raw: bytes) -> dict[str, Any]:
     )
 
 
-def resolve_resource(app: Path, name: Any, user_root: Path | None = None) -> dict[str, Any]:
-    if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name:
-        raise ValueError("select a LUT filename from resources; paths are not native selectors")
-    matches = [record for record in resources(app, user_root) if record["name"] == name]
+def source_filename(name: Any) -> str:
+    if (
+        not isinstance(name, str)
+        or Path(name).name != name
+        or "\\" in name
+        or "\0" in name
+        or Path(name).suffix.lower() != ".cube"
+    ):
+        raise ValueError("select a LUT filename with a .cube extension")
+    return name
+
+
+def resolve_resource(
+    app: Path, name: Any, user_root: Path | None = None, *, lut_folders: tuple[Path, ...] = ()
+) -> dict[str, Any]:
+    name = source_filename(name)
+    matches = [
+        record
+        for record in resources(app, user_root, lut_folders=lut_folders)
+        if record["name"] == name
+    ]
     if len(matches) != 1:
         raise ValueError(
-            "select a CUBE file already in the installed resources or the user's Color LUTs "
-            "directory, or record the missing resource as a residual"
+            f"missing LUT {name!r}; select an installed CUBE or pass --lut-folder DIR "
+            "with the named file"
         )
     record = matches[0]
     if record["ambiguous"]:
         raise ValueError(
-            "resolve conflicting installed/user LUT bytes for this filename before editing"
+            "resolve conflicting LUT bytes for this filename across the lookup folders before editing"
         )
     location = record["locations"][0]
     raw = Path(location["path"]).read_bytes()
@@ -250,6 +282,7 @@ def edit_lut(
     token: str | None = None,
     app: Path | None = None,
     user_root: Path | None = None,
+    lut_folders: tuple[Path, ...] = (),
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     require_native(doc)
     fields = {"source", "intensity", "range", "easeIn", "easeOut", "bypassed"}
@@ -265,7 +298,7 @@ def edit_lut(
     if "source" in spec:
         if app is None:
             raise ValueError("supply --app to resolve an existing native LUT resource filename")
-        resource = resolve_resource(app, spec["source"], user_root)
+        resource = resolve_resource(app, spec["source"], user_root, lut_folders=lut_folders)
     if "range" in spec and (
         not isinstance(spec["range"], str) or spec["range"] not in RANGE_CHOICES
     ):
@@ -336,6 +369,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--effect-token")
             command.add_argument("--spec", type=Path, required=True)
             command.add_argument("--app", type=Path)
+            command.add_argument(
+                "--lut-folder", type=Path, action="append", default=[], metavar="DIR"
+            )
             command.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
@@ -355,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
                     project.load(args.spec)[0],
                     token=args.effect_token,
                     app=args.app,
+                    lut_folders=tuple(args.lut_folder),
                 )
                 report.update(
                     effects=inventory(candidate),
