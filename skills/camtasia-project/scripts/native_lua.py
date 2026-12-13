@@ -685,20 +685,37 @@ def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     duration = whole_ticks(duration_seconds, edit_rate, "--duration")
     if duration == 0:
         raise ValueError("ripple needs a positive --duration")
-    require_cut_frame(doc, None, start_seconds, "--start")
-    require_cut_frame(doc, None, start_seconds + duration_seconds, "range end")
+    tracks = lanes(doc)
+    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
+        raise ValueError("ripple needs a single-scene project; select a project with one scene")
     lane = args.track
-    if lane is not None and not 1 <= lane <= len(lanes(doc)):
+    if lane is not None and not 1 <= lane <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")
+    clips = top_clips(doc)
+    scoped_clips = [c for c in clips if lane is None or c["lane"] == lane]
+    audio_only = bool(scoped_clips) and all(c["type"] == "AMFile" for c in scoped_clips)
+    media_type = "AMFile" if audio_only else None
+    require_cut_frame(doc, media_type, start_seconds, "--start")
+    require_cut_frame(doc, media_type, start_seconds + duration_seconds, "range end")
+    end = start + duration
     timeline_end = max(
         (
             project.number(c["media"]["start"]) + project.number(c["media"]["duration"])
-            for c in top_clips(doc)
+            for c in clips
         ),
         default=0,
     )
-    if start + duration > timeline_end:
+    if end > timeline_end:
         raise ValueError("ripple range exceeds the timeline; choose a range within the project")
+    for c in scoped_clips:
+        if c["type"] in ("Group", "StitchedMedia"):
+            clip_start = project.number(c["media"]["start"])
+            clip_end = clip_start + project.number(c["media"]["duration"])
+            if clip_start < start < clip_end or clip_start < end < clip_end:
+                raise ValueError(
+                    f"ripple range edge falls inside {c['type']} clip {c['id']}; "
+                    "move the edge to or outside the container boundary"
+                )
 
     method = "rippleDeleteAndStitch" if args.stitch else "rippleDelete"
     target = "P" if lane is None else "track"
