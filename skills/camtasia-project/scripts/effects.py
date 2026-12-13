@@ -20,11 +20,9 @@ defaults; last-applied ease defaults need the selected effect as effectApplied.
 MediaPath construction uses motion_paths.py to preserve its clip-rotation coupling.
 Its editing/removal also use that dedicated helper.
 Direct moving recordings, frozen recordings and stitched parents support native
-template construction and lifecycle edits. FROZEN_STITCHED_TYPES is restricted to
-verified Mac format 10 for all mutations. Root and Group-contained linked moving
-recordings support
-matching wrapper/video mirrors with complete equal clocks, positive project
-rate/inverse speed and a same-source AMFile audio child. Their visual effects
+template construction and lifecycle edits. Root and Group-contained linked moving
+recordings support matching wrapper/video mirrors with complete equal clocks,
+positive project rate/inverse speed and a same-source AMFile audio child. Their visual effects
 require unique canonical tokens; recorded audio is preserved. Group ancestors
 and their clocks/geometry remain unchanged. Complete effect payloads keep the
 child's source clock independently of parent placement; no Group retiming is
@@ -88,8 +86,7 @@ MIRRORED_CONTROLS = (
     "start",
     "duration",
 )
-FROZEN_STITCHED_TYPES = frozenset({"ScreenIMFile", "StitchedMedia"})
-RECORDING_TYPES = FROZEN_STITCHED_TYPES | {"ScreenVMFile"}
+RECORDING_TYPES = frozenset({"ScreenIMFile", "StitchedMedia", "ScreenVMFile"})
 LINKED_RECORDING_TYPES = frozenset({"ScreenVMFile"})
 CONSTRUCTOR_TYPES = frozenset({"VMFile", "IMFile", "Callout", "Group"})
 EFFECT_TYPES = CONSTRUCTOR_TYPES | RECORDING_TYPES
@@ -323,8 +320,6 @@ def constructor_owners(
 ) -> list[dict[str, Any]]:
     """Select general-operation owners; other feature callers retain their own scope."""
     path, visual = hotspots.visual_target(doc, clip_id, visual_types=visual_types)
-    if visual.get("_type") in FROZEN_STITCHED_TYPES and not project.is_native_format10(doc):
-        raise ValueError("edit frozen/stitched effects with verified Mac format-10 native evidence")
     if visual.get("_type") == "ScreenIMFile" and any(
         node.get("_type") == "StitchedMedia" and path.startswith(parent + "/")
         for parent, node in hotspots.clips(doc)
@@ -341,8 +336,6 @@ def constructor_owners(
         if not linked_recordings or visual.get("_type") not in LINKED_RECORDING_TYPES:
             raise ValueError("capture native linked recording effect mirrors before editing")
         wrapper_path, wrapper = wrappers[0]
-        if not project.is_native_format10(doc):
-            raise ValueError("use verified Mac format-10 linked recording effect evidence")
         ancestors = [
             node for parent, node in hotspots.clips(doc) if wrapper_path.startswith(parent + "/")
         ]
@@ -439,8 +432,6 @@ def add_effect(
 ) -> dict[str, Any]:
     require_native(doc)
     require_native(template)
-    if not project.is_native_format10(doc):
-        raise ValueError("construct effects using a verified Mac format-10 contract")
     if template.get("authoringClientName") != doc.get("authoringClientName"):
         raise ValueError("select a native effect template from the same authoring build")
     if name == "MediaPath":

@@ -521,9 +521,8 @@ Verify physical fonts, fitting and actual word highlighting on the rendering hos
 
 For native [character spacing and ligatures](captions.md#dynamic-caption-character-spacing-and-ligatures),
 a display spec can supply `{"schema_version":1,"rich":{"kerning":"1/10"}}`.
-`DISPLAY_KERNING_VERSIONS` and `set_display` in
-`skills/camtasia-project/scripts/captions.py` own build scope and full-placeholder
-coverage checks. Preserve the saved units; confirm the resulting letter gaps,
+`set_display` in `skills/camtasia-project/scripts/captions.py` checks full-placeholder
+coverage. Preserve the saved units and confirm the resulting letter gaps,
 line breaks and highlight timing in decoded frames from `export.py`.
 
 A global style spec supplies a nonempty `style` object, for example:

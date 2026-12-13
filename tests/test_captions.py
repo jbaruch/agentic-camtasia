@@ -752,11 +752,15 @@ class CaptionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             captions.correct_words(doc, 1, 1, edits(1, "useful", "HELPFUL"))
 
-    def test_source_word_correction_refuses_format_nine(self):
+    def test_caption_writes_refuse_format_nine(self):
         doc = fixture()
         doc["version"] = "9.0"
         doc["authoringClientName"]["version"] = "2025.0.3"
-        with self.assertRaisesRegex(ValueError, "format-10"):
+        with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
+            captions.correct_text(doc, 3, edits())
+        with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
+            captions.retime(doc, 3, retime_spec())
+        with self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"):
             captions.correct_words(doc, 1, 1, edits(1, "useful", "HELPFUL"))
 
     def test_unknown_build_or_clock_and_malformed_points_refuse(self):
