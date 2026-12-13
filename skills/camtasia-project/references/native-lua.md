@@ -152,7 +152,7 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch` and `ripple` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple` and `audio-range` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -167,6 +167,11 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    scene-0 lanes for project scope. Before opening a candidate, refuse a project
    with more than one scene or a start or end edge strictly inside an in-scope
    top-level `Group` or `StitchedMedia`.
+3. For `audio-range`, resolve the lane and range against the saved scene-0
+   top-level clips before opening a candidate. Refuse intersecting groups
+   and stitches. Bind the affected audio clips by lane, position, start and
+   duration. For linked A/V, address the top-level wrapper in Lua and read
+   the saved audio parameters from its audio payload.
 
 ### Native timing evidence
 
@@ -223,6 +228,27 @@ the saved JSON for each edit.
 | `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+
+## Audio range edits
+
+Run `audio-range PROJECT --track N --start S --duration S --mode MODE --output CANDIDATE`.
+Track numbers are 1-based. Start is absolute timeline time. Start, duration,
+and optional `--ramp S` use seconds expressible in whole project ticks.
+The ramp defaults to zero. The range may cross clip boundaries with continuous
+audio coverage. Use `silence`, `volume`, or `restore` for the mode. Pass
+`--volume V` only with `volume`. See `audio_range` in
+`skills/camtasia-project/scripts/native_lua.py` for argument limits.
+
+The runner checks the lane, range coverage, and arguments before creating or
+opening a candidate. It writes a new sibling `.tscproj` through the native
+document session. The source stays intact. The schema version, exit statuses,
+and candidate retention follow the timing edit contract. Before and after
+timing arrays list the affected clips in lane order. The report also includes
+`diffIgnoreIds` and `volumeKeyframes`. Each `volumeKeyframes` entry names the
+saved lane, position, and clip ID, with a `keyframes` array of saved
+`{time, value}` pairs. Times use the stored parameter clock. The array
+includes any neighboring ramp points and is empty for a scalar volume.
+Native verification of the saved and rendered result is pending.
 
 ## Editor behavior
 

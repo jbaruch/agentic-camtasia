@@ -414,6 +414,36 @@ class LuaTextTests(unittest.TestCase):
         )
         self.assertIn("m:stretch(3 / 2)", self.body("stretch", doc, factor="3/2"))
 
+    def test_audio_range_generates_each_native_call_at_subframe_ticks(self) -> None:
+        doc = document(
+            [],
+            [
+                media(4, 0, TICKS, _type="AMFile"),
+                media(5, TICKS, TICKS, _type="UnifiedMedia", audio={"_type": "AMFile"}),
+            ],
+        )
+        interval = f"Camtasia.TimeRange({TICKS // 2 + 1}, {TICKS})"
+        for mode, volume, call in (
+            ("silence", None, f"silenceRange({interval}, {TICKS // 2})"),
+            ("volume", "2/5", f"setVolumeInRange({interval}, 0.4, {TICKS // 2})"),
+            ("restore", None, f"restoreAudioRange({interval}, {TICKS // 2})"),
+        ):
+            with self.subTest(mode=mode):
+                body = self.body(
+                    "audio-range",
+                    doc,
+                    track=2,
+                    start=f"{TICKS // 2 + 1}/{TICKS}",
+                    duration="1",
+                    ramp="1/2",
+                    mode=mode,
+                    volume=volume,
+                )
+                self.assertIn(f"timing(clip(2, 1, 0, {TICKS}))", body)
+                self.assertIn(f"timing(clip(2, 2, {TICKS}, {TICKS}))", body)
+                self.assertIn(f"track:{call}", body)
+                self.assertIn("before = before, after = timings()", body)
+
     def test_timing_lookup_refuses_nested_and_later_scene_targets(self) -> None:
         child = media(4, 0, TICKS)
         later_scene = document([media(3, 0, TICKS)])
@@ -932,6 +962,127 @@ class CommandTests(unittest.TestCase):
                         self.assertIn(f"edge falls inside {kind} clip 4", report["error"])
                         self.assertFalse(output.exists())
                         session.assert_not_called()
+
+    def test_audio_range_refuses_before_creating_or_opening_candidate(self) -> None:
+        audio = media(4, TICKS, TICKS, _type="AMFile")
+        later = document([audio])["timeline"]["sceneTrack"]["scenes"][0]
+        output = self.root / "audio.tscproj"
+        for clips, overrides, error in (
+            ([audio], {"track": "0"}, "existing scene-0 lane"),
+            ([audio], {"track": "2"}, "existing scene-0 lane"),
+            ([audio], {"start": "bad"}, "rational"),
+            ([audio], {"start": "-1"}, "--start"),
+            ([audio], {"start": f"1/{2 * TICKS}"}, "--start"),
+            ([audio], {"duration": "-1"}, "--duration"),
+            ([audio], {"duration": f"1/{2 * TICKS}"}, "--duration"),
+            ([audio], {"duration": "0"}, "positive --duration"),
+            ([audio], {"ramp": "-1"}, "--ramp"),
+            ([audio], {"ramp": f"1/{2 * TICKS}"}, "--ramp"),
+            ([audio], {"ramp": "0.6"}, "half of --duration"),
+            ([audio], {"mode": "volume"}, "pass --volume"),
+            ([audio], {"mode": "volume", "volume": "nan"}, "invalid rational"),
+            ([audio], {"mode": "volume", "volume": "-0.1"}, "between 0 and 1"),
+            ([audio], {"mode": "volume", "volume": "1.1"}, "between 0 and 1"),
+            ([audio], {"volume": "0.4"}, "requires --mode volume"),
+            ([audio], {"start": "0.5"}, "fully covered"),
+            ([audio], {"duration": "1.5"}, "fully covered"),
+            (
+                [audio, media(6, 3 * TICKS, TICKS, _type="AMFile")],
+                {"duration": "3"},
+                "fully covered",
+            ),
+            ([audio], {"start": "2"}, "range over top-level audio"),
+            ([], {}, "range over top-level audio"),
+            ([media(7, TICKS, TICKS)], {}, "range over top-level audio"),
+            ([media(7, TICKS, TICKS, _type="Group", medias=[audio])], {}, "groups and stitches"),
+            (
+                [media(7, TICKS, TICKS, _type="StitchedMedia", medias=[audio])],
+                {},
+                "groups and stitches",
+            ),
+        ):
+            with self.subTest(clips=clips, overrides=overrides):
+                doc = document(clips)
+                doc["timeline"]["sceneTrack"]["scenes"].append(later)
+                self.project.write_text(json.dumps(doc))
+                options = {"track": "1", "start": "1", "duration": "1", "mode": "silence"}
+                options.update(overrides)
+                argv = [part for key, value in options.items() for part in (f"--{key}", value)]
+                with patch.object(native_lua, "session") as session:
+                    code, report = self.run_main(
+                        "audio-range", str(self.project), "--output", str(output), *argv
+                    )
+                self.assertEqual(code, 1)
+                self.assertIn(error, report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
+
+    def test_audio_range_reports_saved_keyframes_and_diff(self) -> None:
+        output = self.root / "audio.tscproj"
+        linked = media(
+            4,
+            0,
+            TICKS,
+            _type="UnifiedMedia",
+            video=media(5, 0, TICKS, _type="VMFile", src=1),
+            audio=media(6, 0, TICKS, _type="AMFile", src=1),
+        )
+        witness = media(7, 0, TICKS, _type="AMFile", src=1)
+        doc = document([linked], [witness])
+        doc["sourceBin"] = [{"id": 1, "src": "take.mov"}]
+        self.project.write_text(json.dumps(doc))
+        frames = [{"time": 0, "value": 1}, {"time": TICKS // 4, "value": 0, "interp": {}}]
+        timing = [{"start": 0, "duration": TICKS}]
+        result = {"before": timing, "after": timing}
+
+        def saved(path, body, save, *_):
+            self.assertIn(f"silenceRange(Camtasia.TimeRange({TICKS // 4}, {TICKS // 2}), 0)", body)
+            self.assertTrue(save)
+            changed = dict(
+                linked,
+                id=1,
+                audio=dict(linked["audio"], id=3, parameters={"volume": {"keyframes": frames}}),
+            )
+            candidate = document([changed], [witness])
+            candidate["sourceBin"] = doc["sourceBin"]
+            path.write_text(json.dumps(candidate))
+            return result, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=saved),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(
+                "audio-range",
+                str(self.project),
+                "--track",
+                "1",
+                "--start",
+                "1/4",
+                "--duration",
+                "1/2",
+                "--mode",
+                "silence",
+                "--output",
+                str(output),
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"], result)
+        self.assertEqual(report["diffIgnoreIds"], {"count": 0, "changes": [], "truncated": False})
+        self.assertEqual(
+            report["volumeKeyframes"],
+            [
+                {
+                    "lane": 1,
+                    "position": 1,
+                    "clipId": 1,
+                    "keyframes": [
+                        {"time": frame["time"], "value": frame["value"]} for frame in frames
+                    ],
+                }
+            ],
+        )
+        self.assertEqual(json.loads(self.project.read_bytes()), doc)
 
     def test_cut_reports_diff_errors_and_keeps_the_saved_candidate(self) -> None:
         for exception in (ValueError, KeyError, TypeError):
