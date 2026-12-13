@@ -333,6 +333,17 @@ def safe_relative(value: Any) -> str:
     return value
 
 
+def verified_handoff_bytes(path: Path, row: dict[str, Any]) -> bytes:
+    raw = lottie_images.read_file(path, "handoff content")
+    if (
+        type(row["sizeBytes"]) is not int
+        or len(raw) != row["sizeBytes"]
+        or project.digest(raw) != row["sha256"]
+    ):
+        raise ValueError("handoff content changed; restore the inspected bytes or restage it")
+    return raw
+
+
 def verify_handoff(root: Path) -> dict[str, Any]:
     if root.is_symlink() or not root.is_dir():
         raise ValueError("select a nonsymlink font handoff directory")
@@ -376,15 +387,7 @@ def verify_handoff(root: Path) -> dict[str, Any]:
             if name in expected:
                 raise ValueError("retain distinct font handoff paths")
             expected.add(name)
-            raw = lottie_images.read_file(root / name, "handoff content")
-            if (
-                type(row["sizeBytes"]) is not int
-                or len(raw) != row["sizeBytes"]
-                or project.digest(raw) != row["sha256"]
-            ):
-                raise ValueError(
-                    "handoff content changed; restore the inspected bytes or restage it"
-                )
+            raw = verified_handoff_bytes(root / name, row)
             if kind == "licenses":
                 if (
                     not isinstance(row["id"], str)
@@ -430,6 +433,19 @@ def verify_handoff(root: Path) -> dict[str, Any]:
         fontFolders=sorted(font_folders),
         nativeVerified=False,
     )
+
+
+def snapshot_fonts(root: Path, destination: Path, manifest: dict[str, Any]) -> list[str]:
+    """Copy the fonts from an already verified manifest into a private render directory."""
+    folders = set()
+    for row in manifest["fonts"]:
+        name = row["relativePath"]
+        copy = destination / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(lottie_images.read_file(root / name, "handoff font"))
+        verified_handoff_bytes(copy, row)
+        folders.add(str(copy.parent))
+    return sorted(folders)
 
 
 def stage_handoff(source: Path, spec_path: Path, output: Path, expected: str) -> dict[str, Any]:

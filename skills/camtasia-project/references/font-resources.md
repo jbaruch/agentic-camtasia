@@ -17,20 +17,25 @@ a standalone license. The handoff is separate from the `.cmproj`; merely placing
 it beside a project does not install its fonts.
 
 An installed consumer can run the helper with `uv run --with` and the pinned
-requirement named by the helper contract, followed by `python -B`, the installed
+requirement named by the helper contract, followed by `python3 -B`, the installed
 helper path and its command arguments. This keeps optional parser packages out of
 the installed skill tree. Use the repository's `fonts` extra when working from
 its source checkout.
 
 ## Headless export
 
-Run `font_resources.py verify` on the staged handoff. Pass each directory in the
-verification report's `fontFolders` array to
-[`export.py`](helper.md#headless-export) with its own `--font-folder` option.
+Pass the staged directory to [`export.py`](helper.md#headless-export) with
+`--font-handoff`. `font_resources.py`'s `verify_handoff` checks the staged
+contents. `export.py`'s `export` checks the saved project hash and renders from
+verified private copies without installing the staged faces. Choose an output
+path outside the handoff directory.
+Run with the same optional parser as the font helper. For the locked source
+environment, point uv at the checkout containing `uv.lock`.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" \
-  --font-folder "<handoff>/fonts/0" --font-folder "<handoff>/fonts/1"
+uv run --project "<source-checkout>" --locked --extra fonts \
+  python3 -B "{camtasia_skill_root}/scripts/export.py" \
+  "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 
 Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face

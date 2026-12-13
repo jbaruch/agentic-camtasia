@@ -201,7 +201,7 @@ Its module docstring, `settings`, `search_arguments`, `SUCCESS_CODES` and
 `export` own the inputs, defaults, success detection and refusal rules.
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
+python3 -B "{camtasia_skill_root}/scripts/export.py" "<project>" --output "<new.mp4>" [--font-handoff PATH] [--font-folder DIR ...] [--start 12.5 --duration 30] [--width 1080 --height 1920]
 ```
 
 Pass a saved format-10.0 project, the exact 2027 app via `--app` if it
@@ -210,10 +210,9 @@ for structural checks and compare the effect names from `project.py inspect`
 with [`native_lua.py inventory`](#native-lua-authoring) before export.
 The renderer silently drops unknown effect identifiers.
 
-For a [verified font handoff](font-resources.md#headless-export), pass
-`--font-folder` for each directory in the verification report's `fontFolders`
-array. The exporter searches those directories alongside the app's bundled fonts
-without installing the staged faces.
+Use `--font-handoff` to [verify and render a staged handoff](font-resources.md#headless-export).
+Combine it with repeatable `--font-folder` options for additional directories.
+The export JSON reports the original additional font directories in `fontFolders`.
 
 Preflight rejects missing or dangling timeline source IDs and missing
 referenced files. Missing files for unused sources do not block export.
