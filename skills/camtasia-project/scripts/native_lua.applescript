@@ -4,24 +4,79 @@ use scripting additions
 -- native_lua.applescript ACTION PROJECT EDITOR
 -- empty: require no open documents. check: require PROJECT to be the only open
 -- document (exit 3 while it is still loading). save/discard: confirm that, then save
--- and close it or close it unsaved. Opening goes through LaunchServices because
+-- and close it or close it unsaved. new returns the scratch window and project IDs.
+-- save-new and discard-new require those IDs as the fourth and fifth arguments.
+-- Opening goes through LaunchServices because
 -- AppleScript `open` can leave Camtasia's Opening window stalled.
 on run argv
-  if (count argv) is not 3 then error "Pass the action, project path and exact running editor app path"
+  if (count argv) < 3 then error "Pass the action, project path and exact running editor app path"
   set action to item 1 of argv
   set requestedPath to item 2 of argv
   set editorPath to item 3 of argv
+  if action is "save-new" or action is "discard-new" then
+    if (count argv) is not 5 then error "Pass the donor window and project IDs"
+    set scratchWindowID to item 4 of argv as integer
+    set scratchProjectID to item 5 of argv as integer
+  else if (count argv) is not 3 then
+    error "Pass the action, project path and exact running editor app path"
+  end if
   set expectedURL to current application's NSURL's fileURLWithPath:requestedPath
   set expectedPath to (expectedURL's URLByResolvingSymlinksInPath()'s |path|()) as text
+  set ownershipError to "Donor ownership unverified. Preserve the open document state and inspect the donor session"
   using terms from application "Camtasia"
     with timeout of 60 seconds
       tell application editorPath
         set documentCount to count documents
-        if action is "empty" then
+        if action is "empty" or action is "new" then
           if documentCount is not 0 then error "Other Camtasia documents are open; stop and record the open-documents state as a residual before running a native Lua command"
+          if action is "new" then
+            set createdDocument to make new document
+            try
+              set scratchProjectID to id of project of createdDocument
+              if scratchProjectID is not missing value and (count documents) is 1 then
+                repeat with windowID in (get id of every window)
+                  set candidateID to contents of windowID
+                  if exists document of window id candidateID then
+                    if id of project of document of window id candidateID is scratchProjectID then
+                      return (candidateID as text) & " " & (scratchProjectID as text)
+                    end if
+                  end if
+                end repeat
+              end if
+            on error lookupError number lookupNumber
+              error (ownershipError & ". " & lookupError) number lookupNumber
+            end try
+            error ownershipError
+          end if
           return requestedPath
         end if
         if documentCount is 0 and action is "check" then error "still loading" number 3
+        if action is "save-new" or action is "discard-new" then
+          if documentCount is not 1 then error ownershipError
+          set scratchDocument to a reference to document of window id scratchWindowID
+          try
+            set actualProjectID to id of project of scratchDocument
+            set documentURL to path of scratchDocument
+          on error lookupError number lookupNumber
+            error (ownershipError & ". " & lookupError) number lookupNumber
+          end try
+          if actualProjectID is not scratchProjectID then error ownershipError
+          if documentURL is not missing value and documentURL is not "" then error ownershipError
+          if action is "save-new" then
+            set fileManager to current application's NSFileManager's defaultManager()
+            if (fileManager's attributesOfItemAtPath:requestedPath |error|:(missing value)) is not missing value then error "Donor output already exists; choose a new bundle" number 9100
+            try
+              save scratchDocument in (POSIX file requestedPath)
+            on error saveError number saveErrorNumber
+              -- Transport errors can outlive this script. Report a definite
+              -- failure only when save itself returned an application error.
+              if (saveErrorNumber is greater than or equal to -1799 and saveErrorNumber is less than or equal to -1700) or saveErrorNumber is in {-600, -609} then error saveError number saveErrorNumber
+              error saveError number 9100
+            end try
+          end if
+          close scratchDocument saving no
+          return requestedPath
+        end if
         if documentCount is not 1 then error "Expected only the requested project to be open"
         set documentURL to path of document 1
       end tell

@@ -320,6 +320,8 @@ editor selection, inputs, outputs, exits, side effects and recovery.
 
 ## Transition JSON editing
 
+A timeline transition donor for `--template-project` can come from [`native_lua.py donor --transition`](native-lua.md#native-donor-projects).
+
 Use `scripts/transitions.py` to inspect root-track transitions, discover local
 presets, construct transitions, patch an existing transition or remove it. Its module docstring and
 `scripts/transition_presets.py` own the input/output contract, native defaults, duration
@@ -358,6 +360,8 @@ Neither route copies external resources. Keep any template resource dependencies
 available and verify the candidate with `native_roundtrip.py` and `export.py`.
 
 ## Caption JSON editing
+
+The [native donor command](native-lua.md#native-donor-projects) creates timeline transitions. `copy-block-transition` requires a saved dynamic-caption display as its template.
 
 Use `skills/camtasia-project/scripts/captions.py` for plain closed cues, existing
 plain and native RTF caption text, recognized source-word corrections, root or Group clock mapping/retiming,
@@ -541,6 +545,8 @@ cue boundaries, clearing and highlighted words. MP4 uses burned-in text.
 Smart Player CC delivery is out of scope.
 
 ## Annotation JSON editing
+
+A callout donor for `--template-project` can come from [`native_lua.py donor --callout`](native-lua.md#native-donor-projects).
 
 Use `skills/camtasia-project/scripts/annotations.py` for construction from a standalone native Callout,
 Unicode text/rich properties, per-range styling, substring edits, timed rich-style
@@ -731,6 +737,8 @@ cross-host dependency closure.
 
 ## Behavior JSON editing
 
+A callout-owner behavior donor for `--template-project` can come from [`native_lua.py donor --behavior`](native-lua.md#native-donor-projects).
+
 Use `skills/camtasia-project/scripts/behaviors.py` to construct a behavior from a
 saved native template, edit existing phase timing/static parameters, bypass it,
 or remove it. Its module docstring, `OWNERS`, `NAMES`, `PHASE_NAMES`, `PHASE_ATTRIBUTES`,
@@ -781,6 +789,8 @@ save/reopen/export checks. Verify requested entry, center and exit behavior;
 text glyph ordering and new parameter combinations retain their own checks.
 
 ## Visual-effect JSON editing
+
+A callout-owner effect donor for `--template-project` can come from [`native_lua.py donor --effect`](native-lua.md#native-donor-projects).
 
 Use `scripts/effects.py` for construction from a saved native template, existing
 static scalar edits, bypass and removal. Its module docstring, `require_native`,

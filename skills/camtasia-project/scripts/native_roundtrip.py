@@ -49,7 +49,7 @@ def editor_recovery(error: str = "") -> str:
 
 
 def select_editor(
-    document: dict[str, Any], health: dict[str, Any], requested: Path | None = None
+    document: dict[str, Any] | None, health: dict[str, Any], requested: Path | None = None
 ) -> dict[str, Any]:
     """Resolve the sole running Mac editor without launching an application."""
     editors = health.get("editorProcesses")
@@ -94,11 +94,11 @@ def select_editor(
             "the running editor is not the verified native build; "
             "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a`"
         )
-    if document.get("version") != "10.0":
+    if document is not None and document.get("version") != "10.0":
         raise ValueError(
             f"the project format does not match this verified authoring build. {SUPPORTED_PROJECT}"
         )
-    if (
+    if document is not None and (
         not project.is_native_format10(document)
         or document["authoringClientName"]["version"] != app_version
     ):

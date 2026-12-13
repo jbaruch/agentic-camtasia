@@ -62,6 +62,12 @@ you are authorized to perform.
 osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<absolute-project-path>" "<absolute-editor-app-path>"
 ```
 
+The donor session uses `new` to create the scratch document and return its
+window ID and project ID. `save-new` and `discard-new` take the window ID and
+project ID as the fourth and fifth arguments. They act only when exactly one
+untitled document with both IDs is open. Otherwise they report `ownership
+unverified` and leave the document open.
+
 `empty` checks that there are zero open documents.
 `check` verifies the only open document's path without modifying it. `save` saves
 and closes it. `discard` closes it without saving. A successful call exits 0
@@ -75,6 +81,37 @@ refusals, verify the arguments, app and document state with the
 before retrying. Use
 `open -a "<absolute-editor-app-path>" "<absolute-project-path>"` to open a
 project for direct Lua or AppleScript work.
+
+## Native donor projects
+
+Run `native_lua.py donor --output NEW.cmproj` with exactly one of `--effect NAME`,
+`--behavior NAME`, `--transition NAME`, or `--callout NAME`. Use a native
+inventory name for effects, behaviors and transitions. For callouts, use the
+filename stem from the running editor's `Contents/Resources/AnnotationsBin/Callout`,
+such as `32-basic-speech-bubble`. The output must be a new bundle in an existing
+directory. The usual `--editor-app` and `--timeout` overrides apply.
+
+The session requires the sole Camtasia Mac 2027.0.2 editor with zero open
+documents and agentic workflows enabled. It creates an untitled document,
+adds a callout and the requested object, saves the new bundle, and closes it.
+Effect, behavior and transition donors use a two-second source-free callout at
+timeline zero. Transition donors have a one-second incoming transition. The
+command takes no target project. Inspect the saved donor for Camtasia-assigned
+clip IDs before passing it to a JSON helper. That helper's compatibility checks
+still apply, including matching effect or behavior owner types and any required
+owner clocks.
+
+Success prints JSON with the bundle path in `candidate`, the digest of its
+`project.tscproj` in `candidateSha256`, the editor identity, the requested kind
+and name, and the insertion and project validation results. Rendering requires
+a separate check. Exit 2 reports argument syntax errors. Exit 1 reports a
+refusal or native failure, including an existing output, missing preset,
+unsupported editor, failed insertion or invalid save. The session attempts to
+close its scratch document unsaved after a confirmed no-op, Lua error, save
+failure or late output collision. It preserves any existing output. If Lua
+execution or an Apple event fails without a confirmed outcome, or the session
+cannot verify and close its scratch document, preserve the document and any output and follow the
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
 ## Object model
 

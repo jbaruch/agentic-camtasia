@@ -14,7 +14,12 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import annotations  # noqa: E402
+import behaviors  # noqa: E402
+import effects  # noqa: E402
 import native_lua  # noqa: E402
+import project  # noqa: E402
+import transitions  # noqa: E402
 
 TICKS = 705600000
 
@@ -52,6 +57,114 @@ def document(*lanes: list[dict]) -> dict:
             }
         },
     }
+
+
+def donor_document(kind: str) -> dict:
+    # Observed in Camtasia Mac 2027.0.2, build 2027.147.
+    clip = media(
+        2,
+        0,
+        2 * TICKS,
+        mediaStart=0,
+        mediaDuration=2 * TICKS,
+        scalar=1,
+        parameters={f"geometryCrop{index}": 0.0 for index in range(4)},
+        attributes={"ident": "", "autoRotateText": True},
+        effects=[],
+    )
+    clip["def"] = {
+        "kind": "remix",
+        "shape": "speech-bubble2",
+        "style": "basic",
+        "text": "ABC",
+        "width": 350.0,
+        "height": 180.0,
+    }
+    doc = document([], [], [clip])
+    doc.update(width=1920.0, height=1080.0)
+    if kind == "effect":
+        clip["effects"].append(
+            {
+                "effectName": "ColorAdjustment",
+                "bypassed": False,
+                "category": "categoryVisualEffects",
+                "parameters": {
+                    "brightness": 0.64,
+                    "contrast": 3.98,
+                    "saturation": 0.0,
+                    "channel": 0,
+                    "shadowRampStart": 0.0,
+                    "shadowRampEnd": 0.0,
+                    "highlightRampStart": 1.0,
+                    "highlightRampEnd": 1.0,
+                },
+            }
+        )
+    elif kind == "behavior":
+        fade_phase = {
+            "type": 0,
+            "characterOrder": 6,
+            "offsetBetweenCharacters": 35280000,
+            "suggestedDurationPerCharacter": TICKS,
+            "overlapProportion": 0,
+            "movement": 0,
+            "springDamping": 5.0,
+            "springStiffness": 50.0,
+            "bounceBounciness": 0.45,
+        }
+        clip["effects"].append(
+            {
+                "_type": "GenericBehaviorEffect",
+                "effectName": "fade",
+                "bypassed": False,
+                "start": 0,
+                "duration": 2 * TICKS,
+                "in": {"attributes": dict(fade_phase, name="fadeIn")},
+                "center": {
+                    "attributes": {
+                        "name": "none",
+                        "type": 0,
+                        "characterOrder": 6,
+                        "offsetBetweenCharacters": 0,
+                        "secondsPerLoop": 1,
+                        "numberOfLoops": -1,
+                        "delayBetweenLoops": 0,
+                    }
+                },
+                "out": {"attributes": dict(fade_phase, name="fadeOut")},
+            }
+        )
+    elif kind == "transition":
+        lane = doc["timeline"]["sceneTrack"]["scenes"][0]["csml"]["tracks"][2]
+        lane["transitions"] = [
+            {
+                "name": "FourColorWipe",
+                "duration": TICKS,
+                "rightMedia": 2,
+                "attributes": {
+                    "Angle": 0.0,
+                    "Color0-blue": 0.686274509803922,
+                    "Color0-green": 0.345098039215686,
+                    "Color0-red": 0.498039215686275,
+                    "Color1-blue": 0.92156862745098,
+                    "Color1-green": 0.772549019607843,
+                    "Color1-red": 0.392156862745098,
+                    "Color2-blue": 0.541176470588235,
+                    "Color2-green": 0.301960784313725,
+                    "Color2-red": 0.909803921568627,
+                    "Color3-blue": 0.149019607843137,
+                    "Color3-green": 0.701960784313725,
+                    "Color3-red": 0.996078431372549,
+                    "Width": 400.0,
+                    "bypass": False,
+                    "reverse": False,
+                    "trivial": False,
+                    "useAudioPreRoll": False,
+                    "useVisualPreRoll": True,
+                },
+            }
+        ]
+    return doc
 
 
 def observed(lane: int, position: int, start: int, duration: int, **extra) -> dict:
@@ -624,6 +737,7 @@ class SessionTests(unittest.TestCase):
         server.write_text("#!/bin/sh\n")
         server.chmod(0o755)
         self.actions: list[str] = []
+        self.run_document_action = native_lua.applescript
         health = {"privacyService": {"pid": 1}, "editorPids": [7]}
         self.validate = self.enterContext(
             patch.object(native_lua.project, "validate", return_value={"ok": True})
@@ -637,9 +751,9 @@ class SessionTests(unittest.TestCase):
             self.enterContext(patch.object(target, name, return_value=value))
         self.enterContext(patch.object(native_lua, "applescript", side_effect=self.record))
 
-    def record(self, action: str, *_: object) -> bool:
+    def record(self, action: str, *_: object) -> bool | str:
         self.actions.append(action)
-        return True
+        return "42 73" if action == "new" else True
 
     def test_an_invalid_project_refuses_before_camtasia_is_touched(self) -> None:
         self.validate.return_value = {"ok": False, "errors": ["duplicate sibling track index 1"]}
@@ -772,6 +886,126 @@ class SessionTests(unittest.TestCase):
         self.assertEqual((result, editor["pid"]), ({"after": 1}, 7))
         self.assertEqual(self.actions, ["empty", "save"])
 
+    def test_fresh_donor_saves_the_only_new_document_without_opening_a_project(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        body = "finish({before = 0, after = 1})"
+
+        def reply(_server: Path, script: Path, _timeout: float) -> str:
+            self.assertTrue(script.read_text().endswith(body))
+            return native_lua.SENTINEL + '{"before": 0, "after": 1}'
+
+        with (
+            patch.object(native_lua, "open_document") as opener,
+            patch.object(native_lua, "call_mcp", side_effect=reply),
+        ):
+            result, _ = native_lua.session(output, lambda _app: body, True, None, 5)
+        self.assertEqual(result["after"], 1)
+        self.assertEqual(self.actions, ["empty", "new", "save-new"])
+        opener.assert_not_called()
+
+    def test_fresh_donor_discards_a_confirmed_noop_and_preserves_uncertain_state(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        for reply, message, actions in (
+            (
+                native_lua.SENTINEL + '{"before": 0, "after": 0}',
+                "Scratch document closed",
+                ["discard-new"],
+            ),
+            (
+                "unknown effect\n\n--- stderr ---\nLua output",
+                "Scratch document closed",
+                ["discard-new"],
+            ),
+            ("Timed out", "Preserve.*the document state", []),
+            (native_lua.SENTINEL + "{", "Preserve.*the document state", []),
+            ("", "Preserve.*the document state", []),
+        ):
+            with (
+                self.subTest(reply=reply),
+                patch.object(native_lua, "call_mcp", return_value=reply),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                self.actions.clear()
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            self.assertEqual(self.actions, ["empty", "new", *actions])
+
+    def test_fresh_donor_refuses_to_run_lua_without_both_ids(self) -> None:
+        output = self.project.with_suffix(".cmproj")
+        for reply in ("42\n", "42 0\n", "42 untitled\n"):
+            self.actions.clear()
+
+            def run(command, **_):
+                action = command[2]
+                self.record(action)
+                self.assertEqual(
+                    command[3:], [str(output), str(self.project.parent / "Camtasia.app")]
+                )
+                return subprocess.CompletedProcess(command, 0, reply if action == "new" else "", "")
+
+            with (
+                self.subTest(reply=reply),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(native_lua, "call_mcp") as mcp,
+                self.assertRaisesRegex(ValueError, "ownership unverified"),
+            ):
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            mcp.assert_not_called()
+            self.assertEqual(self.actions, ["empty", "new"])
+
+    def test_donor_save_failure_and_late_collision_require_both_captured_ids(self) -> None:
+        for failure, cleanup_failure, cleanup_attempted in (
+            ("The file couldn’t be saved. (9100)", "", True),
+            ("Donor output already exists; choose a new bundle (9100)", "", True),
+            (
+                "The file couldn’t be saved. (9100)",
+                "Donor ownership unverified. Preserve the open document state",
+                True,
+            ),
+            ("AppleEvent timed out. (-1712)", "", False),
+        ):
+            output = self.project.with_suffix(".cmproj")
+            self.actions.clear()
+
+            def run(command, **_):
+                action = command[2]
+                self.record(action)
+                if action == "new":
+                    return subprocess.CompletedProcess(command, 0, "42 73\n", "")
+                if action == "save-new":
+                    self.assertEqual(command[5:], ["42", "73"])
+                    output.write_bytes(b"preserved output")
+                    return subprocess.CompletedProcess(command, 1, "", failure)
+                if action == "discard-new":
+                    self.assertEqual(command[5:], ["42", "73"])
+                    if cleanup_failure:
+                        return subprocess.CompletedProcess(command, 1, "", cleanup_failure)
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with (
+                self.subTest(failure=failure, cleanup_failure=cleanup_failure),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(
+                    native_lua,
+                    "call_mcp",
+                    return_value=native_lua.SENTINEL + '{"before":0,"after":1}',
+                ),
+                self.assertRaises(ValueError) as raised,
+            ):
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            self.assertEqual(
+                self.actions, ["empty", "new", "save-new"] + ["discard-new"] * cleanup_attempted
+            )
+            self.assertIn(failure, str(raised.exception))
+            if cleanup_failure:
+                self.assertIn(cleanup_failure, str(raised.exception))
+            self.assertEqual(
+                "Scratch document closed" in str(raised.exception),
+                cleanup_attempted and not cleanup_failure,
+            )
+            self.assertEqual(output.read_bytes(), b"preserved output")
+
 
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -787,6 +1021,135 @@ class CommandTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
+
+    def test_donor_generates_native_lua_and_reports_the_saved_bundle(self) -> None:
+        app = self.root / "Camtasia.app"
+        callouts = app / "Contents/Resources/AnnotationsBin/Callout"
+        callouts.mkdir(parents=True)
+        for stem in (native_lua.DONOR_ANCHOR, "custom"):
+            (callouts / f"{stem}.json").write_text('{"text":"bubble"}')
+        for kind, name, statement in (
+            (
+                "effect",
+                "ColorAdjustment",
+                f"P:createEffect({native_lua.lua_string('ColorAdjustment')})",
+            ),
+            ("behavior", "fade", f"P:createBehaviorEffect({native_lua.lua_string('fade')})"),
+            (
+                "transition",
+                "FourColorWipe",
+                f"P:createTransition({native_lua.lua_string('FourColorWipe')}, P.editFPS)",
+            ),
+            ("callout", "custom", "finish({before = 0, after = 1})"),
+        ):
+
+            def fake_save(path, body, save, _editor, _timeout):
+                script = body(app)
+                self.assertIn("P:createCalloutFromJsonWithDuration(", script)
+                self.assertIn(statement, script)
+                self.assertNotIn("createMedia", script)
+                self.assertTrue(save)
+                path.mkdir()
+                (path / "project.tscproj").write_text(json.dumps(donor_document(kind)))
+                return {"before": 0, "after": 1}, {"app": str(app)}
+
+            output = self.root / f"{kind}.cmproj"
+            with (
+                self.subTest(kind=kind),
+                patch.object(native_lua, "session", side_effect=fake_save),
+            ):
+                code, report = self.run_main("donor", "--output", str(output), f"--{kind}", name)
+                self.assertEqual((code, report["kind"], report["name"]), (0, kind, name))
+                self.assertEqual(report["candidate"], str(output))
+                self.assertTrue(report["validation"]["ok"])
+                self.assertFalse(report["renderVerified"])
+
+    def test_json_helpers_add_from_native_saved_donors(self) -> None:
+        base = self.root / "base.tscproj"
+        base.write_text(json.dumps(donor_document("callout")))
+        for kind, helper, args in (
+            (
+                "effect",
+                effects,
+                ["--clip-id", "2", "--effect", "ColorAdjustment", "--template-clip-id", "2"],
+            ),
+            (
+                "behavior",
+                behaviors,
+                ["--clip-id", "2", "--behavior", "fade", "--template-clip-id", "2"],
+            ),
+            (
+                "transition",
+                transitions,
+                ["--right-id", "2", "--duration", "1", "--template-index", "0"],
+            ),
+            (
+                "callout",
+                annotations,
+                ["--track", "0:0", "--new-clip-id", "3", "--template-clip-id", "2"],
+            ),
+        ):
+            with self.subTest(kind=kind):
+                donor = self.root / f"{kind}-donor.tscproj"
+                donor.write_text(json.dumps(donor_document(kind)))
+                output = self.root / f"{kind}.tscproj"
+                template, _ = project.load(donor)
+                diagnostics = io.StringIO()
+                with (
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(diagnostics),
+                ):
+                    code = helper.main(
+                        [
+                            "add",
+                            str(base),
+                            "--template-project",
+                            str(donor),
+                            "--output",
+                            str(output),
+                            *args,
+                        ]
+                    )
+                self.assertEqual(code, 0, diagnostics.getvalue())
+                candidate, _ = project.load(output)
+                validation = project.validate(candidate, output.parent)
+                self.assertTrue(validation["ok"], validation["errors"])
+                tracks = project.scene_tracks(candidate)[0]
+                donor_track = project.scene_tracks(template)[0][2]
+                if kind == "callout":
+                    self.assertEqual(tracks[0]["medias"], [dict(donor_track["medias"][0], id=3)])
+                elif kind == "transition":
+                    self.assertEqual(tracks[2]["transitions"], donor_track["transitions"])
+                else:
+                    self.assertEqual(
+                        tracks[2]["medias"][0]["effects"], donor_track["medias"][0]["effects"]
+                    )
+
+    def test_donor_refuses_bad_arguments_before_native_work(self) -> None:
+        output = self.root / "existing.cmproj"
+        output.mkdir()
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main("donor", "--output", str(output), "--effect", "Sepia")
+            self.assertEqual(code, 1)
+            self.assertIn("choose a new", report["error"])
+            fresh = self.root / "fresh.cmproj"
+            code, report = self.run_main("donor", "--output", str(fresh), "--effect", "")
+            self.assertEqual(code, 1)
+            self.assertIn("supply a native name", report["error"])
+            for flags in (("--effect",), ("--animation", "missing"), ()):
+                with (
+                    self.subTest(flags=flags),
+                    self.assertRaises(SystemExit) as raised,
+                    contextlib.redirect_stderr(io.StringIO()),
+                ):
+                    native_lua.main(["donor", "--output", str(fresh), *flags])
+                self.assertEqual(raised.exception.code, 2)
+            session.assert_not_called()
+
+    def test_donor_refuses_an_unknown_or_path_based_callout_name(self) -> None:
+        for name in ("missing", "../custom"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
+                native_lua.donor_body("callout", name, self.root)
 
     def test_readback_fails_on_a_mismatch(self) -> None:
         with patch.object(native_lua, "session", return_value=([], {"app": "x"})):
