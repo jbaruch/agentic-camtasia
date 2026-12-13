@@ -35,8 +35,9 @@ save, so read IDs again from the candidate.
 
 readback compares Camtasia's loaded view of each top-level clip (lane, start,
 duration, scalar translation/scale/crop, effect and visual-animation counts)
-with the JSON and reports mismatches; it catches documents Camtasia accepts but
-reads differently. inventory lists the build's visual and audio effects with
+with the JSON and reports mismatches such as clips that are retimed or missing.
+Effect identifiers can survive load and save even if the renderer omits them.
+inventory lists the build's visual and audio effects with
 parameter types, limits and defaults, behaviors, transitions by category,
 canned animations and dynamic-caption styles. frame renders one composited
 frame (whole-tick time) to a new PNG through Camtasia.outputSingleFrame.
@@ -163,7 +164,7 @@ def top_clips(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Top-level clips in Lua order: 1-based lane, 1-based position, ID and timing."""
     clips = []
     for lane_index, lane in enumerate(lanes(doc), start=1):
-        medias = sorted(lane.get("medias", []), key=lambda m: m["start"])
+        medias = sorted(lane.get("medias", []), key=lambda m: project.number(m["start"]))
         for position, media in enumerate(medias, start=1):
             clips.append(
                 {
@@ -217,7 +218,14 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
         # (references/animations.md); timing and effects stay on the wrapper.
         owner = media.get("video") if media.get("_type") == "UnifiedMedia" else media
         owner = owner if isinstance(owner, dict) else {}
-        parameters = owner.get("parameters") or {}
+        parameters = owner.get("parameters")
+        tracks = owner.get("animationTracks")
+        where = f"lane {c['lane']} clip {c['position']} (id {c['id']})"
+        if parameters is not None and not isinstance(parameters, dict):
+            raise ValueError(f"{where}: correct parameters to a JSON object before readback")
+        if tracks is not None and not isinstance(tracks, dict):
+            raise ValueError(f"{where}: correct animationTracks to a JSON object before readback")
+        parameters = parameters or {}
         geometry = {}
         for key, name in GEOMETRY.items():
             value = scalar(parameters.get(key, GEOMETRY_DEFAULTS.get(key, 0.0)))
@@ -228,10 +236,10 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "lane": c["lane"],
                 "position": c["position"],
                 "id": c["id"],
-                "start": media["start"],
-                "duration": media["duration"],
+                "start": project.number(media["start"]),
+                "duration": project.number(media["duration"]),
                 "effects": len(media.get("effects") or []),
-                "visualAnimations": len((owner.get("animationTracks") or {}).get("visual") or []),
+                "visualAnimations": len((tracks or {}).get("visual") or []),
                 "geometry": geometry,
             }
         )

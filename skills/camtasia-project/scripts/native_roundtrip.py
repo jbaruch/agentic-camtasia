@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Back up a closed candidate, then save/close/reopen it through Camtasia.
 
-macOS only. Native save acceptance does not certify rendered behavior or absence
-of an unsupported-feature warning. Check the headless MP4 from export.py.
+macOS only. Lua readback compares loaded top-level clip lanes, timing, geometry,
+and effect and animation counts with the original JSON. Use --schema with the
+pinned upstream schema to audit the saved JSON against the matching build's
+profile, including effect identifiers. Without it, schemaAudit is null.
+Check the headless MP4 from export.py for rendered behavior.
 The AppleScript touches only the document whose file URL matches the candidate.
 """
 
@@ -19,6 +22,8 @@ from typing import Any
 
 import project
 import native_health
+
+SCHEMA_ERROR_LIMIT = 10
 
 
 SUPPORTED_BUILD = ("2027.0.2", "2027.147")
@@ -106,7 +111,9 @@ def select_editor(
     return {"app": str(application), "pid": editor["pid"], "version": identity["version"]}
 
 
-def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
+def roundtrip(
+    path: Path, editor_app: Path | None = None, *, schema_path: Path | None = None
+) -> dict[str, Any]:
     path = path.resolve()
     target = project.project_file(path)
     before, raw = project.load(target)
@@ -118,6 +125,25 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
     project.ensure_closed(target)
     health_before = native_health.require_healthy()
     editor = select_editor(before, health_before, editor_app)
+    schema = profile = None
+    if schema_path is not None:
+        try:
+            import schema_audit
+            from jsonschema.exceptions import SchemaError
+        except ModuleNotFoundError as exc:
+            if exc.name != "jsonschema":
+                raise
+            raise ValueError(
+                "--schema requires jsonschema; install the verification extra"
+            ) from exc
+        try:
+            schema = schema_audit.read_schema(schema_path, require_pinned=True)
+            profile = schema_audit.read_profile(f"mac-{editor['version']}")
+        except (OSError, ValueError, SchemaError) as exc:
+            raise ValueError(
+                f"cannot load {schema_path}; use the pinned schema from fetch: {exc}"
+            ) from exc
+        schema_audit.require_matching_profile(before, profile)
     backup = target.with_name(f"{target.stem}.before-native-{project.digest(raw)}.tscproj")
     try:
         with backup.open("xb") as stream:
@@ -177,8 +203,53 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
             f"native save changed the editor/format identity. {backup_notice} {editor_recovery()}"
         )
     after_report = project.validate(after, target.parent)
+    readback = {"clips": None, "mismatches": []}
+    if after_report["ok"]:
+        # Lua sessions use select_editor from this module.
+        import native_lua
+
+        try:
+            # Preserve the original clip expectations across Camtasia's save.
+            loaded = native_lua.readback(
+                path,
+                before,
+                argparse.Namespace(
+                    editor_app=Path(editor["app"]), timeout=native_lua.DEFAULT_TIMEOUT
+                ),
+            )
+            if loaded["editor"] != editor:
+                raise ValueError("the editor instance changed before Lua readback")
+            health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
+            if editor["pid"] not in health_after["editorPids"]:
+                raise ValueError("the editor instance changed during native verification")
+            readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
+        except (OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError) as exc:
+            recovery = editor_recovery(str(exc))
+            detail = str(exc).removesuffix(recovery).rstrip()
+            raise ValueError(
+                f"native save succeeded but loaded-state readback failed: {detail} "
+                f"{backup_notice} {recovery}"
+            ) from exc
+    schema_result = None
+    if schema is not None:
+        import schema_audit
+        from jsonschema.exceptions import SchemaError
+
+        try:
+            audited = schema_audit.audit(after, schema, profile)
+        except (KeyError, ValueError, SchemaError) as exc:
+            raise ValueError(
+                f"native save succeeded but the schema audit could not complete: {exc}. "
+                f"{backup_notice}"
+            ) from exc
+        errors = audited["errors"] + [
+            {"message": message} for message in audited["nativeCompatibilityErrors"]
+        ]
+        schema_result = {"ok": audited["ok"], "errors": errors[:SCHEMA_ERROR_LIMIT]}
     return {
-        "ok": after_report["ok"],
+        "ok": after_report["ok"]
+        and not readback["mismatches"]
+        and (schema_result is None or schema_result["ok"]),
         "candidate": str(path),
         "editor": editor,
         "backup": str(backup),
@@ -189,6 +260,8 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         "nativeHealth": {"before": health_before, "after": health_after},
         "authoringClient": after.get("authoringClientName"),
         "validation": after_report,
+        "readback": readback,
+        "schemaAudit": schema_result,
         "next": "Render with export.py and inspect the decoded MP4 for the requested behavior.",
     }
 
@@ -197,11 +270,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--editor-app", type=Path, help="Require this exact running Camtasia .app")
+    parser.add_argument(
+        "--schema", type=Path, help="Audit the saved project with this pinned schema"
+    )
     args = parser.parse_args(argv)
     try:
-        result = roundtrip(args.candidate, args.editor_app)
+        result = roundtrip(args.candidate, args.editor_app, schema_path=args.schema)
         print(json.dumps(result))
-        return 0 if result["validation"]["ok"] else 1
+        if result["ok"]:
+            return 0
+        mismatches = result["readback"]["mismatches"]
+        if mismatches:
+            failure = f"loaded-state mismatch ({mismatches[0]}); inspect readback.mismatches"
+        elif result["schemaAudit"] is not None and not result["schemaAudit"]["ok"]:
+            failure = "schema audit failed; inspect schemaAudit.errors"
+        else:
+            failure = "saved project validation failed; inspect validation"
+        print(
+            f"Native roundtrip: {failure}. Preserve the backup at {result['backup']}",
+            file=sys.stderr,
+        )
+        return 1
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Native roundtrip: {exc}", file=sys.stderr)
         print(json.dumps({"ok": False, "error": str(exc)}))

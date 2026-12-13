@@ -46,6 +46,15 @@ def read_document(path: Path) -> dict[str, Any]:
     return load(path)[0]
 
 
+def read_schema(path: Path, *, require_pinned: bool) -> dict[str, Any]:
+    raw = path.read_bytes()
+    schema = json.loads(raw)
+    jsonschema.Draft7Validator.check_schema(schema)
+    if require_pinned and hashlib.sha256(raw).hexdigest() != UPSTREAM_SHA256:
+        raise ValueError("profile requires the reviewed upstream schema hash; run fetch")
+    return schema
+
+
 def read_profile(name: str) -> dict[str, Any]:
     return read_document(PROFILE_FILES[name])
 
@@ -160,20 +169,24 @@ def group_caption_schema_view(doc: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def require_matching_profile(doc: dict[str, Any], profile: dict[str, Any]) -> None:
+    match = profile["appliesTo"]
+    if (
+        doc.get("version") != match["formatVersion"]
+        or doc.get("authoringClientName") != match["authoringClient"]
+    ):
+        raise ValueError(
+            "compatibility profile does not match this document's editor build and format"
+        )
+
+
 def audit(
     doc: dict[str, Any], schema: dict[str, Any], profile: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     raw_errors = errors_for(schema, doc)
     corrected_errors = raw_errors
     if profile is not None:
-        match = profile["appliesTo"]
-        if (
-            doc.get("version") != match["formatVersion"]
-            or doc.get("authoringClientName") != match["authoringClient"]
-        ):
-            raise ValueError(
-                "compatibility profile does not match this document's editor build and format"
-            )
+        require_matching_profile(doc, profile)
         checked = group_caption_schema_view(doc) if is_native_format10(doc) else doc
         corrected_errors = errors_for(apply_profile(schema, profile), checked)
     hazards = native_hazards(doc) + nonfinite_errors(doc)
@@ -217,14 +230,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "fetch":
             print(json.dumps(fetch_schema(args.out)))
             return 0
-        raw = args.schema.read_bytes()
-        schema = json.loads(raw)
-        jsonschema.Draft7Validator.check_schema(schema)
-        profile = None
-        if args.profile:
-            if hashlib.sha256(raw).hexdigest() != UPSTREAM_SHA256:
-                raise ValueError("profile requires the reviewed upstream schema hash; run fetch")
-            profile = read_profile(args.profile)
+        schema = read_schema(args.schema, require_pinned=bool(args.profile))
+        profile = read_profile(args.profile) if args.profile else None
         reports = []
         for path in args.projects:
             report = audit(read_document(path), schema, profile)

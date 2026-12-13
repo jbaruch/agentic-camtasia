@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import plistlib
@@ -11,8 +13,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import native_lua  # noqa: E402
 import native_roundtrip  # noqa: E402
 import project  # noqa: E402
+import schema_audit  # noqa: E402
 
 
 class NativeRoundtripTests(unittest.TestCase):
@@ -33,6 +37,7 @@ class NativeRoundtripTests(unittest.TestCase):
         self.raw = json.dumps(self.doc).encode()
         self.target.write_bytes(self.raw)
         self.app = self.make_editor("Camtasia 2027.app", "2027.0.2", "2027.147")
+        self.editor = {"app": str(self.app.resolve()), "pid": 731, "version": "2027.0.2"}
         self.health_report = self.editor_health(self.app)
         health = patch.object(
             native_roundtrip.native_health,
@@ -80,12 +85,321 @@ class NativeRoundtripTests(unittest.TestCase):
         with (
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", side_effect=native),
+            patch.object(native_lua, "session", return_value=([], self.editor)),
         ):
             result = native_roundtrip.roundtrip(self.bundle)
         self.assertTrue(result["saveReopen"])
         self.assertFalse(result["renderVerified"])
         self.assertNotEqual(result["beforeSha256"], result["afterSha256"])
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
+        self.assertEqual(result["readback"], {"clips": 0, "mismatches": []})
+        self.assertIsNone(result["schemaAudit"])
+
+    def test_invalid_saved_candidate_skips_readback(self) -> None:
+        def save(args, **kwargs):
+            self.target.write_text(json.dumps(dict(self.doc, timeline={})))
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run", side_effect=save),
+            patch.object(native_lua, "session") as session,
+        ):
+            result = native_roundtrip.roundtrip(self.bundle)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["validation"]["ok"])
+        self.assertEqual(result["readback"], {"clips": None, "mismatches": []})
+        session.assert_not_called()
+
+    def test_readback_timeout_preserves_open_document_and_names_backup(self) -> None:
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], 0, str(self.bundle), ""),
+            ),
+            patch.object(
+                native_lua, "preflight", return_value=(self.health_report, self.editor, self.app)
+            ),
+            patch.object(native_lua, "open_document"),
+            patch.object(
+                native_lua, "call_mcp", side_effect=subprocess.TimeoutExpired("CamtasiaMCP", 60)
+            ),
+            patch.object(native_lua, "applescript") as document_command,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle)])
+        document_command.assert_not_called()
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("timed out", error)
+        self.assertEqual(error.count(native_roundtrip.editor_recovery()), 1)
+        self.assertNotIn("inspect Camtasia before retrying", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
+
+    def test_readback_os_error_names_retained_original_backup(self) -> None:
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], 0, str(self.bundle), ""),
+            ),
+            patch.object(native_lua, "readback", side_effect=OSError("readback I/O failed")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("loaded-state readback failed: readback I/O failed", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
+
+    def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
+        for case in ("matches", "retimed clip", "invalid reply row", "missing reply field"):
+            with self.subTest(case=case):
+                clip = {
+                    "id": 5,
+                    "_type": "Callout",
+                    "start": 0,
+                    "duration": 100,
+                    "mediaStart": 0,
+                    "mediaDuration": 100,
+                    "scalar": 1,
+                }
+                doc = dict(
+                    self.doc,
+                    version="10.0",
+                    authoringClientName=dict(self.doc["authoringClientName"], version="2027.0.2"),
+                    timeline={
+                        "sceneTrack": {"scenes": [{"csml": {"tracks": [{"medias": [clip]}]}}]}
+                    },
+                )
+                raw = json.dumps(doc).encode()
+                self.target.write_bytes(raw)
+
+                def save(args, **kwargs):
+                    # Model clip retiming during save, plus the normal ID renumbering.
+                    clip["id"] = 6
+                    if case == "retimed clip":
+                        clip["duration"] = 90
+                    self.target.write_text(json.dumps(doc))
+                    return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
+
+                def reopen(*args):
+                    saved, _ = project.load(self.target)
+                    self.assertEqual(native_lua.top_clips(saved)[0]["id"], 6)
+                    if case == "invalid reply row":
+                        return [None], self.editor
+                    if case == "missing reply field":
+                        return [{"lane": 1}], self.editor
+                    return native_lua.expected(saved), self.editor
+
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch.object(project, "ensure_closed"),
+                    patch.object(native_roundtrip.subprocess, "run", side_effect=save),
+                    patch.object(native_lua, "session", side_effect=reopen),
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    status = native_roundtrip.main([str(self.bundle)])
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(status, 0 if case == "matches" else 1)
+                self.assertEqual(result["ok"], case == "matches")
+                if case in ("invalid reply row", "missing reply field"):
+                    self.assertIn("loaded-state readback failed", result["error"])
+                    self.assertIn(result["error"], stderr.getvalue())
+                    backup = self.target.with_name(
+                        f"{self.target.stem}.before-native-{project.digest(raw)}.tscproj"
+                    )
+                    self.assertIn(str(backup), result["error"])
+                    self.assertEqual(backup.read_bytes(), raw)
+                else:
+                    self.assertTrue(result["saveReopen"])
+                    self.assertTrue(result["validation"]["ok"])
+                    self.assertEqual(result["readback"]["clips"], 1)
+                    self.assertEqual(
+                        result["readback"]["mismatches"],
+                        ["lane 1 clip 1 (id 5): duration JSON 100 vs Camtasia 90"]
+                        if case == "retimed clip"
+                        else [],
+                    )
+                    if case == "retimed clip":
+                        self.assertIn(result["readback"]["mismatches"][0], stderr.getvalue())
+                        self.assertIn(result["backup"], stderr.getvalue())
+
+    def test_schema_audit_checks_saved_effect_id_when_loaded_counts_match(self) -> None:
+        effect = {"effectName": "ColorAdjustment"}
+        clip = dict(
+            id=5,
+            _type="Callout",
+            start=0,
+            duration=100,
+            mediaStart=0,
+            mediaDuration=100,
+            scalar=1,
+            effects=[effect],
+        )
+        doc = dict(
+            self.doc,
+            version="10.0",
+            authoringClientName=dict(self.doc["authoringClientName"], version="2027.0.2"),
+            timeline={"sceneTrack": {"scenes": [{"csml": {"tracks": [{"medias": [clip]}]}}]}},
+        )
+        raw = json.dumps(doc).encode()
+        schema_path = Path(self.temp.name) / "schema.json"
+        effect_schema = {"properties": {"effectName": {"enum": ["ColorAdjustment"]}}}
+        clip_schema = {"properties": {"effects": {"items": {"$ref": "#/definitions/effect"}}}}
+        track_schema = {"properties": {"medias": {"items": clip_schema}}}
+        csml_schema = {"properties": {"tracks": {"items": track_schema}}}
+        scene_track_schema = {
+            "properties": {"scenes": {"items": {"properties": {"csml": csml_schema}}}}
+        }
+        timeline_schema = {"properties": {"sceneTrack": scene_track_schema}}
+        schema = {
+            "properties": {"timeline": timeline_schema},
+            "definitions": {"effect": effect_schema},
+        }
+        schema_bytes = json.dumps(schema).encode()
+        schema_path.write_bytes(schema_bytes)
+        profile_path = Path(self.temp.name) / "mac-2027.0.2-profile.json"
+        profile_path.write_text(
+            json.dumps(
+                {
+                    "id": "mac-2027.0.2-fixture",
+                    "appliesTo": {
+                        "formatVersion": doc["version"],
+                        "authoringClient": doc["authoringClientName"],
+                    },
+                    "changes": [
+                        {
+                            "operation": "append-enum",
+                            "path": ["definitions", "effect", "properties", "effectName", "enum"],
+                            "value": "Border",
+                        }
+                    ],
+                }
+            )
+        )
+
+        for effect_name, expected_status in (("Border", 0), ("ProbeUnknownEffect", 1)):
+            with self.subTest(effect_name=effect_name):
+                self.target.write_bytes(raw)
+
+                def save(args, **kwargs):
+                    effect["effectName"] = effect_name
+                    self.target.write_text(json.dumps(doc))
+                    return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
+
+                def reopen(*args):
+                    saved, _ = project.load(self.target)
+                    return native_lua.expected(saved), self.editor
+
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch.object(project, "ensure_closed"),
+                    patch.object(native_roundtrip.subprocess, "run", side_effect=save),
+                    patch.object(native_lua, "session", side_effect=reopen),
+                    patch.object(schema_audit, "PROFILE_FILES", {"mac-2027.0.2": profile_path}),
+                    patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(schema_bytes)),
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(status, expected_status)
+                self.assertEqual(result["ok"], expected_status == 0)
+                self.assertTrue(result["saveReopen"])
+                self.assertTrue(result["validation"]["ok"])
+                self.assertEqual(result["readback"], {"clips": 1, "mismatches": []})
+                audit = result["schemaAudit"]
+                self.assertEqual(audit["ok"], expected_status == 0)
+                if expected_status:
+                    self.assertIn("schema audit failed", stderr.getvalue())
+                    self.assertIn(result["backup"], stderr.getvalue())
+                    self.assertEqual(len(audit["errors"]), 1)
+                    self.assertTrue(audit["errors"][0]["path"].endswith("/effects/0/effectName"))
+                    self.assertIn(effect_name, audit["errors"][0]["message"])
+                else:
+                    self.assertEqual(audit["errors"], [])
+
+    def test_unpinned_schema_is_refused_before_backup_or_automation(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "requires the reviewed upstream schema hash"):
+                native_roundtrip.roundtrip(self.bundle, schema_path=schema_path)
+        run.assert_not_called()
+        self.assertFalse(list(self.bundle.glob("*.before-native-*")))
+
+    def test_schema_profile_mismatch_is_refused_before_backup_or_automation(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        self.doc["authoringClientName"]["build"] = "2027.147"
+        raw = json.dumps(self.doc).encode()
+        self.target.write_bytes(raw)
+
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run") as run,
+            patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("compatibility profile does not match", error)
+        self.assertIn(error, stderr.getvalue())
+        run.assert_not_called()
+        self.assertEqual(self.target.read_bytes(), raw)
+        self.assertFalse(list(self.bundle.glob("*.before-native-*")))
+
+    def test_missing_schema_profile_path_names_retained_original_backup(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        saved = json.dumps(dict(self.doc, title="Native save")).encode()
+
+        def save(args, **kwargs):
+            self.target.write_bytes(saved)
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run", side_effect=save),
+            patch.object(native_lua, "session", return_value=([], self.editor)),
+            patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(b"{}")),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("schema audit could not complete: 'definitions'", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertEqual(self.target.read_bytes(), saved)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (

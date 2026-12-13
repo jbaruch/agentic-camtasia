@@ -110,7 +110,10 @@ and with matching export settings.
 1. Prepare a closed, disposable candidate with resolved source paths. Start
    the exact editor using `open -a "<absolute-editor-app-path>"` if it is not
    already running. Use the sole editor with no other documents and complete
-   the [Lua setup](native-lua.md#enabling-it). Run the
+   the [Lua setup](native-lua.md#enabling-it). If other documents are open,
+   stop, change nothing and record the open-documents state as a residual.
+   If a prompt blocks automation, stop and record it as a residual with its
+   smallest probe. Run the
    [health preflight](#serialized-native-work-and-stability).
    Validate the `native_lua.applescript` document layer on the disposable
    candidate. Use its absolute path and the exact running app bundle.
@@ -137,6 +140,13 @@ and with matching export settings.
    python3 -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>" --editor-app "<absolute-editor-app-path>"
    ```
 
+   To include the saved-project audit, use the pinned schema from the
+   [schema baseline](#schema-baseline) and run this command instead.
+
+   ```bash
+   uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "<candidate>" --editor-app "<absolute-editor-app-path>" --schema "<schema-cache.json>"
+   ```
+
    The adapter takes a closed project or bundle and the running app path.
    It backs up the original JSON beside the project file and invokes the
    AppleScript for two open/save/close cycles. The AppleScript prints the
@@ -146,7 +156,19 @@ and with matching export settings.
    original-byte backup and the exact 2027 editor, with both cycles completed
    without UI interaction. Check the saved JSON for repairs, source-path
    changes or altered feature data. Read clip IDs again after saving.
-   Exit 1 reports a failed validation or invocation. For invocation errors,
+
+   After structural validation passes, the adapter reopens the saved candidate
+   for read-only Lua comparison against the original JSON. Confirm
+   `readback.clips` matches the original top-level clip count and
+   `readback.mismatches` is empty. Readback checks lanes, timing, scalar
+   geometry and counts of effects and visual animations. Only failed
+   post-save validation returns a null clip count and an empty mismatch list.
+   With `--schema`, require `schemaAudit.ok: true` for the saved JSON against
+   the exact-build profile. Without it, `schemaAudit` is null. Unknown effect
+   identifiers can survive readback and disappear at export.
+
+   Exit 1 reports failed validation, readback, audit or invocation. Mismatches
+   and audit failures retain `saveReopen: true`. For invocation errors,
    stdout carries `ok: false` and `error`, and stderr provides diagnostics.
    Correct structural and editor preflight errors. Preserve any named backup
    and follow the recovery procedure after a timeout or native failure.

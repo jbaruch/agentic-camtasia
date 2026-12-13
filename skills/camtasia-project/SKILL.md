@@ -103,7 +103,8 @@ authorized activation and relocation checks.
 Re-run inspection. Follow the loaded Camtasia Validation rule's non-UI editor
 checks. Use the matching Camtasia Mac 2027 build with no open documents.
 Follow the [native adapter procedure](references/native-verification.md#native-adapter-procedure)
-for backed-up save/reopen, Lua readback, seek-point frames and decoded local
+for backed-up save/reopen, Lua readback, optional saved-project schema audit,
+seek-point frames and decoded local
 MP4 picture and audio checks. Record refusals and mismatches. If a
 required non-UI route is missing, name the residual and its smallest probe.
 Report the project and backup paths, changes, schema results, native checks,

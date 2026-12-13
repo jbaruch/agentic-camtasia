@@ -83,6 +83,13 @@ class LocateTests(unittest.TestCase):
         self.assertEqual(clips, [(1, 1, 4), (1, 2, 9), (2, 1, 7)])
         self.assertEqual(native_lua.locate(doc, 9)["position"], 2)
 
+    def test_mixed_numeric_timing_matches_loaded_ticks_in_lane_order(self) -> None:
+        later = dict(media(9, 100, 50), start="100", duration="100/2")
+        rows = native_lua.expected(document([later, media(4, 0, 100)]))
+        self.assertEqual([row["id"] for row in rows], [4, 9])
+        loaded = [observed(1, 1, 0, 100), observed(1, 2, 100, 50)]
+        self.assertEqual(native_lua.compare(rows, loaded), [])
+
     def test_unknown_or_duplicate_clip_ids_refuse(self) -> None:
         doc = document([media(1, 0, TICKS), media(1, TICKS, TICKS)])
         for clip_id in (1, 5):
@@ -116,6 +123,15 @@ class ReadbackTests(unittest.TestCase):
         self.assertTrue(any("duration" in m for m in mismatches))
         self.assertTrue(any("xPosition JSON 10.0" in m for m in mismatches))
         self.assertTrue(any("effects JSON 1 vs Camtasia 0" in m for m in mismatches))
+
+    def test_readback_expectations_require_object_fields(self) -> None:
+        for field in ("parameters", "animationTracks"):
+            with self.subTest(field=field):
+                clip = media(3, 0, TICKS, **{field: [{}]})
+                with self.assertRaisesRegex(
+                    ValueError, rf"lane 1 clip 1 \(id 3\): correct {field} to a JSON object"
+                ):
+                    native_lua.expected(document([clip]))
 
     def test_missing_and_extra_clips_are_reported(self) -> None:
         rows = native_lua.expected(document([media(3, 0, TICKS)]))

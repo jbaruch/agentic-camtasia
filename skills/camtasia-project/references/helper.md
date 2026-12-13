@@ -293,7 +293,10 @@ For full upstream-schema checks and the tested compatibility profile, use
 `scripts/schema_audit.py` per [native verification](native-verification.md).
 For backed-up editor save/reopen checks, use `scripts/native_roundtrip.py`.
 Its structured result separates native save acceptance from rendered support.
-The result identifies the selected editor and includes before/after native health.
+The result identifies the selected editor and includes before/after native health,
+structural validation and Lua `readback` with clip count and mismatches.
+Pass `--schema` with the pinned schema to audit the saved JSON against the
+exact-build profile. Without it, `schemaAudit` is null.
 Use `open -a` for the matching build. If other documents are open, stop, change nothing and record the
 open-documents state as a residual. Follow
 the [native verification procedure](native-verification.md#serialized-native-work-and-stability)
