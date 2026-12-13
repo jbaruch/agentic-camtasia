@@ -37,6 +37,7 @@ class NativeRoundtripTests(unittest.TestCase):
         self.raw = json.dumps(self.doc).encode()
         self.target.write_bytes(self.raw)
         self.app = self.make_editor("Camtasia 2027.app", "2027.0.2", "2027.147")
+        self.editor = {"app": str(self.app.resolve()), "pid": 731, "version": "2027.0.2"}
         self.health_report = self.editor_health(self.app)
         health = patch.object(
             native_roundtrip.native_health,
@@ -84,20 +85,66 @@ class NativeRoundtripTests(unittest.TestCase):
         with (
             patch.object(project, "ensure_closed"),
             patch.object(native_roundtrip.subprocess, "run", side_effect=native),
+            patch.object(native_lua, "session", return_value=([], self.editor)),
         ):
             result = native_roundtrip.roundtrip(self.bundle)
         self.assertTrue(result["saveReopen"])
         self.assertFalse(result["renderVerified"])
         self.assertNotEqual(result["beforeSha256"], result["afterSha256"])
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
-        self.assertEqual(result["readback"], {"clips": None, "mismatches": []})
+        self.assertEqual(result["readback"], {"clips": 0, "mismatches": []})
         self.assertIsNone(result["schemaAudit"])
 
+    def test_invalid_saved_candidate_skips_readback(self) -> None:
+        def save(args, **kwargs):
+            self.target.write_text(json.dumps(dict(self.doc, timeline={})))
+            return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
+
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(subprocess, "run", side_effect=save),
+            patch.object(native_lua, "session") as session,
+        ):
+            result = native_roundtrip.roundtrip(self.bundle)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["validation"]["ok"])
+        self.assertEqual(result["readback"], {"clips": None, "mismatches": []})
+        session.assert_not_called()
+
+    def test_readback_timeout_preserves_open_document_and_names_backup(self) -> None:
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], 0, str(self.bundle), ""),
+            ),
+            patch.object(
+                native_lua, "preflight", return_value=(self.health_report, self.editor, self.app)
+            ),
+            patch.object(native_lua, "open_document"),
+            patch.object(
+                native_lua, "call_mcp", side_effect=subprocess.TimeoutExpired("CamtasiaMCP", 60)
+            ),
+            patch.object(native_lua, "applescript") as document_command,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            status = native_roundtrip.main([str(self.bundle)])
+        document_command.assert_not_called()
+        self.assertEqual(status, 1)
+        error = json.loads(stdout.getvalue())["error"]
+        self.assertIn("timed out", error)
+        self.assertEqual(error.count(native_roundtrip.editor_recovery()), 1)
+        self.assertNotIn("inspect Camtasia before retrying", error)
+        (backup,) = self.bundle.glob("*.before-native-*")
+        self.assertEqual(backup.read_bytes(), self.raw)
+        self.assertIn(str(backup.resolve()), error)
+        self.assertIn(error, stderr.getvalue())
+
     def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
-        app = self.make_editor("Camtasia 2027.app", "2027.0.2")
-        health = self.editor_health(app)
-        editor = {"app": str(app.resolve()), "pid": 731, "version": "2027.0.2"}
-        for case in ("matches", "retimed clip", "Lua error"):
+        for case in ("matches", "retimed clip", "invalid reply"):
             with self.subTest(case=case):
                 clip = {
                     "id": 5,
@@ -130,16 +177,13 @@ class NativeRoundtripTests(unittest.TestCase):
                 def reopen(*args):
                     saved, _ = project.load(self.target)
                     self.assertEqual(native_lua.top_clips(saved)[0]["id"], 6)
-                    if case == "Lua error":
-                        raise ValueError("CamtasiaMCP did not answer in time")
-                    return native_lua.expected(saved), editor
+                    if case == "invalid reply":
+                        return [None], self.editor
+                    return native_lua.expected(saved), self.editor
 
                 stdout, stderr = StringIO(), StringIO()
                 with (
                     patch.object(project, "ensure_closed"),
-                    patch.object(
-                        native_roundtrip.native_health, "require_healthy", return_value=health
-                    ),
                     patch.object(native_roundtrip.subprocess, "run", side_effect=save),
                     patch.object(native_lua, "session", side_effect=reopen),
                     redirect_stdout(stdout),
@@ -149,9 +193,9 @@ class NativeRoundtripTests(unittest.TestCase):
                 result = json.loads(stdout.getvalue())
                 self.assertEqual(status, 0 if case == "matches" else 1)
                 self.assertEqual(result["ok"], case == "matches")
-                if case == "Lua error":
+                if case == "invalid reply":
                     self.assertIn("loaded-state readback failed", result["error"])
-                    self.assertIn("CamtasiaMCP did not answer in time", stderr.getvalue())
+                    self.assertIn(result["error"], stderr.getvalue())
                     backup = self.target.with_name(
                         f"{self.target.stem}.before-native-{project.digest(raw)}.tscproj"
                     )
@@ -172,9 +216,6 @@ class NativeRoundtripTests(unittest.TestCase):
                         self.assertIn(result["backup"], stderr.getvalue())
 
     def test_schema_audit_checks_saved_effect_id_when_loaded_counts_match(self) -> None:
-        app = self.make_editor("Camtasia 2027.app", "2027.0.2")
-        health = self.editor_health(app)
-        editor = {"app": str(app.resolve()), "pid": 731, "version": "2027.0.2"}
         effect = {"effectName": "ColorAdjustment"}
         clip = dict(
             id=5,
@@ -239,14 +280,11 @@ class NativeRoundtripTests(unittest.TestCase):
 
                 def reopen(*args):
                     saved, _ = project.load(self.target)
-                    return native_lua.expected(saved), editor
+                    return native_lua.expected(saved), self.editor
 
                 stdout, stderr = StringIO(), StringIO()
                 with (
                     patch.object(project, "ensure_closed"),
-                    patch.object(
-                        native_roundtrip.native_health, "require_healthy", return_value=health
-                    ),
                     patch.object(native_roundtrip.subprocess, "run", side_effect=save),
                     patch.object(native_lua, "session", side_effect=reopen),
                     patch.object(schema_audit, "PROFILE_FILES", {"mac-2027.0.2": profile_path}),

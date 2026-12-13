@@ -164,7 +164,7 @@ def top_clips(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Top-level clips in Lua order: 1-based lane, 1-based position, ID and timing."""
     clips = []
     for lane_index, lane in enumerate(lanes(doc), start=1):
-        medias = sorted(lane.get("medias", []), key=lambda m: m["start"])
+        medias = sorted(lane.get("medias", []), key=lambda m: project.number(m["start"]))
         for position, media in enumerate(medias, start=1):
             clips.append(
                 {
@@ -229,8 +229,8 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "lane": c["lane"],
                 "position": c["position"],
                 "id": c["id"],
-                "start": media["start"],
-                "duration": media["duration"],
+                "start": project.number(media["start"]),
+                "duration": project.number(media["duration"]),
                 "effects": len(media.get("effects") or []),
                 "visualAnimations": len((owner.get("animationTracks") or {}).get("visual") or []),
                 "geometry": geometry,

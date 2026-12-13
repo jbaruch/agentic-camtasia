@@ -5,7 +5,7 @@ macOS only. Lua readback compares loaded top-level clip lanes, timing, geometry,
 and effect and animation counts with the original JSON. Use --schema with the
 pinned upstream schema to audit the saved JSON against the matching build's
 profile, including effect identifiers. Without it, schemaAudit is null.
-Continue through the editor's export checks for rendered behavior and warnings.
+Check the headless MP4 from export.py for rendered behavior.
 The AppleScript touches only the document whose file URL matches the candidate.
 """
 
@@ -203,7 +203,7 @@ def roundtrip(
         )
     after_report = project.validate(after, target.parent)
     readback = {"clips": None, "mismatches": []}
-    if after_report["ok"] and int(editor["version"].split(".", 1)[0]) >= 2027:
+    if after_report["ok"]:
         # Lua sessions use select_editor from this module.
         import native_lua
 
@@ -221,12 +221,14 @@ def roundtrip(
             health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
             if editor["pid"] not in health_after["editorPids"]:
                 raise ValueError("the editor instance changed during native verification")
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            recovery = editor_recovery(str(exc))
+            detail = str(exc).removesuffix(recovery).rstrip()
             raise ValueError(
-                f"native save succeeded but loaded-state readback failed: {exc}; "
-                f"inspect Camtasia before retrying and preserve the original JSON at {backup}"
+                f"native save succeeded but loaded-state readback failed: {detail} "
+                f"{backup_notice} {recovery}"
             ) from exc
-        readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
     schema_result = None
     if schema is not None:
         import schema_audit
@@ -252,7 +254,7 @@ def roundtrip(
         "validation": after_report,
         "readback": readback,
         "schemaAudit": schema_result,
-        "next": "Check export warnings, render, and inspect the requested native behavior.",
+        "next": "Render with export.py and inspect the decoded MP4 for the requested behavior.",
     }
 
 
