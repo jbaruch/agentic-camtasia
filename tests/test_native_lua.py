@@ -45,6 +45,10 @@ def media(media_id: int, start: int, duration: int, **extra) -> dict:
     return {"id": media_id, "_type": "Callout", "start": start, "duration": duration, **extra}
 
 
+def saved_media(media_id: int, start: int, duration: int, **extra) -> dict:
+    return media(media_id, start, duration, mediaStart=0, mediaDuration=duration, scalar=1, **extra)
+
+
 def document(*lanes: list[dict]) -> dict:
     return {
         "version": "10.0",
@@ -1150,6 +1154,155 @@ class CommandTests(unittest.TestCase):
         for name in ("missing", "../custom"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
                 native_lua.donor_body("callout", name, self.root)
+
+    def staged_library_asset(self, stored: str | None = None) -> Path:
+        asset = self.root / ('Media "é".asset' if stored else 'Callout "é".asset')
+        asset.mkdir()
+        source = donor_document("callout")
+        source.pop("authoringClientName")
+        source.update(clientName="Camtasia", ident="Staged", duration=0, sourceBin=[])
+        if stored is not None:
+            source["sourceBin"] = [{"id": 20, "src": stored}]
+            project.scene_tracks(source)[0][0]["medias"] = [
+                saved_media(21, 0, 2 * TICKS, _type="IMFile", src=20)
+            ]
+        path = asset / "Internal name.assetproj"
+        path.write_text(json.dumps(source))
+        return path
+
+    def insert_library(self, asset: Path, output: Path, *, at: str = "1", track: str = "1"):
+        return self.run_main(
+            "library-insert", str(self.project), "--asset", str(asset), "--track", track,
+            "--at", at, "--output", str(output),
+        )  # fmt: skip
+
+    def test_library_insert_reads_by_path_and_compares_saved_group(self) -> None:
+        for with_media in (False, True):
+            with self.subTest(with_media=with_media):
+                self.project.write_text(
+                    json.dumps(
+                        dict(
+                            document([saved_media(4, 0, TICKS), saved_media(5, 3 * TICKS, TICKS)]),
+                            width=1920,
+                            height=1080,
+                        )
+                    )
+                )
+                source_bytes = self.project.read_bytes()
+                asset = self.staged_library_asset("./picture.png" if with_media else None)
+                asset_bytes = asset.read_bytes()
+                if with_media:
+                    (asset.parent / "picture.png").write_bytes(b"staged image")
+                output = self.root / f"candidate-{with_media}.tscproj"
+                timing = {"start": TICKS, "duration": 2 * TICKS}
+
+                def save(path, body, should_save, _editor, _timeout):
+                    self.assertEqual(path.read_bytes(), source_bytes)
+                    self.assertTrue(should_save)
+                    self.assertIn("local track = P.tracks[1]", body)
+                    self.assertIn(
+                        f"P:createGroupFromAssetProj({native_lua.lua_string(str(asset))})", body
+                    )
+                    self.assertIn(f"track:addMediaAtTime({TICKS}, group)", body)
+                    self.assertIn(f"timing(group).duration ~= {2 * TICKS}", body)
+                    self.assertIn("local after = timing(group)", body)
+                    saved, _ = project.load(path)
+                    clips = project.scene_tracks(saved)[0][0]["medias"]
+                    clips[0]["id"], clips[1]["id"] = 7, 8
+                    staged, _ = project.load(asset)
+                    if with_media:
+                        (path.parent / "imported.png").write_bytes(b"staged image")
+                        saved["sourceBin"] = [{"id": 20, "src": "./imported.png"}]
+                    children = project.scene_tracks(staged)[0]
+                    clips.insert(1, saved_media(9, _type="Group", tracks=children, **timing))
+                    path.write_text(json.dumps(saved))
+                    return {"before": 2, "after": timing}, {"app": "Camtasia"}
+
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.insert_library(
+                        asset.parent if with_media else asset, output
+                    )
+                self.assertEqual(code, 0, report)
+                self.assertEqual(report["result"]["after"], timing)
+                self.assertEqual(
+                    [
+                        change["after"]["identity"]["duration"]
+                        for change in report["diffIgnoreIds"]["changes"]
+                        if change["change"] == "added"
+                        and change["after"]["identity"]["_type"] == "Group"
+                    ],
+                    [str(2 * TICKS)],
+                )
+                self.assertTrue(report["validation"]["ok"])
+                self.assertFalse(report["renderVerified"])
+                self.assertEqual(self.project.read_bytes(), source_bytes)
+                self.assertEqual(asset.read_bytes(), asset_bytes)
+
+    def test_library_insert_refuses_bad_inputs_before_native_work(self) -> None:
+        asset = self.staged_library_asset()
+        output = self.root / "candidate.tscproj"
+        old_scene = document([media(4, 0, TICKS), media(5, 3 * TICKS, TICKS)])
+        staged, _ = project.load(asset)
+        for case, given, at, lane, error in (
+            ("missing", self.root / "missing.assetproj", "1", "1", "existing staged"),
+            ("ambiguous", asset.parent, "1", "1", "one internal"),
+            ("off-frame", asset, "1.01", "1", "whole project frame"),
+            ("overlap left", asset, "0", "1", "overlaps"),
+            ("overlap right", asset, "2", "1", "overlaps"),
+            ("bad lane", asset, "1", "2", "existing 1-based"),
+            ("no scene", asset, "1", "1", "no scene-0"),
+            ("multi scene", asset, "1", "1", "single-scene"),
+            ("no asset scene", asset, "1", "1", "with one scene"),
+            ("missing source", asset, "1", "1", "inside the staged asset directory"),
+            ("external source", asset, "1", "1", "inside the staged asset directory"),
+        ):
+            with self.subTest(case=case), patch.object(native_lua, "session") as native:
+                doc = json.loads(json.dumps(old_scene))
+                scenes = doc["timeline"]["sceneTrack"]["scenes"]
+                specimen = json.loads(json.dumps(staged))
+                if case == "ambiguous":
+                    (asset.parent / "Another.assetproj").write_bytes(asset.read_bytes())
+                if case == "no scene":
+                    scenes.clear()
+                if case == "multi scene":
+                    scenes.append(scenes[0])
+                if case == "no asset scene":
+                    specimen["timeline"]["sceneTrack"]["scenes"].clear()
+                if case == "missing source":
+                    specimen["sourceBin"] = [{"id": 20, "src": "./missing.png"}]
+                if case == "external source":
+                    specimen["sourceBin"] = [{"id": 20, "src": "../talk.tscproj"}]
+                self.project.write_text(json.dumps(doc))
+                asset.write_text(json.dumps(specimen))
+                code, report = self.insert_library(given, output, at=at, track=lane)
+                self.assertEqual(code, 1, report)
+                self.assertIn(error, report["error"])
+                self.assertFalse(output.exists())
+                native.assert_not_called()
+
+    def test_library_insert_refuses_saved_group_timing_mismatch(self) -> None:
+        asset = self.staged_library_asset()
+        output = self.root / "candidate.tscproj"
+
+        def save(path, *_):
+            doc = dict(
+                document(
+                    [
+                        saved_media(4, 0, TICKS),
+                        saved_media(5, 2 * TICKS, 2 * TICKS, _type="Group", tracks=[]),
+                    ]
+                ),
+                width=1920,
+                height=1080,
+            )
+            path.write_text(json.dumps(doc))
+            return {"before": 1, "after": {"start": TICKS, "duration": 2 * TICKS}}, {}
+
+        with patch.object(native_lua, "session", side_effect=save):
+            code, report = self.insert_library(asset, output)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved Library Group timing does not match", report["error"])
+        self.assertTrue(output.exists())
 
     def test_readback_fails_on_a_mismatch(self) -> None:
         with patch.object(native_lua, "session", return_value=([], {"app": "x"})):

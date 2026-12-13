@@ -5,8 +5,8 @@ All described UI operations are non-executable. For current work, inspect
 owned `.asset/` directories and `.libzip` archives on disk, resolve companions
 by actual internal stem and stage independent copies outside the installed
 Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
-full-project media. For editable asset insertion, see the
-[pending Library probes](#pending-library-probes). Record Library operations
+full-project media. For editable asset insertion, see
+[staged asset insertion](#insert-a-staged-asset-by-path). Record Library operations
 without a verified non-UI route as pending.
 
  TechSmith's
@@ -15,15 +15,29 @@ describes the user-facing Library. The serialization below is locally observed
 through native creation, export, isolated import, insertion and ungrouping.
 The observed files establish only the asset fields and companions listed below.
 
+## Insert a staged asset by path
+
+Camtasia Mac 2027.0.2 (build 2027.147) read a staged source-free asset by path
+without relaunching and saved a Group containing its callout. Use
+[`native_lua.py library-insert`](native-lua.md#library-insertion) for the
+same constructor on a single-scene project. Pass an explicit internal
+`.assetproj` if the staged `.asset` directory contains multiple projects.
+
+Stage any source-bin files beside the asset or in a subdirectory, using their
+stored relative paths. The command refuses missing sources or references
+outside the staged asset directory. Camtasia handles native media references
+and ID assignment. Keep the staged files available and inspect the candidate's
+saved source paths and rendered media before moving the asset. Resource
+portability and Library registration, archive intake, and drag gestures
+remain separate from this path-based edit.
+
 ## Pending Library probes
 
-- **Drag gestures.** To check the file outcome, stage one disposable
-  `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and
-  multi-selection gestures remain pending.
-- **Asset lifecycle.** With the editor closed, stage one complete owned `.asset`
-  under a fresh Library name. Restart the editor and probe Lua
-  `createGroupFromAssetProj`. For archive intake, repeat with one uniquely
-  named `.libzip` and inspect its companions and IDs.
+- **Drag gestures.** Modifier and multi-selection gestures remain pending.
+- **Asset lifecycle.** Live Library listing after staging remains unverified.
+  Compare read-only listing results for one staged asset before and after an
+  editor restart. For archive intake, test one uniquely named `.libzip` and
+  inspect its companions and IDs.
 
 ## Create and export an editable asset
 

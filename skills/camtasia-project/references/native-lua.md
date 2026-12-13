@@ -65,8 +65,8 @@ osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<ab
 The donor session uses `new` to create the scratch document and return its
 window ID and project ID. `save-new` and `discard-new` take the window ID and
 project ID as the fourth and fifth arguments. They act only when exactly one
-untitled document with both IDs is open. Otherwise they report `ownership
-unverified` and leave the document open.
+untitled document with both IDs is open. Otherwise they refuse and leave the
+document open.
 
 `empty` checks that there are zero open documents.
 `check` verifies the only open document's path without modifying it. `save` saves
@@ -312,6 +312,30 @@ with explicit ramps reproduced the same keyframes and RMS levels. There,
 | Silence at 2 s for 1 s with `--ramp 0.05` | 0→1, 0.95→1, 1→0, 2→0, 2.05→1 | −101.8 dB or lower in the four range windows |
 | Volume 0.4 at 4 s for 1 s with `--ramp 0.1` | 0→1, 2.9→1, 3→0.4, 4→0.4, 4.1→1 | −28.75 to −28.77 dB in the range windows |
 | Restore the silenced range with `--ramp 0.05` | None | −20.78 dB throughout the clip |
+
+## Library insertion
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" library-insert PROJECT \
+  --asset PATH --track N --at SECONDS --output CANDIDATE
+```
+
+Pass a single-scene Camtasia Mac 2027.0.2 `.tscproj` and a new sibling
+`.tscproj` for the output. Select an existing scene-0 lane with the 1-based
+`--track` and an absolute whole-frame time with `--at`. Pass a staged
+`.assetproj` or a `.asset` directory with exactly one internal project.
+The runner checks that the asset fits the lane and that relative source-bin
+files resolve inside the staged asset directory before it opens a candidate.
+Keep the staged files available through native verification.
+
+The editor creates a Group from the asset path and inserts it on the requested
+lane. The command reports the original lane clip count as `result.before`
+and the inserted Group's `start` and `duration` in ticks as `result.after`.
+The saved Group must match the Lua timing. The report includes `diffIgnoreIds`
+from the saved candidate and uses the [timing edit exit codes](#timing-edits).
+Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
+headless export to verify the Group and any source-backed child. See
+[staged asset requirements](library.md#insert-a-staged-asset-by-path).
 
 ## Editor behavior
 

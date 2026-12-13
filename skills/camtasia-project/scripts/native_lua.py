@@ -13,6 +13,7 @@ native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--s
     --output CANDIDATE
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
     --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
+native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -826,6 +827,97 @@ def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]
     return tracks
 
 
+def library_insert(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    tracks = single_scene_lanes(doc, "library-insert")
+    lane = args.track
+    if not 1 <= lane <= len(tracks):
+        raise ValueError("--track must select an existing 1-based scene-0 lane")
+    seconds = rational(args.at)
+    rate = project.number(doc.get("editRate"))
+    start = whole_ticks(seconds, rate, "--at")
+    require_cut_frame(doc, "Group", seconds, "--at")
+
+    asset = args.asset.expanduser().resolve()
+    if asset.suffix == ".asset" and asset.is_dir():
+        files = sorted(path for path in asset.glob("*.assetproj") if path.is_file())
+        if len(files) != 1:
+            raise ValueError(f"{asset}: select one internal .assetproj explicitly")
+        asset = files[0].resolve()
+    if asset.suffix != ".assetproj" or not asset.is_file():
+        raise ValueError(f"{asset}: select an existing staged .assetproj or .asset directory")
+    source, raw = project.load(asset)
+    if source.get("version") != "10.0" or source.get("clientName") != "Camtasia":
+        raise ValueError(f"{asset}: select a Camtasia format-10 Library asset")
+    asset_rate = project.number(source.get("editRate"))
+    if asset_rate <= 0 or rate <= 0:
+        raise ValueError("use positive project and asset edit rates")
+    scenes = project.scene_tracks(source)
+    if len(scenes) != 1:
+        raise ValueError(f"{asset}: select a Library asset with one scene")
+    end = Fraction(0)
+    for track in scenes[0]:
+        medias = track.get("medias", [])
+        if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
+            raise ValueError(f"{asset}: expected a list of clip objects on each lane")
+        for media in medias:
+            clip_start = project.number(media.get("start"))
+            clip_duration = project.number(media.get("duration"))
+            if clip_start < 0 or clip_duration <= 0:
+                raise ValueError(
+                    f"{asset}: asset clips need nonnegative starts and positive durations"
+                )
+            end = max(end, clip_start + clip_duration)
+    duration = whole_ticks(end / asset_rate, rate, "asset duration")
+    if not duration:
+        raise ValueError(f"{asset}: the asset timeline contains no timed clips")
+
+    existing = tracks[lane - 1].get("medias", [])
+    if not isinstance(existing, list):
+        raise ValueError("repair the target lane's medias array before inserting")
+    planned = {"_type": "Group", "start": start, "duration": duration}
+    scene = {"csml": {"tracks": [{"medias": [*existing, planned]}]}}
+    if project.native_lane_collisions(doc | {"timeline": {"sceneTrack": {"scenes": [scene]}}}):
+        raise ValueError(
+            f"the Library asset overlaps a clip on track {lane}; choose a clear interval"
+        )
+
+    sources = project.source_manifest(source, raw, asset.parent)
+    for row in sources["sources"]:
+        if row["status"] != "available" or not row["bundled"]:
+            raise ValueError(
+                f"{asset}: source {row['storedPath']!r} must resolve to a local file "
+                "relative to and inside the staged asset directory"
+            )
+    source_ids = {row["sourceId"] for row in sources["sources"]}
+    locations = project.clip_paths(source)
+    for path, node in project.objects(source["timeline"], "/timeline"):
+        if path in locations:
+            error = project.source_reference_error(path, node, source_ids)
+            if error:
+                raise ValueError(f"{asset}: {error}")
+
+    return (
+        CUT_TIMING
+        + f"""\
+local track = P.tracks[{lane}]
+if not track then error("Camtasia cannot find the requested scene-0 lane", 0) end
+local before = #list(track.mediaVector)
+if before ~= {len(existing)} then error("Camtasia sees a different lane clip count", 0) end
+local group = P:createGroupFromAssetProj({lua_string(str(asset))})
+if not group then error("Camtasia could not load the staged Library asset", 0) end
+if timing(group).duration ~= {duration} then
+  error("Camtasia's Library asset duration differs from its staged timeline", 0)
+end
+track:addMediaAtTime({start}, group)
+local after = timing(group)
+if #list(track.mediaVector) ~= before + 1 or after.start ~= {start} or after.duration ~= {duration} then
+  error("Camtasia did not insert the Library Group at the requested timing", 0)
+end
+finish({{before = before, after = after}})
+"""
+    )
+
+
 def require_container_edges(clip: dict[str, Any], start: int, end: int, label: str) -> None:
     if clip["type"] not in ("Group", "StitchedMedia"):
         return
@@ -1112,6 +1204,22 @@ def edit(
             fields["diffIgnoreIds"] = dict(
                 count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
             )
+    if args.command == "library-insert":
+        after = result.get("after") if isinstance(result, dict) else None
+        clips = [c for c in top_clips(saved) if c["lane"] == args.track]
+        if (
+            not isinstance(after, dict)
+            or len(clips) - 1 != result.get("before")
+            or not any(
+                c["type"] == "Group"
+                and c["media"]["start"] == after.get("start")
+                and c["media"]["duration"] == after.get("duration")
+                for c in clips
+            )
+        ):
+            raise ValueError(
+                f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
+            )
     if args.command == "audio-range":
         rate = project.number(saved.get("editRate"))
         start = whole_ticks(rational(args.start), rate, "--start")
@@ -1178,6 +1286,7 @@ EDIT_OPS = {
     "transition": transition,
     "captions": captions,
     "audio-range": audio_range,
+    "library-insert": library_insert,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -1200,7 +1309,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             path,
             EDIT_OPS[name](doc, args),
             args,
-            doc if name in (*CUT_OPS, "audio-range") else None,
+            doc if name in (*CUT_OPS, "audio-range", "library-insert") else None,
         )
     else:
         fields = READ_OPS[name](path, doc, args)
@@ -1219,7 +1328,15 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("construct", "donor", "captions", *CUT_OPS, "audio-range", *READ_OPS):
+    for name in (
+        "construct",
+        "donor",
+        "captions",
+        *CUT_OPS,
+        "audio-range",
+        "library-insert",
+        *READ_OPS,
+    ):
         command = commands.add_parser(name)
         if name != "donor":
             command.add_argument("project", type=Path)
@@ -1238,8 +1355,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
-        if name == "split":
+        if name in ("split", "library-insert"):
             command.add_argument("--at", required=True)
+        if name == "library-insert":
+            command.add_argument("--asset", type=Path, required=True)
+            command.add_argument("--track", type=int, required=True)
         if name == "trim":
             command.add_argument("--start", default="0")
             command.add_argument("--end", default="0")
