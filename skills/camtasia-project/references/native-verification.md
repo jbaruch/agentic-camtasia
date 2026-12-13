@@ -89,7 +89,7 @@ Run `native_health.py` to check editor and privacy-service health. Confirm
 one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
 to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
 open-documents state as a residual (no non-UI route closes another person's documents). Record a blocking prompt and use the
-[blocking document prompts probe](https://github.com/jbaruch/agentic-camtasia/blob/main/docs/feature-completion-plan.md#ui-only-residuals).
+[blocking document prompts probe](#blocking-document-prompts).
 
 Once stable, use `project.py validate` on the candidate and `project.py diff`
 with the backup first and candidate second. If the saved JSON is unreadable,
@@ -99,6 +99,12 @@ The save/reopen adapter records `nativeHealth.before` and
 `nativeHealth.after`. A failed preflight leaves the candidate and backup
 directory untouched. A failed post-save check names the retained backup.
 Inspect that state before scheduling any additional editor work.
+
+## Blocking document prompts
+
+Withhold one source from a disposable project. Check whether AppleScript
+document inspection and Lua readback return or time out. Compare with the
+headless export result. Preserve the backup and record any unresolved prompt.
 
 ## Native adapter procedure
 

@@ -25,14 +25,14 @@ verified. Start with the smallest probe below.
 
 | Residual | Smallest probe |
 | --- | --- |
-| Library drag gestures | For the file outcome, stage one disposable `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and multi-selection gestures remain pending. |
+| Library drag gestures | See the [pending Library probes](../skills/camtasia-project/references/library.md#pending-library-probes). |
 | Template packages | Give one known-good `.camtemplate` to LaunchServices with the matching editor and check for a usable import through AppleScript document state or the resulting template files. |
 | Licensing | Inspect the bundled licensing support tool for a documented noninteractive status command without changing license state. |
 | New TREC recordings | Inspect the bundled Recorder's command-line options for an unattended capture route that can produce a short scratch TREC with event data. |
 | Cursor Path Creator | Probe whether a Lua or AppleScript document command can add a `CursorPath` effect to a disposable `ScreenVMFile`; `cursor_paths.py` edits only existing effects. |
-| Library asset lifecycle | With the editor closed, stage one complete owned `.asset` under a fresh Library name. Restart and probe Lua `createGroupFromAssetProj`. For archive intake, repeat with one uniquely named `.libzip` and inspect its companions and IDs. |
+| Library asset lifecycle | See the [pending Library probes](../skills/camtasia-project/references/library.md#pending-library-probes). |
 | Theme application for duplication. Theme application has no verified non-UI route. | Investigate the `run_camtasia_lua` surface and look for a Lua or AppleScript call that applies a `.tsctheme` file to an open document. |
-| Blocking document prompts | Withhold one scratch source, then check whether AppleScript document inspection and Lua readback return or time out. Compare the headless export result. Preserve the backup and record any unresolved prompt. |
+| Blocking document prompts | See [Blocking document prompts](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts). |
 | Lua permission bootstrap | In a clean disposable macOS profile, write the script permission preference and run one read-only Lua call with a timeout. |
 | Frame extension and unstitch | Probe `media:createExtendedFrame` on one short scratch clip and inspect the saved parent and hold. For unstitching, inspect the command inventory for `UnstitchMediaCmd` and compare one saved scratch parent. |
 | SVG/Lottie native import | Probe `P:canLoadSource` on one self-contained file of each type. If accepted, use `P:createMedia` and compare saved source tracks and headless frames. |
