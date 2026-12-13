@@ -1304,7 +1304,7 @@ involved. The source was a 3 s 640×360 `VMFile` placed through Lua and saved
 with AppleScript. The probe constructed a `LutEffect` with `native_lua.py` and
 selected a synthetic 2³ inversion CUBE by filename. Passing the CUBE directory
 as a CLExporter `--colorLUTSearchPath` changed the decoded frame from
-`#426bc2` to `#bb933c`, the exact RGB inverse. The render without the directory
+`#426bc2` to `#bb933c`, close to the channel-wise inverse `#bd943d`. The render without the directory
 matched the unfiltered control, so the LUT was silently omitted.
 [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/147#issuecomment-7682491131)
 Use `luts.py set --lut-folder DIR` and
