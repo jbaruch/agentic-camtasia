@@ -184,12 +184,21 @@ Every command succeeded and readback reported zero mismatches.
 
 All three edits removed source seconds 2–4. The flash and tone onsets moved
 from 2.5 and 5.5 s to 2.5 and 3.5 s and agreed within one frame. The blue
-clips retained their 0.5 s durations. Project-scope `--stitch` has generation
-test coverage only and remains unverified in Camtasia. The native run predates
-the multiple-scene and container-edge refusals and the audio-only grid
-relaxation.
+clips retained their 0.5 s durations.
 
-[Native ripple verification record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7664676363)
+A second run at the head with the scope refusals and the audio-only grid
+allowance covered the remaining variants:
+
+| Case | Saved timing after edit | Other lane | Headless MP4 |
+| --- | --- | --- | --- |
+| Project scope `--stitch` on the A/V seed | `StitchedMedia` 1–5 s, children at local 0–2 s and 2–4 s with source offsets 0 s and 4 s. `VMFile` at 6 s. | 4 s | 6.5 s, flash and tone at 2.5 and 3.5 s |
+| `--track 3 --start 3.01 --duration 1.01` on an audio-only lane (`AMFile` tone 1–7 s) | `AMFile` 1–3.01 s and 3.01–5.99 s, source offsets 0 s and 3.02 s | 6 s | 6.5 s, tone onsets 2.500 and 4.490 s |
+
+Saving a seed document immediately after `createMedia` crashed Camtasia in its
+asynchronous loudness analyzer. Waiting for analysis before saving avoided it.
+
+[Native ripple verification record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7664676363) ·
+[Second record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665171503)
 
 In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
 2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
