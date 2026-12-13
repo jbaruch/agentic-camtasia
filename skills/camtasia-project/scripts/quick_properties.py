@@ -20,6 +20,10 @@ value PROJECT --group-id ID --index N --spec SPEC requires schema_version:1,
 expected (the selected entry), and text/rich/definition for text/appearance or
 color:[R,G,B,A] normalized channels for a dynamic source color. Uniform native
 rich runs keep all fields and resize UTF-8 byte ranges. No theme is applied here.
+apply-theme PROJECT --group-id ID --theme PATH.tsctheme --output CANDIDATE
+resolves mapped fill and rich font values and records the theme UUID. Logo
+mappings are reported and skipped.
+
 Changing mappings or linking with an active AppliedThemeId requires the native
 Theme Manager, because storing mappings alone does not apply resources. Labels,
 order and visibility can change while that theme remains applied.
@@ -39,8 +43,10 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any
+from uuid import UUID
 
 import annotations
 import effects
@@ -283,6 +289,130 @@ def set_value(
     return result
 
 
+def theme_resource(theme: dict[str, Any], section: str, slot: str) -> Any:
+    settings = theme.get(section)
+    resources = settings.get("resources") if isinstance(settings, dict) else None
+    matches = (
+        [
+            resource
+            for resource in resources
+            if isinstance(resource, dict) and resource.get("name") == slot
+        ]
+        if isinstance(resources, list)
+        else []
+    )
+    if len(matches) != 1 or "value" not in matches[0]:
+        raise ValueError(f"supply one theme resource {slot!r} with a value in {section}.resources")
+    return matches[0]["value"]
+
+
+def theme_changes(theme: dict[str, Any], key: str, slot: str) -> dict[str, Any]:
+    if key == "font-family":
+        font = theme_resource(theme, "fontSettings", slot)
+        return {"rich": {"fontName": font.get("fontName") if isinstance(font, dict) else None}}
+    value = theme_resource(theme, "colorSettings", slot)
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{8}", value):
+        raise ValueError(f"use a #AARRGGBB color for theme resource {slot!r}")
+    rgba = [int(value[i : i + 2], 16) for i in (3, 5, 7, 1)]
+    if key == "font-color":
+        return {"rich": {"fgColor": "(" + ",".join(map(str, rgba)) + ")"}}
+    return {"color": [channel / 255 for channel in rgba]}
+
+
+def apply_theme(
+    doc: dict[str, Any], group_id: int, theme: dict[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    theme_id = theme.get("id")
+    if not isinstance(theme_id, str):
+        raise ValueError("supply a theme with a UUID in id")
+    try:
+        UUID(theme_id)
+    except ValueError as exc:
+        raise ValueError("supply a theme with a UUID in id") from exc
+
+    result = copy.deepcopy(doc)
+    owner = group(result, group_id)
+    skipped = set()
+    for index, row in enumerate(properties(owner)):
+        mappings = row.get("themeMappings", {})
+        if not isinstance(mappings, dict):
+            raise ValueError("use an object for themeMappings")
+        logo_keys = {key for key in mappings if row.get("type") == 2 and key.startswith("logo-")}
+        skipped.update(logo_keys)
+        unsupported = mappings.keys() - logo_keys - {"fill", "font-color", "font-family"}
+        if unsupported:
+            raise ValueError(
+                f"remove unsupported theme mappings {sorted(unsupported)} before applying"
+            )
+        if not mappings.keys() - logo_keys:
+            continue
+        bound = bindings(result, group(result, group_id), row)
+        for key, slot in mappings.items():
+            changes = theme_changes(theme, key, slot)
+            if key == "fill" and type(row["objects"][0]) is int:
+                for child in bound:
+                    definition = child["def"]
+                    alpha = "alpha" if "fill-color-alpha" in definition else "opacity"
+                    fields = {
+                        f"fill-color-{channel}": value
+                        for channel, value in zip(("red", "green", "blue", alpha), changes["color"])
+                    }
+                    result = annotations.edit_annotation(
+                        result, child["id"], dict(schema_version=1, definition=fields)
+                    )
+            else:
+                result = set_value(
+                    result, group_id, index, dict(schema_version=1, expected=row, **changes)
+                )
+    metadata = group(result, group_id).setdefault("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ValueError("use a Group with object metadata")
+    metadata["AppliedThemeId"] = theme_id
+    return result, sorted(skipped)
+
+
+def theme_candidate_bytes(raw: bytes, before: dict[str, Any], after: dict[str, Any]) -> bytes:
+    """Splice changed value tokens and new metadata into validated UTF-8 JSON."""
+    raw.decode("utf-8-sig")
+    offset = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
+    tokens = iter(
+        re.compile(rb'"(?:[^"\\]|\\.)*"|[^\s{}\[\],:"]+|[{}\[\],:]').finditer(raw, offset)
+    )
+    edits: list[tuple[int, int, bytes]] = []
+
+    def encode(value: Any) -> bytes:
+        return json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+    def visit(old: Any, new: Any) -> None:
+        token = next(tokens)
+        if isinstance(old, dict):
+            for index, (key, value) in enumerate(old.items()):
+                if index:
+                    next(tokens)  # comma
+                next(tokens)  # key
+                next(tokens)  # colon
+                visit(value, new[key])
+            end = next(tokens).start()
+            additions = {key: new[key] for key in new.keys() - old.keys()}
+            if additions:
+                edits.append((end, end, (b"," if old else b"") + encode(additions)[1:-1]))
+        elif isinstance(old, list):
+            for index, (value, replacement) in enumerate(zip(old, new, strict=True)):
+                if index:
+                    next(tokens)  # comma
+                visit(value, replacement)
+            next(tokens)  # closing bracket
+        elif old != new:
+            edits.append((token.start(), token.end(), encode(new)))
+
+    visit(before, after)
+    chunks, start = [], 0
+    for left, right, replacement in edits:
+        chunks.extend((raw[start:left], replacement))
+        start = right
+    return b"".join([*chunks, raw[start:]])
+
+
 def link_rows(
     doc: dict[str, Any], group_id: int, index: int, spec: dict[str, Any], *, unlink: bool = False
 ) -> dict[str, Any]:
@@ -368,13 +498,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     inspect = commands.add_parser("inspect")
     inspect.add_argument("project", type=Path)
-    for name in ("bindings", "value", "link", "unlink"):
+    for name in ("bindings", "value", "link", "unlink", "apply-theme"):
         command = commands.add_parser(name)
         command.add_argument("project", type=Path)
         command.add_argument("--group-id", type=int, required=True)
-        command.add_argument("--spec", type=Path, required=True)
+        command.add_argument(
+            "--theme" if name == "apply-theme" else "--spec", type=Path, required=True
+        )
         command.add_argument("--output", type=Path, required=True)
-        if name != "bindings":
+        if name not in {"bindings", "apply-theme"}:
             command.add_argument("--index", type=int, required=True)
     args = parser.parse_args(argv)
     try:
@@ -388,20 +520,28 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "inspect":
             report["groups"] = inventory(doc)
         else:
-            spec = project.load(args.spec)[0]
-            if args.command == "bindings":
-                candidate = set_bindings(doc, args.group_id, spec)
-            elif args.command == "value":
-                candidate = set_value(doc, args.group_id, args.index, spec)
+            if args.command == "apply-theme":
+                if args.output.resolve() == args.theme.resolve():
+                    raise ValueError("choose a candidate path separate from the theme file")
+                candidate, skipped = apply_theme(doc, args.group_id, project.load(args.theme)[0])
+                candidate_raw = theme_candidate_bytes(raw, doc, candidate)
+                report["skippedLogoMappings"] = skipped
             else:
-                candidate = link_rows(
-                    doc, args.group_id, args.index, spec, unlink=args.command == "unlink"
-                )
+                spec = project.load(args.spec)[0]
+                if args.command == "bindings":
+                    candidate = set_bindings(doc, args.group_id, spec)
+                elif args.command == "value":
+                    candidate = set_value(doc, args.group_id, args.index, spec)
+                else:
+                    candidate = link_rows(
+                        doc, args.group_id, args.index, spec, unlink=args.command == "unlink"
+                    )
+                candidate_raw = project.encode_document(candidate)
             report.update(
                 groups=inventory(candidate),
                 output=str(args.output),
-                written=hotspots.stage(args.project, args.output, candidate),
-                candidateSha256=project.digest(project.encode_document(candidate)),
+                written=hotspots.stage_bytes(args.project, args.output, candidate_raw),
+                candidateSha256=project.digest(candidate_raw),
                 changed=candidate != doc,
                 nativeVerified=False,
             )
