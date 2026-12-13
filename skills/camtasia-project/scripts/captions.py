@@ -1554,23 +1554,17 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
             "kerning" in changes
             and result["authoringClientName"]["version"] not in DISPLAY_KERNING_VERSIONS
         ):
-            raise ValueError(
-                "use the verified Mac 2026.2.5 or 2027.0.2 horizontal-spacing contract"
-            )
+            raise ValueError("use the verified Mac 2027.0.2 horizontal-spacing contract")
         if (
             changes.keys() & DISPLAY_DECORATIONS
             and result["authoringClientName"]["version"] not in DISPLAY_DECORATION_VERSIONS
         ):
-            raise ValueError(
-                "use the verified Mac 2026.2.5 or 2027.0.2 caption-decoration contract"
-            )
+            raise ValueError("use the verified Mac 2027.0.2 caption-decoration contract")
         if (
             changes.keys() & DISPLAY_FONT_STYLES
             and result["authoringClientName"]["version"] not in DISPLAY_FONT_STYLE_VERSIONS
         ):
-            raise ValueError(
-                "use the verified Mac 2026.2.5 or 2027.0.2 caption-font-style contract"
-            )
+            raise ValueError("use the verified Mac 2027.0.2 caption-font-style contract")
         attributes, text = definition.get("textAttributes"), definition.get("text")
         if (
             not isinstance(attributes, dict)

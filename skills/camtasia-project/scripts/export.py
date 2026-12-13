@@ -5,8 +5,8 @@ export.py PROJECT --output OUT.mp4 [--app APP] [--width W] [--height H]
 [--start SECONDS] [--duration SECONDS] [--timeout SECONDS] [--font-folder DIR ...]
 
 PROJECT is a .cmproj bundle or project JSON whose authoring identity passes
-project.is_native_format10. APP (default /Applications/Camtasia.app) must be a
-verified version/build pair from project.NATIVE_FORMAT10_BUILDS; its bundled
+the Mac 2027.0.2 format-10 check. APP (default /Applications/Camtasia.app)
+must match native_roundtrip.SUPPORTED_BUILD. Its bundled
 Contents/Resources/CLExporter renders without the editor window. The command
 passes the same resource search paths the editor gives that exporter, an H.264
 High/AAC AVF settings plist and the system sRGB profile. Width and height
@@ -45,6 +45,7 @@ import tempfile
 from typing import Any
 from xml.parsers.expat import ExpatError
 
+import native_roundtrip
 import project
 
 DEFAULT_APP = Path("/Applications/Camtasia.app")
@@ -73,9 +74,11 @@ def app_identity(app: Path) -> dict[str, Any]:
         not isinstance(info, dict)
         or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
         or not isinstance(version, str)
-        or (version, build) not in project.NATIVE_FORMAT10_BUILDS.items()
+        or (version, build) != native_roundtrip.SUPPORTED_BUILD
     ):
-        raise ValueError("select a verified Camtasia Mac build for headless export")
+        raise ValueError(
+            "select the verified Camtasia Mac 2027.0.2 build 2027.147 for headless export"
+        )
     exporter = app / "Contents/Resources/CLExporter"
     if not exporter.is_file() or not os.access(exporter, os.X_OK):
         raise ValueError(f"{app}: the app has no executable Contents/Resources/CLExporter")
@@ -206,8 +209,11 @@ def export(
 ) -> dict[str, Any]:
     source = project.project_file(project_path)
     doc, raw = project.load(source)
-    if not project.is_native_format10(doc):
-        raise ValueError("export a project saved by a verified Mac format-10 build")
+    if (
+        not project.is_native_format10(doc)
+        or doc["authoringClientName"]["version"] != native_roundtrip.SUPPORTED_BUILD[0]
+    ):
+        raise ValueError("export a verified Mac format-10 project saved by Camtasia 2027.0.2")
     identity = app_identity(app)
     try:
         rate = int(doc["editRate"])

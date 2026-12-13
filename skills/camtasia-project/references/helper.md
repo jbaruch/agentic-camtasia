@@ -257,7 +257,10 @@ candidate. Pass a `.tscproj` file and choose a new `.tscproj` beside it. Read ID
 after the save. Their JSON report includes the candidate path and
 hash, native result and validation. The
 [Lua verification procedure](native-verification.md#native-adapter-procedure)
-documents readback and frame outputs, exits and recovery.
+documents readback and frame outputs, exits and recovery. Preflight failure
+removes the new copy. Once opening starts, a failure leaves the candidate in
+place. Stop and [observe the operation](native-verification.md#serialized-native-work-and-stability)
+before taking further action.
 
 ## Source bundle staging
 

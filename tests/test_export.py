@@ -304,6 +304,18 @@ class ExportTests(unittest.TestCase):
             export.export(self.project, self.root / "out.mov", self.app)
         self.assertFalse(self.log.exists())
 
+    def test_historical_builds_refuse_before_rendering(self) -> None:
+        old_app = app_fixture(self.root / "older", "2026.2.5", "2026.136")
+        with self.assertRaisesRegex(ValueError, "2027.0.2"):
+            export.export(self.project, self.output, old_app)
+        old = native()
+        old["authoringClientName"]["version"] = "2026.2.4"
+        self.project.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError, "2027.0.2"):
+            self.run_export()
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.output.exists())
+
     def test_unverified_project_or_app_builds_are_refused(self) -> None:
         old = native()
         old["authoringClientName"]["version"] = "2027.0.3"

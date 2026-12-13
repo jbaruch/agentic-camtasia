@@ -50,7 +50,6 @@ failure, 2 syntax. Errors are JSON on stderr.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
 from fractions import Fraction
 from functools import partial
 import json
@@ -287,7 +286,7 @@ def parse_reply(text: str) -> Any:
     """Extract the script's result, or raise with the Lua error Camtasia returned."""
     if "Timed out" in text and SENTINEL not in text:
         raise ValueError(
-            "Camtasia did not run the script: the script timed out. If a Script Execution Request "
+            "The script timed out with an unknown outcome. If a Script Execution Request "
             "or another modal blocks automation, report it as a residual without interacting with it."
         )
     index = text.find(SENTINEL)
@@ -411,10 +410,11 @@ def open_document(path: Path, editor: dict[str, Any], wait: float = OPEN_WAIT) -
         time.sleep(1)
 
 
-def session(
-    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
-) -> tuple[Any, dict[str, Any]]:
-    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+class PreflightError(ValueError):
+    """The session failed before attempting to open the document."""
+
+
+def preflight(path: Path, editor_app: Path | None) -> tuple[dict[str, Any], dict[str, Any], Path]:
     target = project.project_file(path)
     doc, _ = project.load(target)
     validation = project.validate(doc, target.parent)
@@ -435,7 +435,17 @@ def session(
             "with its bundled CamtasiaMCP"
         )
     applescript("empty", path, editor)
-    opened = True
+    return health, editor, server
+
+
+def session(
+    path: Path, body: str, save: bool, editor_app: Path | None, timeout: float
+) -> tuple[Any, dict[str, Any]]:
+    """Open PATH alone in the editor, run PRELUDE + body, then save or discard it."""
+    try:
+        health, editor, server = preflight(path, editor_app)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise PreflightError(str(exc)) from exc
     try:
         open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
@@ -443,18 +453,15 @@ def session(
             script.write_text(PRELUDE + body, encoding="utf-8")
             result = parse_reply(call_mcp(server, script, timeout))
         applescript("save" if save else "discard", path, editor)
-        opened = False
-    finally:
-        if opened:
-            try:
-                applescript("discard", path, editor)
-            except ValueError as exc:
-                print(f"native_lua: could not close the project: {exc}", file=sys.stderr)
-    after = native_health.require_healthy(health["privacyService"]["pid"])
-    if editor["pid"] not in after["editorPids"]:
-        raise ValueError(
-            "the editor instance changed during the Lua command; repeat the native health check"
-        )
+        after = native_health.require_healthy(health["privacyService"]["pid"])
+        if editor["pid"] not in after["editorPids"]:
+            raise ValueError(
+                "the editor instance changed during the Lua command; repeat the native health check"
+            )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        recovery = native_roundtrip.editor_recovery()
+        detail = str(exc).removesuffix(recovery).rstrip()
+        raise ValueError(f"Preserve {path} and the document state. {detail} {recovery}") from exc
     return result, editor
 
 
@@ -597,17 +604,18 @@ finish({
 
 def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
     candidate = new_candidate(path, Path(args.output))
-    with ExitStack() as cleanup:
-        cleanup.callback(candidate.unlink, missing_ok=True)
+    try:
         result, editor = session(candidate, body, True, args.editor_app, args.timeout)
-        saved, raw = project.load(candidate)
-        validation = project.validate(saved, candidate.parent)
-        if not validation["ok"]:
-            raise ValueError(
-                "Camtasia saved a candidate that fails validation: "
-                + "; ".join(validation["errors"][:3])
-            )
-        cleanup.pop_all()
+    except PreflightError:
+        candidate.unlink(missing_ok=True)
+        raise
+    saved, raw = project.load(candidate)
+    validation = project.validate(saved, candidate.parent)
+    if not validation["ok"]:
+        raise ValueError(
+            f"Preserve {candidate}. Camtasia saved a candidate that fails validation: "
+            + "; ".join(validation["errors"][:3])
+        )
     return dict(
         candidate=str(candidate),
         candidateSha256=project.digest(raw),

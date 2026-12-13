@@ -347,11 +347,67 @@ class SessionTests(unittest.TestCase):
             native_lua.session(self.project, "", True, None, 5)
         self.assertEqual(self.actions, [])
 
-    def test_a_failed_open_still_closes_the_document_unsaved(self) -> None:
+    def test_a_failed_open_leaves_the_document_alone(self) -> None:
         with patch.object(native_lua, "open_document", side_effect=ValueError("stalled")):
             with self.assertRaisesRegex(ValueError, "stalled"):
                 native_lua.session(self.project, "", True, None, 5)
-        self.assertEqual(self.actions, ["empty", "discard"])
+        self.assertEqual(self.actions, ["empty"])
+
+    def test_edit_removes_only_a_preflight_failure(self) -> None:
+        output = self.project.with_name("invalid.tscproj")
+        args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+        self.validate.return_value = {"ok": False, "errors": ["broken"]}
+        with self.assertRaisesRegex(ValueError, "broken"):
+            native_lua.edit(self.project, "", args)
+        self.assertFalse(output.exists())
+        self.assertEqual(self.actions, [])
+
+    def test_timeouts_preserve_the_candidate_and_stop_document_commands(self) -> None:
+        original = self.project.read_bytes()
+        for stage in ("script", "save"):
+            output = self.project.with_name(stage + ".tscproj")
+            args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+            self.actions.clear()
+
+            def command(action, path, editor):
+                self.record(action)
+                if action == "save":
+                    path.write_bytes(b"save in progress")
+                    raise ValueError(
+                        f"AppleEvent timed out. {native_lua.native_roundtrip.editor_recovery()}"
+                    )
+                return True
+
+            reply = "Timed out" if stage == "script" else native_lua.SENTINEL + "{}"
+            with (
+                self.subTest(stage=stage),
+                patch.object(native_lua, "open_document"),
+                patch.object(native_lua, "applescript", side_effect=command),
+                patch.object(native_lua, "call_mcp", return_value=reply),
+                self.assertRaisesRegex(ValueError, "native-verification.md") as error,
+            ):
+                native_lua.edit(self.project, "", args)
+            self.assertIn(str(output.resolve()), str(error.exception))
+            self.assertEqual(str(error.exception).count("native-verification.md"), 1)
+            self.assertEqual(self.actions, ["empty"] if stage == "script" else ["empty", "save"])
+            self.assertEqual(
+                output.read_bytes(), original if stage == "script" else b"save in progress"
+            )
+            self.assertEqual(self.project.read_bytes(), original)
+
+    def test_read_only_close_timeout_does_not_retry_discard(self) -> None:
+        with (
+            patch.object(native_lua, "open_document"),
+            patch.object(native_lua, "call_mcp", return_value=native_lua.SENTINEL + "{}"),
+            patch.object(
+                native_lua,
+                "applescript",
+                side_effect=[True, subprocess.TimeoutExpired("osascript", 90)],
+            ) as commands,
+            self.assertRaisesRegex(ValueError, "native-verification.md"),
+        ):
+            native_lua.session(self.project, "", False, None, 5)
+        self.assertEqual([call.args[0] for call in commands.call_args_list], ["empty", "discard"])
 
     def test_missing_mcp_names_the_supported_build_before_editor_automation(self) -> None:
         server = self.project.parent / "Camtasia.app/Contents/Resources/CamtasiaMCP"
@@ -401,7 +457,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report["owner"], native_lua.OWNER)
         self.assertTrue(report["mismatches"])
 
-    def test_construct_writes_a_candidate_and_removes_it_on_failure(self) -> None:
+    def test_construct_keeps_candidates_after_native_execution(self) -> None:
         candidate = self.root / "candidate.tscproj"
 
         def saved(path, *_):
@@ -423,7 +479,7 @@ class CommandTests(unittest.TestCase):
                 "--output", str(failing),
             )  # fmt: skip
         self.assertEqual(code, 1)
-        self.assertFalse(failing.exists())
+        self.assertEqual(failing.read_bytes(), self.project.read_bytes())
         invalid = self.root / "invalid.tscproj"
         rejected = patch.object(
             native_lua.project, "validate", return_value={"ok": False, "errors": ["broken"]}
@@ -435,7 +491,7 @@ class CommandTests(unittest.TestCase):
             )  # fmt: skip
         self.assertEqual(code, 1)
         self.assertIn("fails validation: broken", report["error"])
-        self.assertFalse(invalid.exists())
+        self.assertEqual(invalid.read_bytes(), self.project.read_bytes())
 
     def test_candidates_must_be_new_files_beside_the_project(self) -> None:
         (self.root / "taken.tscproj").write_text("{}")

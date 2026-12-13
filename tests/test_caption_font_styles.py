@@ -127,7 +127,10 @@ class CaptionFontStyleTests(unittest.TestCase):
         doc["authoringClientName"]["version"] = "2026.2.4"
         before = copy.deepcopy(doc)
         for name, value in (("fontWeight", 700), ("fontItalic", 2)):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "2026.2.5"):
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ValueError, "verified Mac 2027.0.2"),
+            ):
                 captions.set_display(doc, 6, spec(fontSize=48, **{name: value}))
             self.assertEqual(doc, before)
         expected = copy.deepcopy(doc)

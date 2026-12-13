@@ -21,6 +21,7 @@ import project
 import native_health
 
 
+SUPPORTED_BUILD = ("2027.0.2", "2027.147")
 SUPPORTED_PROJECT = (
     "The plugin supports only Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0). "
     "The owner must first open and save an older project in Camtasia 2027.0.2 "
@@ -84,7 +85,7 @@ def select_editor(
         raise ValueError("cannot verify the running Camtasia identity; inspect its app bundle")
     identity = document.get("authoringClientName")
     app_version = info["CFBundleShortVersionString"]
-    if (app_version, info.get("CFBundleVersion")) != ("2027.0.2", "2027.147"):
+    if (app_version, info.get("CFBundleVersion")) != SUPPORTED_BUILD:
         raise ValueError(
             "the running editor is not the verified native build; "
             "launch Camtasia Mac 2027.0.2 (build 2027.147) with `open -a`"

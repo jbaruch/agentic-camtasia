@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stage explicit cursor click lists on Mac 2026.2.4 format 10.
+"""Stage explicit cursor click lists in format 10.
+
+Mac 2026.2.4 observations are historical.
 
 inspect PROJECT reports physical generated CursorPath and ScreenVMFile click
 payloads; inventory does not promise editability. set-path-clicks PROJECT

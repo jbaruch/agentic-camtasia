@@ -18,7 +18,7 @@ SVG viewport geometry is preserved independently of PNG physical dimensions.
 Fonts, stylesheets, other references, scripts and general dependency closure
 remain unresolved. The image-only gate covers static SVG image hrefs, not full
 rendering, font resolution or arbitrary SVG resources. Native verification is
-always separate. Existing native evidence targets Mac 2026.2.4/format 10.
+always separate. Historical native evidence covers Mac 2026.2.4/format 10.
 
 Stdout schema 1, owner camtasia-svg-images: sourceSha256, images, duplicateIds,
 otherReferences, font/style declarations, active/dynamic indices, imageAssetsEmbedded
