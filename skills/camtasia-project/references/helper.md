@@ -38,11 +38,12 @@ the editor. `apply` still validates and writes the supplied candidate bytes.
 
 ### Comparing clips across ID renumbering
 
-`diff --ignore-ids` compares top-level clips across Camtasia saves. It can
-recognize a native save that moves an external source into the output bundle's
-`media/` directory. Other stored path changes report a source change.
-See `same_clip_source` and `source_fingerprint` in
-`skills/camtasia-project/scripts/project.py` for the metadata comparison.
+`diff --ignore-ids` compares top-level clips across Camtasia saves. When a stored
+path changes, metadata-only matching is limited to an external source relocated
+into the output bundle's `media/` directory. Other stored path changes report a
+source change. For the comparison logic, see
+`skills/camtasia-project/scripts/project.py` — `source_fingerprint`,
+`same_clip_source` and `clip_differences`.
 Linked AV requires resolvable video and audio sources. Reports show the
 stored source paths.
 
