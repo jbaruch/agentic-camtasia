@@ -23,6 +23,8 @@
   structural checks only. Format-9-only validators were removed (#120).
 - Shared test fixtures now target 2027.0.2, and the 2026 upgrade suite is
   retired (#117).
+- Caption and effect helpers no longer carry pre-2027 build branches; write
+  admission now guarantees the supported format (#125).
 - Skill references no longer contain UI procedures or obsolete compatibility,
   conversion, Smart Player and SCORM guidance. Remaining UI-only operations
   are named residuals with their smallest non-UI probes (#122).
