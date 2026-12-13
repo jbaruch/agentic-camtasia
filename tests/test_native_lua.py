@@ -1166,7 +1166,7 @@ class CommandTests(unittest.TestCase):
             "id": ident,
             "src": "./" + name,
             "rect": [0, 0, 320, 180],
-            "sourceTracks": [{"type": kind, "range": [0, 10], "editRate": 1}],
+            "sourceTracks": [{"type": kind, "range": [0, 20], "editRate": 2}],
         }
 
     def structural_edit(self, before: dict, after: dict, *flags: str) -> tuple[int, dict]:
@@ -1428,6 +1428,11 @@ class CommandTests(unittest.TestCase):
             ([saved_media(4, 0, TICKS)], group, "supports top-level"),
             ([left | {"parameters": {"translation0": 40}}], group, "edited parameters"),
             ([left], (*group, "--width", "320"), "both positive"),
+            (
+                [left | {"mediaStart": 9 * TICKS + 1}],
+                group,
+                "exceeds its selected source stream range",
+            ),
             ([left], (*import_args, "1"), "duration for still"),
             ([left], (*import_args, "1/31", "--duration", "1"), "whole project frame"),
             ([left], (*import_args, "0", "--duration", "1"), "overlaps"),

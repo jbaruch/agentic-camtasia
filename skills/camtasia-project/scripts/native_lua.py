@@ -1231,24 +1231,40 @@ def group(doc: dict[str, Any], args: argparse.Namespace) -> str:
     for index, row in enumerate(selected, 1):
         item = row["media"]
         entry = sources[item["src"]]
-        if row["type"] in ("IMFile", "AMFile"):
-            streams = entry.get("sourceTracks")
-            expected_kind = 1 if row["type"] == "IMFile" else 2
-            if (
-                not isinstance(streams, list)
-                or len(streams) != 1
-                or not isinstance(streams[0], dict)
-                or streams[0].get("type") != expected_kind
-            ):
-                raise ValueError(
-                    "group needs an image-only or audio-only source for IMFile or AMFile"
-                )
+        streams = entry.get("sourceTracks")
+        expected_kind = {"VMFile": 0, "IMFile": 1, "AMFile": 2}[row["type"]]
+        if (
+            not isinstance(streams, list)
+            or not streams
+            or not isinstance(streams[0], dict)
+            or streams[0].get("type") != expected_kind
+            or (expected_kind != 0 and len(streams) != 1)
+        ):
+            raise ValueError(
+                "group needs a matching selected stream and single-stream images or audio"
+            )
+        stream = streams[0]
+        span = stream.get("range")
+        stream_rate = project.number(stream.get("editRate"))
+        if not isinstance(span, list) or len(span) != 2 or stream_rate <= 0:
+            raise ValueError("group needs a selected source stream range and positive edit rate")
+        offset = clip_ticks(item, "mediaStart")
+        length = clip_ticks(item, "duration")
+        scale = project.number(doc["editRate"]) / stream_rate
+        if (
+            not project.number(span[0]) * scale
+            <= offset
+            < offset + length
+            <= project.number(span[1]) * scale
+        ):
+            raise ValueError(
+                f"clip {item['id']} exceeds its selected source stream range; "
+                "trim it to the source bounds before grouping"
+            )
         path = local_source(root, entry["src"])
         if not path.is_file():
             raise ValueError(f"{path}: restore the selected clip's source file before grouping")
         source = lua_string(str(path))
-        offset = clip_ticks(item, "mediaStart")
-        length = clip_ticks(item, "duration")
         relative = clip_ticks(item, "start") - start
         originals.append(structural_binding(row, f"originals[{index}]"))
         if row["type"] == "VMFile":
@@ -1355,7 +1371,7 @@ local item = P:createMedia({source})
 if not item then error("Camtasia could not create media from the supplied file", 0) end
 local natural = item.duration
 {set_duration}local length = item.duration
-if length <= 0 or length % {frame_ticks.numerator} ~= 0 then
+if length <= 0 or (length * {frame_ticks.denominator}) % {frame_ticks.numerator} ~= 0 then
   error("import duration must be positive and land on a whole project frame", 0)
 end
 {check_end}track:addMediaAtTime({start}, item)

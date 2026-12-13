@@ -206,7 +206,8 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range` and `hold` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range`,
+   `hold`, `stitch` and `group` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -230,6 +231,12 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    verified natively on PR #136: [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692)
    and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
    Refuse `Group`, `StitchedMedia` and other containers at the selected time.
+
+6. For `stitch` and `group`, require a single scene.
+7. For `stitch` and `group`, bind only top-level non-container targets.
+8. For `group`, require every selected clip's span from `mediaStart` through
+   `mediaStart + duration` to fit the selected source stream's range after
+   conversion from the stream's `editRate` to project ticks.
 
 ### Native timing evidence
 
@@ -425,15 +432,22 @@ child's stored duration extends beyond the parent end, `effectiveDuration`
 gives its playable duration. Check frames on both sides of the join after
 headless export.
 
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The source was a 640×360, 30 fps, 8 s
+take placed as four VMFile spans. Stitch joined the first two into a 4 s
+StitchedMedia, with child source starts of 0 s and 2 s. Schema save/reopen
+reported no mismatches. All 240 exported frames matched the unedited control.
+
 ## Group existing clips
 
 Select a nonempty half-open interval on an existing single-scene lane. The
 Group occupies the entire interval, including any gaps. Each child starts at
 its original timeline offset from the Group start. Partial overlaps are
 refused. Use plain unity-speed VMFile, IMFile or AMFile clips on source track
-zero. Image and audio clips need single-stream sources. Linked A/V clips,
-containers, transitions, and clips with effects, animations or edited
-geometry are outside this route.
+zero. Image and audio clips need single-stream sources. The selected stream
+must cover the full clip span. A still-image hold can exceed its source
+stream's range and be refused. Linked A/V clips, containers, transitions,
+and clips with effects, animations or edited geometry are outside this route.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/native_lua.py" group "<project.tscproj>" --track 1 --start 1 --duration 4 --output "<group.tscproj>"
@@ -445,6 +459,12 @@ original entries. The Group uses the canvas dimensions by default. Pass both
 dimensions, relative child clocks, source in-points and ID-insensitive
 comparison. Export the input and candidate to check visible equivalence at
 the default size.
+
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The source was the same 640×360, 30 fps, 8 s
+take as in the stitch test. The 4 s Group preserved both selected VMFile
+clips' absolute starts at 5 s and 7 s. Schema save/reopen reported no
+mismatches. All 240 exported frames matched the unedited control.
 
 ## Import and place media
 
@@ -466,6 +486,12 @@ candidate references it from its current location and the report confirms
 that the saved source resolves to the requested file. Use self-contained
 SVG or Lottie files or retain their dependencies alongside them. Run a
 schema roundtrip and headless export to check the imported artwork.
+
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The self-contained SVG reopened as a 3 s
+IMFile and the Lottie JSON as a 2 s VMFile. Both passed schema save/reopen
+with no mismatches after AutoSave recovery snapshots were moved aside.
+Playback and export were unverified in that run.
 
 See [AutoSave cleanup](#autosave-cleanup) for imported media.
 
