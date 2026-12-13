@@ -35,8 +35,9 @@ save, so read IDs again from the candidate.
 
 readback compares Camtasia's loaded view of each top-level clip (lane, start,
 duration, scalar translation/scale/crop, effect and visual-animation counts)
-with the JSON and reports mismatches; it catches documents Camtasia accepts but
-reads differently. inventory lists the build's visual and audio effects with
+with the JSON and reports mismatches such as clips that are retimed or missing.
+Effect identifiers can survive load and save even if the renderer omits them.
+inventory lists the build's visual and audio effects with
 parameter types, limits and defaults, behaviors, transitions by category,
 canned animations and dynamic-caption styles. frame renders one composited
 frame (whole-tick time) to a new PNG through Camtasia.outputSingleFrame.

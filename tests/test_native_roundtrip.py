@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
 import native_lua  # noqa: E402
 import native_roundtrip  # noqa: E402
 import project  # noqa: E402
+import schema_audit  # noqa: E402
 
 
 class NativeRoundtripTests(unittest.TestCase):
@@ -90,12 +91,13 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertNotEqual(result["beforeSha256"], result["afterSha256"])
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
         self.assertEqual(result["readback"], {"clips": None, "mismatches": []})
+        self.assertIsNone(result["schemaAudit"])
 
     def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
         app = self.make_editor("Camtasia 2027.app", "2027.0.2")
         health = self.editor_health(app)
         editor = {"app": str(app.resolve()), "pid": 731, "version": "2027.0.2"}
-        for case, loaded_count in (("matches", 1), ("dropped effect", 0), ("Lua error", None)):
+        for case in ("matches", "retimed clip", "Lua error"):
             with self.subTest(case=case):
                 clip = {
                     "id": 5,
@@ -105,9 +107,6 @@ class NativeRoundtripTests(unittest.TestCase):
                     "mediaStart": 0,
                     "mediaDuration": 100,
                     "scalar": 1,
-                    "effects": [
-                        {"effectName": "ColorAdjustment" if loaded_count else "UnknownEffect"}
-                    ],
                 }
                 doc = dict(
                     self.doc,
@@ -121,22 +120,19 @@ class NativeRoundtripTests(unittest.TestCase):
                 self.target.write_bytes(raw)
 
                 def save(args, **kwargs):
-                    # Model a silent drop during save, plus the normal ID renumbering.
+                    # Model clip retiming during save, plus the normal ID renumbering.
                     clip["id"] = 6
-                    if loaded_count == 0:
-                        clip["effects"] = []
+                    if case == "retimed clip":
+                        clip["duration"] = 90
                     self.target.write_text(json.dumps(doc))
                     return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
 
                 def reopen(*args):
                     saved, _ = project.load(self.target)
                     self.assertEqual(native_lua.top_clips(saved)[0]["id"], 6)
-                    if loaded_count is None:
+                    if case == "Lua error":
                         raise ValueError("CamtasiaMCP did not answer in time")
-                    rows = native_lua.expected(saved)
-                    # Expected JSON rows use the same clip geometry as native rows.
-                    rows[0]["effects"] = loaded_count
-                    return rows, editor
+                    return native_lua.expected(saved), editor
 
                 stdout, stderr = StringIO(), StringIO()
                 with (
@@ -151,9 +147,9 @@ class NativeRoundtripTests(unittest.TestCase):
                 ):
                     status = native_roundtrip.main([str(self.bundle)])
                 result = json.loads(stdout.getvalue())
-                self.assertEqual(status, 0 if loaded_count == 1 else 1)
-                self.assertEqual(result["ok"], loaded_count == 1)
-                if loaded_count is None:
+                self.assertEqual(status, 0 if case == "matches" else 1)
+                self.assertEqual(result["ok"], case == "matches")
+                if case == "Lua error":
                     self.assertIn("loaded-state readback failed", result["error"])
                     self.assertIn("CamtasiaMCP did not answer in time", stderr.getvalue())
                     backup = self.target.with_name(
@@ -167,10 +163,120 @@ class NativeRoundtripTests(unittest.TestCase):
                     self.assertEqual(result["readback"]["clips"], 1)
                     self.assertEqual(
                         result["readback"]["mismatches"],
-                        ["lane 1 clip 1 (id 5): effects JSON 1 vs Camtasia 0"]
-                        if loaded_count == 0
+                        ["lane 1 clip 1 (id 5): duration JSON 100 vs Camtasia 90"]
+                        if case == "retimed clip"
                         else [],
                     )
+
+    def test_schema_audit_checks_saved_effect_id_when_loaded_counts_match(self) -> None:
+        app = self.make_editor("Camtasia 2027.app", "2027.0.2")
+        health = self.editor_health(app)
+        editor = {"app": str(app.resolve()), "pid": 731, "version": "2027.0.2"}
+        effect = {"effectName": "ColorAdjustment"}
+        clip = dict(
+            id=5,
+            _type="Callout",
+            start=0,
+            duration=100,
+            mediaStart=0,
+            mediaDuration=100,
+            scalar=1,
+            effects=[effect],
+        )
+        doc = dict(
+            self.doc,
+            version="10.0",
+            authoringClientName=dict(self.doc["authoringClientName"], version="2027.0.2"),
+            timeline={"sceneTrack": {"scenes": [{"csml": {"tracks": [{"medias": [clip]}]}}]}},
+        )
+        raw = json.dumps(doc).encode()
+        schema_path = Path(self.temp.name) / "schema.json"
+        effect_schema = {"properties": {"effectName": {"enum": ["ColorAdjustment"]}}}
+        clip_schema = {"properties": {"effects": {"items": {"$ref": "#/definitions/effect"}}}}
+        track_schema = {"properties": {"medias": {"items": clip_schema}}}
+        csml_schema = {"properties": {"tracks": {"items": track_schema}}}
+        scene_track_schema = {
+            "properties": {"scenes": {"items": {"properties": {"csml": csml_schema}}}}
+        }
+        timeline_schema = {"properties": {"sceneTrack": scene_track_schema}}
+        schema = {
+            "properties": {"timeline": timeline_schema},
+            "definitions": {"effect": effect_schema},
+        }
+        schema_bytes = json.dumps(schema).encode()
+        schema_path.write_bytes(schema_bytes)
+        profile_path = Path(self.temp.name) / "mac-2027.0.2-profile.json"
+        profile_path.write_text(
+            json.dumps(
+                {
+                    "id": "mac-2027.0.2-fixture",
+                    "appliesTo": {
+                        "formatVersion": doc["version"],
+                        "authoringClient": doc["authoringClientName"],
+                    },
+                    "changes": [
+                        {
+                            "operation": "append-enum",
+                            "path": ["definitions", "effect", "properties", "effectName", "enum"],
+                            "value": "Border",
+                        }
+                    ],
+                }
+            )
+        )
+
+        for effect_name, expected_status in (("Border", 0), ("ProbeUnknownEffect", 1)):
+            with self.subTest(effect_name=effect_name):
+                self.target.write_bytes(raw)
+
+                def save(args, **kwargs):
+                    effect["effectName"] = effect_name
+                    self.target.write_text(json.dumps(doc))
+                    return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
+
+                def reopen(*args):
+                    saved, _ = project.load(self.target)
+                    return native_lua.expected(saved), editor
+
+                stdout = StringIO()
+                with (
+                    patch.object(project, "ensure_closed"),
+                    patch.object(
+                        native_roundtrip.native_health, "require_healthy", return_value=health
+                    ),
+                    patch.object(native_roundtrip.subprocess, "run", side_effect=save),
+                    patch.object(native_lua, "session", side_effect=reopen),
+                    patch.object(schema_audit, "PROFILE_FILES", {"mac-2027.0.2": profile_path}),
+                    patch.object(schema_audit, "UPSTREAM_SHA256", project.digest(schema_bytes)),
+                    redirect_stdout(stdout),
+                ):
+                    status = native_roundtrip.main([str(self.bundle), "--schema", str(schema_path)])
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(status, expected_status)
+                self.assertEqual(result["ok"], expected_status == 0)
+                self.assertTrue(result["saveReopen"])
+                self.assertTrue(result["validation"]["ok"])
+                self.assertEqual(result["readback"], {"clips": 1, "mismatches": []})
+                audit = result["schemaAudit"]
+                self.assertEqual(audit["ok"], expected_status == 0)
+                if expected_status:
+                    self.assertEqual(len(audit["errors"]), 1)
+                    self.assertTrue(audit["errors"][0]["path"].endswith("/effects/0/effectName"))
+                    self.assertIn(effect_name, audit["errors"][0]["message"])
+                else:
+                    self.assertEqual(audit["errors"], [])
+
+    def test_unpinned_schema_is_refused_before_backup_or_automation(self) -> None:
+        schema_path = Path(self.temp.name) / "schema.json"
+        schema_path.write_text("{}")
+        with (
+            patch.object(project, "ensure_closed"),
+            patch.object(native_roundtrip.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "requires the reviewed upstream schema hash"):
+                native_roundtrip.roundtrip(self.bundle, schema_path=schema_path)
+        run.assert_not_called()
+        self.assertFalse(list(self.bundle.glob("*.before-native-*")))
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (

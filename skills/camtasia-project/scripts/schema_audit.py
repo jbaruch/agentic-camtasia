@@ -50,6 +50,15 @@ def read_document(path: Path) -> dict[str, Any]:
     return load(path)[0]
 
 
+def read_schema(path: Path, *, require_pinned: bool) -> dict[str, Any]:
+    raw = path.read_bytes()
+    schema = json.loads(raw)
+    jsonschema.Draft7Validator.check_schema(schema)
+    if require_pinned and hashlib.sha256(raw).hexdigest() != UPSTREAM_SHA256:
+        raise ValueError("profile requires the reviewed upstream schema hash; run fetch")
+    return schema
+
+
 def read_profile(name: str) -> dict[str, Any]:
     """Resolve one local correction-set reference without changing build scope."""
     profile = read_document(PROFILE_FILES[name])
@@ -233,14 +242,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "fetch":
             print(json.dumps(fetch_schema(args.out)))
             return 0
-        raw = args.schema.read_bytes()
-        schema = json.loads(raw)
-        jsonschema.Draft7Validator.check_schema(schema)
-        profile = None
-        if args.profile:
-            if hashlib.sha256(raw).hexdigest() != UPSTREAM_SHA256:
-                raise ValueError("profile requires the reviewed upstream schema hash; run fetch")
-            profile = read_profile(args.profile)
+        schema = read_schema(args.schema, require_pinned=bool(args.profile))
+        profile = read_profile(args.profile) if args.profile else None
         reports = []
         for path in args.projects:
             report = audit(read_document(path), schema, profile)
