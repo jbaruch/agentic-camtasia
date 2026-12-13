@@ -177,8 +177,33 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
             f"native save changed the editor/format identity. {backup_notice} {editor_recovery()}"
         )
     after_report = project.validate(after, target.parent)
+    readback = {"clips": None, "mismatches": []}
+    if after_report["ok"] and int(editor["version"].split(".", 1)[0]) >= 2027:
+        # Lua sessions use select_editor from this module.
+        import native_lua
+
+        try:
+            # A native save can drop data. Compare against the original candidate.
+            loaded = native_lua.readback(
+                path,
+                before,
+                argparse.Namespace(
+                    editor_app=Path(editor["app"]), timeout=native_lua.DEFAULT_TIMEOUT
+                ),
+            )
+            if loaded["editor"] != editor:
+                raise ValueError("the editor instance changed before Lua readback")
+            health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
+            if editor["pid"] not in health_after["editorPids"]:
+                raise ValueError("the editor instance changed during native verification")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise ValueError(
+                f"native save succeeded but loaded-state readback failed: {exc}; "
+                f"inspect Camtasia before retrying and preserve the original JSON at {backup}"
+            ) from exc
+        readback = {"clips": loaded["clips"], "mismatches": loaded["mismatches"]}
     return {
-        "ok": after_report["ok"],
+        "ok": after_report["ok"] and not readback["mismatches"],
         "candidate": str(path),
         "editor": editor,
         "backup": str(backup),
@@ -189,7 +214,8 @@ def roundtrip(path: Path, editor_app: Path | None = None) -> dict[str, Any]:
         "nativeHealth": {"before": health_before, "after": health_after},
         "authoringClient": after.get("authoringClientName"),
         "validation": after_report,
-        "next": "Render with export.py and inspect the decoded MP4 for the requested behavior.",
+        "readback": readback,
+        "next": "Check export warnings, render, and inspect the requested native behavior.",
     }
 
 
@@ -201,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = roundtrip(args.candidate, args.editor_app)
         print(json.dumps(result))
-        return 0 if result["validation"]["ok"] else 1
+        return 0 if result["ok"] else 1
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Native roundtrip: {exc}", file=sys.stderr)
         print(json.dumps({"ok": False, "error": str(exc)}))

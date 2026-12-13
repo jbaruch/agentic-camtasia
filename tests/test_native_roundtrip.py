@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import plistlib
@@ -11,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import native_lua  # noqa: E402
 import native_roundtrip  # noqa: E402
 import project  # noqa: E402
 
@@ -86,6 +89,88 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertFalse(result["renderVerified"])
         self.assertNotEqual(result["beforeSha256"], result["afterSha256"])
         self.assertEqual(result["editor"]["app"], str(self.app.resolve()))
+        self.assertEqual(result["readback"], {"clips": None, "mismatches": []})
+
+    def test_loaded_state_controls_roundtrip_exit_status(self) -> None:
+        app = self.make_editor("Camtasia 2027.app", "2027.0.2")
+        health = self.editor_health(app)
+        editor = {"app": str(app.resolve()), "pid": 731, "version": "2027.0.2"}
+        for case, loaded_count in (("matches", 1), ("dropped effect", 0), ("Lua error", None)):
+            with self.subTest(case=case):
+                clip = {
+                    "id": 5,
+                    "_type": "Callout",
+                    "start": 0,
+                    "duration": 100,
+                    "mediaStart": 0,
+                    "mediaDuration": 100,
+                    "scalar": 1,
+                    "effects": [
+                        {"effectName": "ColorAdjustment" if loaded_count else "UnknownEffect"}
+                    ],
+                }
+                doc = dict(
+                    self.doc,
+                    version="10.0",
+                    authoringClientName=dict(self.doc["authoringClientName"], version="2027.0.2"),
+                    timeline={
+                        "sceneTrack": {"scenes": [{"csml": {"tracks": [{"medias": [clip]}]}}]}
+                    },
+                )
+                raw = json.dumps(doc).encode()
+                self.target.write_bytes(raw)
+
+                def save(args, **kwargs):
+                    # Model a silent drop during save, plus the normal ID renumbering.
+                    clip["id"] = 6
+                    if loaded_count == 0:
+                        clip["effects"] = []
+                    self.target.write_text(json.dumps(doc))
+                    return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
+
+                def reopen(*args):
+                    saved, _ = project.load(self.target)
+                    self.assertEqual(native_lua.top_clips(saved)[0]["id"], 6)
+                    if loaded_count is None:
+                        raise ValueError("CamtasiaMCP did not answer in time")
+                    rows = native_lua.expected(saved)
+                    # Expected JSON rows use the same clip geometry as native rows.
+                    rows[0]["effects"] = loaded_count
+                    return rows, editor
+
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch.object(project, "ensure_closed"),
+                    patch.object(
+                        native_roundtrip.native_health, "require_healthy", return_value=health
+                    ),
+                    patch.object(native_roundtrip.subprocess, "run", side_effect=save),
+                    patch.object(native_lua, "session", side_effect=reopen),
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    status = native_roundtrip.main([str(self.bundle)])
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(status, 0 if loaded_count == 1 else 1)
+                self.assertEqual(result["ok"], loaded_count == 1)
+                if loaded_count is None:
+                    self.assertIn("loaded-state readback failed", result["error"])
+                    self.assertIn("CamtasiaMCP did not answer in time", stderr.getvalue())
+                    backup = self.target.with_name(
+                        f"{self.target.stem}.before-native-{project.digest(raw)}.tscproj"
+                    )
+                    self.assertIn(str(backup), result["error"])
+                    self.assertEqual(backup.read_bytes(), raw)
+                else:
+                    self.assertTrue(result["saveReopen"])
+                    self.assertTrue(result["validation"]["ok"])
+                    self.assertEqual(result["readback"]["clips"], 1)
+                    self.assertEqual(
+                        result["readback"]["mismatches"],
+                        ["lane 1 clip 1 (id 5): effects JSON 1 vs Camtasia 0"]
+                        if loaded_count == 0
+                        else [],
+                    )
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (
