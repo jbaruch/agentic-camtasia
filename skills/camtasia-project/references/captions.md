@@ -63,9 +63,20 @@ incorrect ranges. Check the byte range against the text and verify glyph coverag
 
 ## Headless dynamic-caption workflow
 
-The combined block and scrolling workflow is pending MP4 verification on
-Camtasia Mac 2027.0.2 (build 2027.147). Use a saved disposable project with a
-linked A/V clip and follow the [native preflight and recovery procedure](native-verification.md#serialized-native-work-and-stability).
+The combined block and scrolling workflow passed native MP4 verification on
+Camtasia Mac 2027.0.2 (build 2027.147): both styles saved and reopened with
+matching transcription, mapped onsets and highlight controls; repeated
+960×540 exports showed the expected word highlights at the tested times. See
+the [native run evidence](https://github.com/jbaruch/agentic-camtasia/pull/127#issuecomment-7677042082).
+Use a saved disposable project with a linked A/V clip and follow the
+[native preflight and recovery procedure](native-verification.md#serialized-native-work-and-stability).
+
+Before the first `captions` operation that calls `addDynamicCaptions` on a
+host, Camtasia may show a one-time **Enable audio transcription** consent
+modal for on-device Whisper.cpp. It blocks automation. The agent must not
+answer it; the operator gives consent once per host. Until consent is given,
+`captions` may time out with an unknown outcome. Do not infer whether the
+native operation completed; follow the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
 1. Run `native_lua.py captions` with the scene-0 A/V clip ID, `--style block`
    or `--style scrolling`, and a new sibling `.tscproj` output. Inspect the
@@ -75,11 +86,13 @@ linked A/V clip and follow the [native preflight and recovery procedure](native-
    words and their measured source-relative onsets. Set `replace: true` in the
    spec when intentionally replacing native recognition. Use `captions.py
    map` with the saved A/V clip ID to confirm the projected timeline onsets.
-3. Use `captions.py set-display` with the display ID to bound the callout to
-   the intended frame-aligned interval and enable a contrasting current-word
-   colour through the existing static controls. Keep the native placeholder
-   and style. Stage each edit to a new sibling project so relative media paths
-   still resolve.
+3. On a fresh native display, do not set `start` or `duration` with
+   `captions.py set-display`: the native display already spans its source, and
+   its default `DropShadow` makes the bounds guard refuse the edit. Set only a
+   contrasting current-word colour through the existing static controls. For
+   other eligible displays, `set-display` can set bounds to the intended
+   frame-aligned interval. Keep the native placeholder and style. Stage each
+   edit to a new sibling project so relative media paths still resolve.
 4. Run `native_roundtrip.py --schema` on the final candidate with the pinned
    schema and exact editor. Read IDs again and compare the saved word points,
    mapped onsets, display bounds, and highlight controls. Export through
