@@ -719,7 +719,7 @@ local function timings()
   for lane, track in {iteration}({scope}) do
     for position, m in ipairs(track.mediaVector) do
       local row = timing(m)
-      if row.start + row.duration > {start} then
+      if row.start + row.duration >= {start} then
         row.lane = lane
         row.position = position
         rows[#rows + 1] = row

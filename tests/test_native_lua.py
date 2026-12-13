@@ -299,7 +299,7 @@ class LuaTextTests(unittest.TestCase):
                     )
                     ticks = 3 * TICKS // 2
                     self.assertIn(scope, body)
-                    self.assertIn(f"if row.start + row.duration > {ticks} then", body)
+                    self.assertIn(f"if row.start + row.duration >= {ticks} then", body)
                     self.assertIn(
                         f"local before = timings()\n{target}:{method}({ticks}, {ticks})\n"
                         "finish({before = before, after = timings()})",

@@ -136,7 +136,7 @@ stretch also take the source project’s scene-0 top-level `--clip-id`.
 Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
 `result.after` carry Lua-read `start` and `duration` in ticks. Split returns
 both pieces in timeline order in `result.after`. Ripple returns timing
-lists for clips extending beyond the cut start within the selected scope.
+lists for clips ending at or beyond the cut start within the selected scope.
 Each row includes the 1-based `lane` and `position` at the time of the read.
 Edits save to the candidate and preserve the source. `diffIgnoreIds` reports
 `count`, `changes` and `truncated` from the saved candidate or an `error`
