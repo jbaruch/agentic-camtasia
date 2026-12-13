@@ -111,7 +111,7 @@ project for direct Lua or AppleScript work.
   ID --style block|scrolling --output CANDIDATE` with a scene-0 clip carrying
   audio and a new sibling `.tscproj` path. The saved callout has its own ID and
   clock. Word points belong to the selected audio source track. Follow the [headless caption workflow](captions.md#headless-dynamic-caption-workflow)
-  for known-word staging and its verified Mac 2027.0.2 MP4 results.
+  for known-word staging and MP4 verification.
 - `Camtasia.speech.injectTranscription(media, transcript)` replaces the source
   transcription. `Camtasia.Transcript():addWord(text, startTicks, ticks,
   confidence)` builds the transcript. Only the onset is stored, and points are
