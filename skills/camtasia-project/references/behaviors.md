@@ -157,6 +157,17 @@ Similarly, native During maps to `center`. A None template clears an active
 phase without deleting the behavior. This copies the template's complete phase
 settings; it does not combine donor style with the destination's old timing.
 
+### Top-level linked A/V stitches
+
+Use the `StitchedMedia` parent ID with `copy-phase` or `set`. On Mac 2027.0.2
+(build 2027.147, format 10.0), Fade saves one parent effect with a null inventory
+token, starting at zero and lasting the full virtual stitch duration.
+The native render carries Fade across the join without restarting it. Phase
+copies require a matching linked stitch as the template. Child clips, cursor
+data and audio are preserved. See the
+[linked stitch recording](behavior-recordings.md#top-level-linked-av-stitches)
+for the saved shape and render evidence.
+
 ### Native changes and reset preservation
 
 Camtasia Mac 2026.2.4 (2026.132), format 10, changes only the selected phase

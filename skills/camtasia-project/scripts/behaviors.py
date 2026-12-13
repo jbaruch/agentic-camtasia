@@ -45,7 +45,8 @@ linked moving ScreenVMFile recordings share verified wrapper/video mirrors and
 preserve their same-source AMFile. The constructor_owners opt-in guard in
 effects owns their complete clock, source/audio and stable-token checks.
 Group ancestors retain their timing, geometry, effects and layer arrangement.
-Linked held, stitched and other container variants retain separate contracts.
+Copy-phase and set support root linked A/V stitches with one parent behavior
+interval in the virtual stitch clock. Linked held and nested stitches are refused.
 No recording/freeze/stitch constructor is inferred. Hidden
 stitched descendants are refused; select their independently verified parent.
 A redundant static-double zero-point frame reproduces a 2025 parser hazard;
@@ -250,21 +251,71 @@ def matching(owner: dict[str, Any], name: str, token: str | None) -> list[dict[s
     return found
 
 
-def behavior_owners(doc: dict[str, Any], clip_id: int) -> list[dict[str, Any]]:
+def linked_stitch(owner: dict[str, Any]) -> bool:
+    return owner.get("_type") == "StitchedMedia" and any(
+        child.get("_type") == "UnifiedMedia" for _, child in project.objects(owner.get("medias"))
+    )
+
+
+def behavior_owners(
+    doc: dict[str, Any], clip_id: int, *, linked_stitch_phases: bool = False
+) -> list[dict[str, Any]]:
     """Resolve verified owners for both template selection and lifecycle operations."""
-    path, _ = hotspots.visual_target(doc, clip_id, visual_types=OWNERS)
-    if any(
-        ancestor.get("_type") == "StitchedMedia" and path.startswith(parent_path + "/")
-        for parent_path, ancestor in hotspots.clips(doc)
-    ):
+    path, owner = hotspots.visual_target(doc, clip_id, visual_types=OWNERS)
+    ancestors = [node for parent, node in hotspots.clips(doc) if path.startswith(parent + "/")]
+    if any(node.get("_type") == "StitchedMedia" for node in ancestors):
         raise ValueError("select the stitched parent; capture independent child behavior ownership")
+    if linked_stitch(owner):
+        if not linked_stitch_phases or ancestors:
+            raise ValueError("select a top-level linked A/V stitch for copy-phase or set")
+        children = owner["medias"]
+        if not isinstance(children, list) or len(children) < 2:
+            raise ValueError("select a native linked A/V stitch with at least two moving children")
+        end = project.number(0)
+        for child in children:
+            if not isinstance(child, dict) or child.get("_type") != "UnifiedMedia":
+                raise ValueError("select a linked A/V stitch containing only moving A/V children")
+            video, audio = child.get("video"), child.get("audio")
+            if (
+                not isinstance(video, dict)
+                or video.get("_type") != "VMFile"
+                or not isinstance(audio, dict)
+                or audio.get("_type") != "AMFile"
+                or type(video.get("src")) is not int
+                or type(audio.get("src")) is not int
+                or video["src"] != audio["src"]
+            ):
+                raise ValueError(
+                    "select a linked A/V stitch with same-source VMFile and AMFile children"
+                )
+            duration = project.number(child.get("duration"))
+            if (
+                project.number(child.get("start")) != end
+                or duration <= 0
+                or any(
+                    project.number(stream.get("mediaDuration")) != duration
+                    or project.number(stream.get("scalar")) != 1
+                    for stream in (child, video, audio)
+                )
+            ):
+                raise ValueError("select contiguous moving children on the virtual stitch clock")
+            end += duration
+        if end != project.number(owner.get("duration")):
+            raise ValueError("select a parent covering the complete virtual stitch clock")
+        return [owner]
     return effects.constructor_owners(
         doc, clip_id, visual_types=OWNERS, linked_recordings=True, grouped_recordings=True
     )
 
 
 def targets(
-    doc: dict[str, Any], clip_id: int, name: str, token: str | None, *, absent_ok: bool = False
+    doc: dict[str, Any],
+    clip_id: int,
+    name: str,
+    token: str | None,
+    *,
+    absent_ok: bool = False,
+    linked_stitch_phases: bool = False,
 ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     require_native(doc)
     if not isinstance(name, str) or name not in NAMES:
@@ -273,7 +324,7 @@ def targets(
         )
     if token is not None:
         effects.canonical_token(token)
-    owners = behavior_owners(doc, clip_id)
+    owners = behavior_owners(doc, clip_id, linked_stitch_phases=linked_stitch_phases)
     found = [matching(owner, name, token) for owner in owners]
     if len({bool(values) for values in found}) != 1:
         raise ValueError("repair missing linked behavior mirrors before editing")
@@ -284,8 +335,18 @@ def targets(
             "select an existing native behavior from inspection or add from a native template"
         )
     pairs = [(owner, values[0]) for owner, values in zip(owners, found)]
-    for _, behavior in pairs:
+    for owner, behavior in pairs:
         validate_behavior(behavior)
+        if linked_stitch(owner) and (
+            project.number(owner.get("mediaStart")) != 0
+            or project.number(owner.get("scalar")) != 1
+            or project.number(behavior["start"]) != 0
+            or project.number(behavior["duration"]) != project.number(owner.get("duration"))
+            or project.number(owner.get("mediaDuration")) != project.number(owner["duration"])
+        ):
+            raise ValueError(
+                "select a behavior covering the complete zero-origin virtual stitch clock"
+            )
     if len(pairs) == 2:
         first, second = pairs[0][1], pairs[1][1]
         if effects.token_of(first) != effects.token_of(second) or any(
@@ -406,14 +467,15 @@ def copy_phase(
     """Replace one saved native phase without changing its behavior or owner."""
     if not isinstance(phase, str) or phase not in PHASE_NAMES:
         raise ValueError("select phase in, center or out for a complete native phase copy")
-    source = targets(template, template_clip_id, name, template_token)
+    source = targets(template, template_clip_id, name, template_token, linked_stitch_phases=True)
     result = copy.deepcopy(doc)
-    destination = targets(result, clip_id, name, token)
+    destination = targets(result, clip_id, name, token, linked_stitch_phases=True)
     project.require_same_authoring_build(doc, template)
     if project.number(doc["editRate"]) != project.number(template["editRate"]):
         raise ValueError("select a native phase template with the destination project edit rate")
     if len(source) != len(destination) or any(
-        a.get("_type") != b.get("_type") for (a, _), (b, _) in zip(source, destination)
+        a.get("_type") != b.get("_type") or linked_stitch(a) != linked_stitch(b)
+        for (a, _), (b, _) in zip(source, destination)
     ):
         raise ValueError("select matching native phase owner kinds and linked layouts")
     for (original, native), (owner, behavior) in zip(source, destination):
@@ -454,7 +516,7 @@ def edit_behavior(
     if "bypassed" in spec and type(spec["bypassed"]) is not bool:
         raise ValueError("supply a boolean behavior bypass")
     result = copy.deepcopy(doc)
-    pairs = targets(result, clip_id, name, token)
+    pairs = targets(result, clip_id, name, token, linked_stitch_phases=True)
     linked_recording = (
         len(pairs) == 2 and pairs[-1][0].get("_type") in effects.LINKED_RECORDING_TYPES
     )
