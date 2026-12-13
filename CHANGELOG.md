@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.80.0 — 2026-12-13
+
+### Added
+
+- `cursor_paths.py set-path` edits a cursor path that `native_lua.py construct
+  --effect CursorPath` adds to a root video. Agents can direct attention in
+  ordinary video without a UI-created path (#139).
+- `behaviors.py copy-phase` and `set` support behaviors on a linked A/V stitch's
+  parent on its virtual clock, leaving children and audio unchanged (#143).
+- `quick_properties.py apply-theme` applies a `.tsctheme` file's colors and
+  fonts to a Group's mapped Quick Properties and records `AppliedThemeId`.
+  Camtasia does not re-resolve themes on load. Logo mappings stay a residual
+  (#141).
+- `docs/ui-route-inventory.md` re-verifies all 60 formerly UI-driven
+  operations: 31 non-UI routes, 25 named residuals with probes, 4 out of
+  scope (#145).
+
+### Changed
+
+- Matte intensity point frames, including at time zero, are refused on
+  2027.0.2, matching a native parse rejection. Roundtrip readback counts
+  `MediaMatte` intensity curves the way Camtasia does (#142).
+- The captions reference records 2027.0.2 box-reflow evidence for the existing
+  `def.width` route (#144).
+
 ## 0.79.0 — 2026-12-13
 
 ### Added
