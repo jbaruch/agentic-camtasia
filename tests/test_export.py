@@ -18,7 +18,9 @@ import export  # noqa: E402
 import font_resources  # noqa: E402
 import project  # noqa: E402
 from test_font_resources import font_file  # noqa: E402
+from test_lottie_images import png  # noqa: E402
 from test_project import clip, document  # noqa: E402
+from test_svg_images import svg  # noqa: E402
 
 # A stand-in for CLExporter: records its arguments, then behaves per STUB_MODE.
 STUB = """#!/usr/bin/env python3
@@ -217,6 +219,31 @@ class ExportTests(unittest.TestCase):
         self.project.write_text(json.dumps(doc))
         self.assertTrue(self.run_export()["ok"])
         self.assertEqual(self.output.read_bytes(), b"movie")
+
+    def test_missing_timeline_svg_png_refuses_before_rendering(self) -> None:
+        doc = native()
+        doc["sourceBin"][0]["src"] = "./media/art.svg"
+        self.project.write_text(json.dumps(doc))
+        svg_path = self.root / "media/art.svg"
+        image = self.root / "outside PNG.png"
+        for href in (os.fsencode(image), image.absolute().as_uri().encode()):
+            with self.subTest(href=href):
+                svg_path.write_bytes(svg(href))
+                with self.assertRaisesRegex(
+                    ValueError, r"art.svg: SVG image 0 missing PNG.*outside PNG.png"
+                ):
+                    self.run_export()
+                self.assertFalse(self.log.exists())
+                self.assertEqual(self.leftovers(), [])
+        image.write_bytes(png())
+        self.assertTrue(self.run_export()["ok"])
+
+    def test_missing_png_in_unused_svg_allows_rendering(self) -> None:
+        doc = native()
+        doc["sourceBin"].append({"id": 2, "src": "./media/unused.svg"})
+        self.project.write_text(json.dumps(doc))
+        (self.root / "media/unused.svg").write_bytes(svg(os.fsencode(self.root / "absent.png")))
+        self.assertTrue(self.run_export()["ok"])
 
     def test_dangling_source_refuses_before_rendering(self) -> None:
         for source_bin in ([], [{"id": 2, "src": "./media/source.mp4"}], None):

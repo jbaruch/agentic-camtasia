@@ -19,7 +19,8 @@ for this render. --font-handoff verifies a staged directory with
 font_resources.verify_handoff and requires its saved project hash to match.
 The renderer uses re-verified private copies of the handoff fonts after any
 explicit --font-folder entries. Choose an output outside the handoff directory.
-Timeline source references must resolve to existing files.
+Timeline source references and supported local PNG dependencies inside SVG
+sources used on the timeline must resolve to existing files.
 
 The exporter writes into a private temporary directory beside the output; the
 file is hard-linked into place (never replacing an existing file) only after it exits
@@ -54,6 +55,7 @@ from xml.parsers.expat import ExpatError
 import font_resources
 import native_roundtrip
 import project
+import svg_images
 
 DEFAULT_APP = Path("/Applications/Camtasia.app")
 SRGB_PROFILE = Path("/System/Library/ColorSync/Profiles/sRGB Profile.icc")
@@ -192,14 +194,15 @@ def check_source_files(doc: dict[str, Any], media_root: Path) -> None:
                 f"/sourceBin/{index}/src must name a file; correct the path in the project JSON"
             )
         source_id = entry.get("id")
-        if (
-            type(source_id) is int
-            and source_id in referenced_ids
-            and not (media_root / stored).is_file()
-        ):
+        if type(source_id) is not int or source_id not in referenced_ids:
+            continue
+        source = media_root / stored
+        if not source.is_file():
             raise ValueError(
                 f"/sourceBin/{index}/src: missing media {stored!r}; correct the path in the project JSON"
             )
+        if source.suffix.lower() == ".svg":
+            svg_images.local_png_references(source, svg_images.read_document(source))
 
 
 def export(

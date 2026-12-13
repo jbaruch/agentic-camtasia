@@ -13,7 +13,10 @@ import unittest
 from unittest.mock import patch
 
 from test_captions import fixture
+from test_lottie_images import png
+from test_svg_images import svg, uri
 import bundles
+import export
 import project
 
 
@@ -122,6 +125,92 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(
             (self.output / "hard-companion.bin").read_bytes(), b"unknown companion\x00"
         )
+
+    def use_svg(self, raw):
+        source = self.source / "media/art.svg"
+        source.write_bytes(raw)
+        self.doc["sourceBin"][0]["src"] = "./media/art.svg"
+        self.save()
+        return source
+
+    def test_absolute_svg_pngs_survive_bundle_relocation_with_originals_withheld(self):
+        absolute = self.root / "photo.png"
+        file_uri = self.root / "encoded space.PNG"
+        for image in (absolute, file_uri):
+            image.write_bytes(png())
+        href = file_uri.as_uri().encode()
+        raw = svg(os.fsencode(absolute)).replace(
+            b"</s:svg>", b'<s:image href="' + href + b'" width="2" height="2"/></s:svg>'
+        )
+        original = self.use_svg(raw)
+        report = self.stage()
+        self.assertFalse(self.stage()["written"])
+        pngs = report["sources"]["sources"][0]["svgPngs"]
+        self.assertEqual([row["path"] for row in pngs], [str(absolute), str(file_uri)])
+        self.assertEqual([row["sha256"] for row in pngs], [project.digest(png())] * 2)
+        self.assertEqual(original.read_bytes(), raw)
+        self.assertEqual((self.source / "project.tscproj").read_bytes(), self.raw)
+
+        moved = self.root / "Relocated.cmproj"
+        self.output.rename(moved)
+        for image in (absolute, file_uri):
+            image.rename(image.with_suffix(".withheld"))
+        candidate, _ = project.load(moved)
+        entry = candidate["sourceBin"][0]
+        self.assertEqual(entry["src"], "./media-packed/source-1/art.svg")
+        expected = copy.deepcopy(self.doc)
+        expected["sourceBin"][0]["src"] = entry["src"]
+        self.assertEqual(candidate, expected)
+        self.assertEqual(
+            (moved / entry["src"]).read_bytes(),
+            raw.replace(os.fsencode(absolute), uri()).replace(href, uri()),
+        )
+        self.assertEqual((moved / "media/art.svg").read_bytes(), raw)
+        export.check_source_files(candidate, moved)
+
+    def test_missing_invalid_or_ambiguous_svg_png_refuses_without_publishing(self):
+        image = self.root / "photo.png"
+        href = os.fsencode(image)
+        self.use_svg(svg(href))
+        with self.assertRaisesRegex(ValueError, r"art.svg: SVG image 0 missing PNG.*photo.png"):
+            self.stage()
+        image.write_bytes(b"invalid PNG")
+        with self.assertRaisesRegex(ValueError, r"art.svg: cannot embed SVG PNGs: .*PNG signature"):
+            self.stage()
+        image.write_bytes(png())
+        self.use_svg(svg(href, attributes=b'href="other.png"'))
+        with self.assertRaisesRegex(ValueError, r"art.svg: cannot embed SVG PNGs: .*unambiguous"):
+            self.stage()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".camtasia-bundle-*")))
+
+    def test_changed_svg_png_refuses_without_publishing(self):
+        image = self.root / "photo.png"
+        image.write_bytes(png())
+        self.use_svg(svg(os.fsencode(image)))
+        copy_snapshot = bundles.copy_snapshot
+
+        def change_image(source, output, expected):
+            copy_snapshot(source, output, expected)
+            if source.name == "art.svg":
+                image.write_bytes(png(7, 11))
+
+        with patch.object(bundles, "copy_snapshot", side_effect=change_image):
+            with self.assertRaisesRegex(ValueError, "PNG.*changed before staging"):
+                self.stage()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".camtasia-bundle-*")))
+
+    def test_svg_png_symlink_into_application_is_not_staged(self):
+        asset = self.root / "Vendor.app/photo.png"
+        asset.parent.mkdir()
+        asset.write_bytes(png())
+        link = self.root / "photo.png"
+        link.symlink_to(asset)
+        self.use_svg(svg(os.fsencode(link)))
+        with self.assertRaisesRegex(ValueError, "SVG image 0 uses an application or font resource"):
+            self.stage()
+        self.assertFalse(self.output.exists())
 
     def test_identical_rerun_is_noop_but_different_or_aliased_outputs_refuse(self):
         self.stage()

@@ -69,6 +69,10 @@ Staging may succeed while other images remain external; inspect the report.
 
 ## Project workflow
 
+For a complete project, [bundle staging](bundles.md) can embed the PNGs already
+named by supported absolute local references. Use the standalone workflow below
+to choose and embed an explicit replacement.
+
 1. Preserve the source SVG, intended PNG and original project. Inspect and hash
    each selected image reference, then stage a separate SVG candidate.
 2. Use a same-build Lua-authored or Camtasia-saved template with the required

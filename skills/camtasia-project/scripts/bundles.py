@@ -9,9 +9,15 @@ must be explicitly selected; URLs, missing/foreign sources, application-bundle
 resources and physical font files refuse. No vendor resource is discovered or
 copied from logical installation selectors. Obtain media redistribution rights
 before selecting it. Existing source-bin IDs, streams, clocks, unknown payload,
-companion bytes and authoring identity survive; only external src values change.
+companion bytes and authoring identity survive. Source paths change for external
+media and for SVGs that need a portable copy.
 External files receive relative ID-specific slots under an unused media-packed
-folder. Ordinary internal paths survive. Bundle symlinks/special files refuse;
+folder. SVGs with local absolute PNG references receive a copy in the same
+layout with PNG bytes embedded. Inspect reports these dependencies on the SVG
+source row as svgPngs (imageIndex, path, resolvedPath, sizeBytes, sha256). Review
+the PNGs and their redistribution rights when selecting the SVG source.
+Missing PNGs or SVGs that cannot be inspected or safely rewritten refuse.
+Ordinary internal paths survive. Bundle symlinks/special files refuse;
 external source symlinks are snapshotted as regular independent copies. All hard
 links are broken. Empty directories and file modes survive; no xattr, resource
 fork or archive transport guarantee is made.
@@ -25,7 +31,7 @@ contains projectSha256, the live source manifest, companion hashes and limits;
 stage adds output, candidateSha256, written and a destination source manifest.
 Readers recheck the live files; retained reports authorize no future mutation.
 allSourcesBundled is source-bin containment, not full dependency closure. Fonts,
-SVG/Lottie internals, installation assets and licenses require their own checks.
+other SVG/Lottie resources, installation assets and licenses require their own checks.
 No input is changed. nativeVerified is always false; save/reopen, relocate with
 prior paths absent, inspect actual media handles and compare native exports.
 Exit 0 inspection/staging success; 1 refusal, unresolved sources or I/O error;
@@ -48,7 +54,9 @@ import sys
 import tempfile
 from typing import Any
 
+import lottie_images
 import project
+import svg_images
 
 FONT_SUFFIXES = frozenset({".ttf", ".otf", ".ttc", ".dfont", ".woff", ".woff2"})
 
@@ -98,6 +106,35 @@ def inspect_bundle(source: Path) -> tuple[dict[str, Any], bytes, dict[str, Any]]
             referenced = stored if stored.is_absolute() else source / stored
             row["symlink"] = referenced.absolute() != referenced.resolve()
             row["hardLinkCount"] = referenced.stat().st_nlink
+            if stored.suffix.lower() == ".svg":
+                svg = Path(row["resolvedPath"])
+                document = svg_images.read_document(svg)
+                if project.digest(document.raw) != row["sha256"]:
+                    raise ValueError(f"{svg}: SVG changed while inspecting; rerun inspection")
+                pngs = []
+                for index, path in svg_images.local_png_references(svg, document):
+                    resolved = path.resolve(strict=True)
+                    if (
+                        any(
+                            part.lower().endswith(".app")
+                            for candidate in (path, resolved)
+                            for part in candidate.parts
+                        )
+                        or resolved.suffix.lower() in FONT_SUFFIXES
+                    ):
+                        raise ValueError(
+                            f"{svg}: SVG image {index} uses an application or font resource; "
+                            "select an independent PNG before staging"
+                        )
+                    pngs.append(
+                        dict(
+                            imageIndex=index,
+                            path=str(path),
+                            resolvedPath=str(resolved),
+                            **project.source_file_digest(resolved),
+                        )
+                    )
+                row["svgPngs"] = pngs
         else:
             row["referenceKind"] = "unresolved"
     return (
@@ -202,7 +239,7 @@ def stage_bundle(source: Path, output: Path, expected: str, selected: list[int])
     candidate = copy.deepcopy(doc)
     additions = []
     for row, entry in zip(rows, candidate.get("sourceBin", []), strict=True):
-        if not row["bundled"]:
+        if not row["bundled"] or row.get("svgPngs"):
             name = f"{slot}/source-{row['sourceId']}/{Path(row['storedPath']).name}"
             entry["src"] = "./" + name
             additions.append((row, name))
@@ -220,7 +257,13 @@ def stage_bundle(source: Path, output: Path, expected: str, selected: list[int])
         for row, name in additions:
             target = temporary / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            copy_snapshot(Path(row["resolvedPath"]), target, row)
+            path = Path(row["resolvedPath"])
+            if row.get("svgPngs"):
+                svg = portable_svg(path, row)
+                with target.open("xb") as stream:
+                    stream.write(svg)
+            else:
+                copy_snapshot(path, target, row)
         # Recheck the complete input tree, all source links/content, and ownership
         # after the copy; a retained inspection report never grants mutation.
         _, latest_raw, latest = inspect_bundle(source)
@@ -261,6 +304,23 @@ def stage_bundle(source: Path, output: Path, expected: str, selected: list[int])
             shutil.rmtree(temporary)
         if reserved is not None and output.is_dir() and output.stat().st_ino == reserved.st_ino:
             output.rmdir()
+
+
+def portable_svg(source: Path, row: dict[str, Any]) -> bytes:
+    document = svg_images.read_document(source)
+    if project.digest(document.raw) != row["sha256"]:
+        raise ValueError(f"{source}: SVG changed before staging; rerun inspection")
+    images = {}
+    for png in row["svgPngs"]:
+        path = Path(png["resolvedPath"])
+        raw = lottie_images.read_file(path, "PNG")
+        if project.digest(raw) != png["sha256"]:
+            raise ValueError(f"{source}: PNG {path} changed before staging; rerun inspection")
+        images[png["imageIndex"]] = raw
+    try:
+        return svg_images.embed_pngs(document, images)
+    except ValueError as exc:
+        raise ValueError(f"{source}: cannot embed SVG PNGs: {exc}") from exc
 
 
 def main(argv: list[str] | None = None) -> int:

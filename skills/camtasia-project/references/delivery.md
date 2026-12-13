@@ -16,6 +16,11 @@ and sRGB profile paths, it renders without the editor window or a running
 editor. `scripts/export.py` owns the arguments, settings and success contract;
 see [the helper contract](helper.md#headless-export).
 
+For timeline SVG sources, preflight checks local absolute PNG paths and
+`file:///` PNG URIs for existing files. A missing dependency stops export
+and names the SVG, image index and PNG path. Restore the PNG or embed it
+in a [staged bundle](bundles.md). Other SVG dependencies require separate checks.
+
 The export settings are H.264 High (`avc1`, AutoLevel) with a 24-frame keyframe
 interval, AAC audio, and automatic bit rates. Exercised output at 640×360 has
 `yuv420p` video and stereo AAC at 44100 Hz.
