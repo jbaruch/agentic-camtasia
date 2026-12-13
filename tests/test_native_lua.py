@@ -1229,7 +1229,7 @@ class CommandTests(unittest.TestCase):
             saved_media(i + 4, (2 * i + 2) * TICKS, TICKS, _type=kind, src=i + 1)
             for i, kind in enumerate(("VMFile", "IMFile", "AMFile"))
         ]
-        clips[0]["mediaStart"] = TICKS
+        sources[0]["sourceTracks"][0].update(range=[48000, 240000], editRate=48000)
         # Native Camtasia 2027.0.2 clips carry this neutral metadata, including effectApplied.
         clips[0]["metadata"] = {
             "audiateLinkedSession": "",
@@ -1413,6 +1413,7 @@ class CommandTests(unittest.TestCase):
     def test_structural_input_refusals_leave_no_candidate_or_session(self) -> None:
         source = self.structural_source("art.svg", 1, 1)
         take = self.structural_source("take.mov", 2, 0)
+        take["sourceTracks"][0].update(range=[48000, 240000], editRate=48000)
         second_take = self.structural_source("other.mov", 3, 0)
         left = saved_media(4, 0, TICKS, _type="VMFile", src=2)
         right = saved_media(5, TICKS, TICKS, _type="VMFile", src=2)
@@ -1429,7 +1430,7 @@ class CommandTests(unittest.TestCase):
             ([left | {"parameters": {"translation0": 40}}], group, "edited parameters"),
             ([left], (*group, "--width", "320"), "both positive"),
             (
-                [left | {"mediaStart": 9 * TICKS + 1}],
+                [left | {"mediaStart": 3 * TICKS + 1}],
                 group,
                 "exceeds its selected source stream range",
             ),

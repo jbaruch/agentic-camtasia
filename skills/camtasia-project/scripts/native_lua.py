@@ -1250,13 +1250,10 @@ def group(doc: dict[str, Any], args: argparse.Namespace) -> str:
             raise ValueError("group needs a selected source stream range and positive edit rate")
         offset = clip_ticks(item, "mediaStart")
         length = clip_ticks(item, "duration")
-        scale = project.number(doc["editRate"]) / stream_rate
-        if (
-            not project.number(span[0]) * scale
-            <= offset
-            < offset + length
-            <= project.number(span[1]) * scale
-        ):
+        capacity = (project.number(span[1]) - project.number(span[0])) * (
+            project.number(doc["editRate"]) / stream_rate
+        )
+        if not 0 <= offset < offset + length <= capacity:
             raise ValueError(
                 f"clip {item['id']} exceeds its selected source stream range; "
                 "trim it to the source bounds before grouping"
