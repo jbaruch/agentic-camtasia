@@ -4,7 +4,8 @@
 inspect PROJECT lists physical CursorPath effects. set-path PROJECT --clip-id ID
 --spec SPEC --output CANDIDATE replaces only cursorLocation keyframes in an
 existing native CursorPath. Select a root VMFile or its root UnifiedMedia
-wrapper/video ID. Linked controls, clocks and canonical effectIndex tokens must
+wrapper/video ID. A single CursorPath on a root VMFile may omit effectIndex.
+Linked controls, clocks and canonical effectIndex tokens must
 agree; both visual mirrors update while audio remains unchanged. Duplicate
 paths, missing native effects, nested/recording/image/Group owners and recorded
 cursor overrides refuse. Capture other owner contracts before using them.
@@ -93,7 +94,13 @@ def selected(doc: dict[str, Any], clip_id: int) -> list[tuple[dict[str, Any], di
         ):
             raise ValueError("repair conflicting linked owner clocks before cursor path editing")
         if effects.token_of(effect) is None:
-            raise ValueError("capture a native CursorPath effectIndex token before editing")
+            if len(targets) > 1:
+                raise ValueError("capture a native CursorPath effectIndex token before editing")
+            if (
+                sum(item.get("effectName") == "CursorPath" for item in effects.effects_of(owner))
+                > 1
+            ):
+                raise ValueError("select a root video with a unique CursorPath before editing")
     if project.number(doc.get("editRate")) <= 0 or project.number(visual.get("scalar")) <= 0:
         raise ValueError("repair the positive project edit rate and visual inverse speed")
     return targets
