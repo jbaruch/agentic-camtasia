@@ -250,8 +250,12 @@ includes any neighboring ramp points and is empty for a scalar volume.
 Restore removes the range's keyframes.
 
 Native readback matched the saved 1–7 s linked A/V clip on Camtasia Mac
-2027.0.2 (build 2027.147), macOS 27.2, at head `b85646c`.
-[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665206168)
+2027.0.2 (build 2027.147), macOS 27.2, at head `b85646c`. A rerun at `7b68bd1`
+with explicit ramps reproduced the same keyframes and RMS levels. There,
+`native_roundtrip.py --schema` saved and reopened each candidate with
+`ok: true`, `saveReopen: true`, no readback mismatches and a passing schema audit.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665206168) ·
+[Roundtrip record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665368703)
 
 | Edit | Saved volume keyframes (clip-relative seconds → value) | Headless MP4 decoded RMS |
 | --- | --- | --- |
