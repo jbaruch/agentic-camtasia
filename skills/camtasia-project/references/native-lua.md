@@ -118,9 +118,12 @@ and a new sibling `--output` file.
 - `split --at SECONDS` takes an absolute timeline position.
 - `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
   amounts default to zero.
-- `stretch --factor RATIONAL` scales the duration. The factor is parsed as an
-  exact rational such as `3/2` and converted to a binary64 Lua number for the
-  native call. `stretch` in the script defines the supported range.
+- `split` and `trim` put new video edges on the project frame grid. Audio-only
+  `AMFile` edges can land on any whole project tick.
+- `stretch --factor RATIONAL` scales the duration. The runner passes the
+  numerator and denominator as integer literals for Lua to divide at the
+  native call. A clip can end at the next clip's start. See `stretch` in the
+  script for the supported range and refusals.
 
 Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
 `result.after` carry Lua-read `start` and `duration` in ticks. Split returns
@@ -135,15 +138,35 @@ rendered timing. See `split`, `trim` and `stretch` in
 `skills/camtasia-project/scripts/native_lua.py` for argument validation and
 refusals, and `edit` and `session` for reporting and candidate retention.
 
+### Native timing target scope
+
+1. Limit this exception to `split`, `trim`, and `stretch` in `native_lua.py`
+   on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
+   enumerate scene-0 tracks and their top-level media but found no Lua handle
+   for an existing nested child. The smallest probe is to open a saved project
+   with one populated group and attempt to obtain its existing child's media
+   handle from the group exposed in `tracks[i].mediaVector`.
+2. Resolve the clip ID across all scenes and nested containers in the saved
+   JSON. Refuse a missing or ambiguous ID, a nested clip, or a clip outside
+   scene 0 before opening a candidate. Bind only the located scene-0 top-level
+   clip through its verified lane, position, start and duration.
+
 ### Native timing evidence
 
-On macOS, the foreman tested `242be28` in Camtasia Mac 2027.0.2 (build
-2027.147, project format 10.0) with a six-second linked A/V clip starting at
-timeline second 1. Split at second 4 saved two three-second clips and exported
-7 seconds without an audio gap at the join. Trimming one second from each end
-saved a four-second clip at second 2 and exported 6 seconds. Stretching by
-`3/2` saved a nine-second clip with scalar `3/2` and exported 10 seconds. All
-three exports contained video and audio. [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
+2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
+disposable project created and saved through AppleScript, with a six-second
+linked A/V take placed through Lua. The saved baseline was one `UnifiedMedia`
+at 1 s with duration 6 s and `mediaStart` 0 s. Lua before/after timing matched
+the saved JSON for each edit.
+
+| Operation | Saved timing after edit | Headless MP4 |
+| --- | --- | --- |
+| `split --at 4` | Two `UnifiedMedia` clips. The first starts at 1 s with duration 3 s and `mediaStart` 0 s. The second starts at 4 s with duration 3 s and `mediaStart` 3 s. | 7.0 s, video and audio, no silence gap at the join |
+| `trim --start 1 --end 1` | Start 2 s, duration 4 s, `mediaStart` 1 s | 6.0 s, video and audio |
+| `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
+
+[Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
 
 ## Editor behavior
 

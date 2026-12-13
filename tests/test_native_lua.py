@@ -219,10 +219,50 @@ class LuaTextTests(unittest.TestCase):
             with self.subTest(at=at), self.assertRaisesRegex(ValueError, error):
                 self.body("split", doc, at=at)
 
+    def test_audio_cuts_allow_subframes_but_require_whole_ticks(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS, _type="AMFile")])
+        self.assertIn(
+            f"track:splitAtTime({101 * TICKS // 100})", self.body("split", doc, at="1.01")
+        )
+        self.assertIn(
+            f"m:trimStart({TICKS // 100})\nm:trimEnd({TICKS // 100})",
+            self.body("trim", doc, start="0.01", end="0.01"),
+        )
+        for op, values in (
+            ("split", {"at": "1.0000000001"}),
+            ("trim", {"start": "0", "end": "1e-10"}),
+        ):
+            with (
+                self.subTest(op=op),
+                self.assertRaisesRegex(ValueError, "whole number of project ticks"),
+            ):
+                self.body(op, doc, **values)
+
+    def test_video_cuts_refuse_subframes_on_each_new_edge(self) -> None:
+        for kind in ("VMFile", "ScreenVMFile", "UnifiedMedia", "IMFile", "Callout"):
+            doc = document([media(4, TICKS, 2 * TICKS, _type=kind)])
+            for op, values in (
+                ("split", {"at": "1.01"}),
+                ("trim", {"start": "0.01", "end": "0"}),
+                ("trim", {"start": "0", "end": "0.01"}),
+            ):
+                with (
+                    self.subTest(kind=kind, op=op, values=values),
+                    self.assertRaisesRegex(ValueError, "whole project frame"),
+                ):
+                    self.body(op, doc, **values)
+
+    def test_video_trim_checks_resulting_timeline_edges_at_rational_fps(self) -> None:
+        doc = document([media(4, TICKS, 2 * TICKS)])
+        doc["videoFormatFrameRate"] = "30000/1001"
+        body = self.body("trim", doc, start="1/1000", end="911/30000")
+        self.assertIn(f"m:trimStart({TICKS // 1000})", body)
+        self.assertIn(f"m:trimEnd({911 * TICKS // 30000})", body)
+
     def test_trim_passes_only_positive_removed_amounts_in_ticks(self) -> None:
         doc = document([media(4, TICKS, 2 * TICKS)])
-        body = self.body("trim", doc, start="1/2", end="0.25")
-        self.assertIn(f"m:trimStart({TICKS // 2})\nm:trimEnd({TICKS // 4})", body)
+        body = self.body("trim", doc, start="1/2", end="0.2")
+        self.assertIn(f"m:trimStart({TICKS // 2})\nm:trimEnd({TICKS // 5})", body)
         self.assertIn("after = timing(m)", body)
         self.assertNotIn("trimEnd", self.body("trim", doc, start="1", end="0"))
 
@@ -238,13 +278,13 @@ class LuaTextTests(unittest.TestCase):
             with self.subTest(start=start, end=end), self.assertRaisesRegex(ValueError, error):
                 self.body("trim", doc, start=start, end=end)
 
-    def test_stretch_passes_a_numeric_multiplier_and_reads_timing(self) -> None:
+    def test_stretch_passes_rational_operands_and_reads_timing(self) -> None:
         doc = document([media(4, TICKS, TICKS)])
         body = self.body("stretch", doc, factor="3/2")
-        self.assertIn("m:stretch(1.5)", body)
+        self.assertIn("m:stretch(3 / 2)", body)
         self.assertIn("after = timing(m)", body)
-        self.assertIn("m:stretch(0.3333333333333333)", self.body("stretch", doc, factor="1/3"))
-        self.assertIn("m:stretch(100.0)", self.body("stretch", doc, factor="100"))
+        self.assertIn("m:stretch(1 / 3)", self.body("stretch", doc, factor="1/3"))
+        self.assertIn("m:stretch(100 / 1)", self.body("stretch", doc, factor="100"))
         for factor in ("0", "-1/2", "101", "1e999"):
             with (
                 self.subTest(factor=factor),
@@ -259,6 +299,8 @@ class LuaTextTests(unittest.TestCase):
                 self.body("stretch", doc, factor=factor)
         with self.assertRaisesRegex(ValueError, "invalid rational"):
             self.body("stretch", doc, factor="1/0")
+        with self.assertRaisesRegex(ValueError, "Lua's numeric range"):
+            self.body("stretch", doc, factor=f"{10**310 + 1}/{10**310}")
         stitched = document([media(4, TICKS, TICKS, _type="StitchedMedia")])
         with self.assertRaisesRegex(ValueError, "cannot stretch StitchedMedia"):
             self.body("stretch", stitched, factor="3/2")
@@ -267,7 +309,36 @@ class LuaTextTests(unittest.TestCase):
         doc = document(
             [media(4, TICKS, TICKS), media(5, 3 * TICKS, TICKS)], [media(6, 2 * TICKS, TICKS)]
         )
-        self.assertIn("m:stretch(1.5)", self.body("stretch", doc, factor="3/2"))
+        self.assertIn("m:stretch(3 / 2)", self.body("stretch", doc, factor="3/2"))
+
+    def test_timing_lookup_refuses_nested_and_later_scene_targets(self) -> None:
+        child = media(4, 0, TICKS)
+        later_scene = document([media(3, 0, TICKS)])
+        later_scene["timeline"]["sceneTrack"]["scenes"].extend(
+            document([child])["timeline"]["sceneTrack"]["scenes"]
+        )
+        for doc in (
+            document([media(3, 0, TICKS, _type="Group", tracks=[{"medias": [child]}])]),
+            document([media(3, 0, TICKS, _type="StitchedMedia", medias=[child])]),
+            document([media(3, 0, TICKS, _type="UnifiedMedia", video=child)]),
+            later_scene,
+        ):
+            for op, values in (
+                ("split", {"at": "1/2"}),
+                ("trim", {"start": "0", "end": "1/2"}),
+                ("stretch", {"factor": "3/2"}),
+            ):
+                with (
+                    self.subTest(doc=doc, op=op),
+                    self.assertRaisesRegex(ValueError, "clip 4 is outside the scene-0 top level"),
+                ):
+                    self.body(op, doc, **values)
+
+    def test_timing_lookup_refuses_missing_or_ambiguous_ids(self) -> None:
+        group = media(3, 0, TICKS, _type="Group", tracks=[{"medias": [media(4, 0, TICKS)]}])
+        for doc in (document([media(3, 0, TICKS)]), document([group, media(4, TICKS, TICKS)])):
+            with self.subTest(doc=doc), self.assertRaisesRegex(ValueError, "exactly one clip"):
+                self.body("stretch", doc, factor="3/2")
 
 
 class ReplyTests(unittest.TestCase):
@@ -697,27 +768,56 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(report["diffIgnoreIds"], {"error": str(error)})
                 self.assertTrue(output.is_file())
 
-    def test_stretch_refuses_a_same_lane_touch_or_overlap_before_opening(self) -> None:
+    def test_stretch_allows_an_exact_abut_and_refuses_any_overlap(self) -> None:
         self.project.write_text(
-            json.dumps(document([media(5, 3 * TICKS, TICKS), media(4, TICKS, TICKS)]))
+            json.dumps(document([media(5, 8 * TICKS, TICKS), media(4, TICKS, 6 * TICKS)]))
         )
         output = self.root / "stretch.tscproj"
-        for factor in ("2", "5/2"):
+        command = (
+            "stretch",
+            str(self.project),
+            "--clip-id",
+            "4",
+            "--output",
+            str(output),
+            "--factor",
+        )
+        for factor in ("7000000001/6000000000", "3/2"):
             with self.subTest(factor=factor), patch.object(native_lua, "session") as session:
-                code, report = self.run_main(
-                    "stretch",
-                    str(self.project),
-                    "--clip-id",
-                    "4",
-                    "--factor",
-                    factor,
-                    "--output",
-                    str(output),
-                )
+                code, report = self.run_main(*command, factor)
                 self.assertEqual(code, 1)
-                self.assertIn("would reach the next clip", report["error"])
+                self.assertIn("would overlap the next clip", report["error"])
                 self.assertFalse(output.exists())
                 session.assert_not_called()
+
+        def saved(path, body, save, *_):
+            self.assertTrue(save)
+            self.assertIn("m:stretch(7 / 6)", body)
+            path.write_text(
+                json.dumps(document([media(1, TICKS, 7 * TICKS), media(2, 8 * TICKS, TICKS)]))
+            )
+            return {"after": {"start": TICKS, "duration": 7 * TICKS}}, {"app": "x"}
+
+        with (
+            patch.object(native_lua, "session", side_effect=saved),
+            patch.object(native_lua.project, "validate", return_value={"ok": True}),
+        ):
+            code, report = self.run_main(*command, "7/6")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["result"]["after"]["duration"], 7 * TICKS)
+
+    def test_nested_timing_target_refuses_before_creating_or_opening_candidate(self) -> None:
+        group = media(3, 0, TICKS, _type="Group", tracks=[{"medias": [media(4, 0, TICKS)]}])
+        self.project.write_text(json.dumps(document([group])))
+        output = self.root / "trim.tscproj"
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "trim", str(self.project), "--clip-id", "4", "--end", "1/2", "--output", str(output)
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("native Lua cannot edit nested clips", report["error"])
+        self.assertFalse(output.exists())
+        session.assert_not_called()
 
     def test_frame_links_the_written_png_into_place(self) -> None:
         output = self.root / "frame.png"

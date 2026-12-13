@@ -60,7 +60,6 @@ import argparse
 from fractions import Fraction
 from functools import partial
 import json
-import math
 import os
 from pathlib import Path
 import queue
@@ -547,16 +546,42 @@ end
 """
 
 
+def timing_target(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
+    paths = project.clip_paths(doc)
+    matches = [
+        node
+        for path, node in project.objects(doc.get("timeline", {}), "/timeline")
+        if path in paths and node.get("id") == clip_id
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"clip {clip_id} must identify exactly one clip; check the project JSON")
+    for c in top_clips(doc):
+        if c["media"] is matches[0]:
+            return c
+    raise ValueError(
+        f"clip {clip_id} is outside the scene-0 top level; native Lua cannot edit nested clips "
+        "or clips in other scenes. Select a scene-0 top-level clip"
+    )
+
+
+def require_cut_frame(doc: dict[str, Any], media_type: str, seconds: Fraction, label: str) -> None:
+    if media_type == "AMFile":
+        return
+    fps = project.number(doc.get("videoFormatFrameRate"))
+    if fps <= 0 or (seconds * fps).denominator != 1:
+        raise ValueError(
+            f"{label} must land on a whole project frame; check the project frame rate"
+        )
+
+
 def split(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    c = locate(doc, args.clip_id)
+    c = timing_target(doc, args.clip_id)
     start, duration = c["media"]["start"], c["media"]["duration"]
     seconds = rational(args.at)
     ticks = whole_ticks(seconds, project.number(doc.get("editRate")), "--at")
     if not start < ticks < start + duration:
         raise ValueError("--at must be strictly inside the clip on the timeline")
-    fps = project.number(doc.get("videoFormatFrameRate"))
-    if fps <= 0 or (seconds * fps).denominator != 1:
-        raise ValueError("--at must land on a whole project frame; check the project frame rate")
+    require_cut_frame(doc, c["type"], seconds, "--at")
     lane, position = c["lane"], c["position"]
     return (
         CUT_TIMING
@@ -579,13 +604,18 @@ finish({{before = before, after = {{timing(left), timing(right)}}}})
 
 
 def trim(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    c = locate(doc, args.clip_id)
+    c = timing_target(doc, args.clip_id)
     m = c["media"]
     edit_rate = project.number(doc.get("editRate"))
     start = whole_ticks(rational(args.start), edit_rate, "--start")
     end = whole_ticks(rational(args.end), edit_rate, "--end")
     if start + end == 0 or start + end >= m["duration"]:
         raise ValueError("trim must remove some time and leave a positive clip duration")
+    if start:
+        require_cut_frame(doc, c["type"], (m["start"] + start) / edit_rate, "new --start edge")
+    if end:
+        new_end = m["start"] + m["duration"] - end
+        require_cut_frame(doc, c["type"], new_end / edit_rate, "new --end edge")
     actions = "".join(
         f"m:trim{edge}({amount})\n" for edge, amount in (("Start", start), ("End", end)) if amount
     )
@@ -600,34 +630,35 @@ local before = timing(m)
 
 
 def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    """Accept 0 < factor <= 100 and convert it to a binary64 Lua number for stretch."""
-    c = locate(doc, args.clip_id)
+    """Accept 0 < factor <= 100 and emit the rational operands for Lua division."""
+    c = timing_target(doc, args.clip_id)
     if c["type"] == "StitchedMedia":
         raise ValueError("Camtasia cannot stretch StitchedMedia; select an unstitched clip")
     factor = project.number(args.factor)
     if not 0 < factor <= 100:
         raise ValueError("--factor must be greater than 0 and at most 100")
-    multiplier = float(factor)
     start, duration = c["media"]["start"], c["media"]["duration"]
-    if factor * duration < 1 or multiplier == 0:
+    new_duration = factor * duration
+    if new_duration < 1:
         raise ValueError("--factor must leave at least one project tick of clip duration")
-    # Allow for the Lua number rounding up and for the editor storing whole ticks.
-    new_end = start + math.ceil(max(factor, Fraction(multiplier)) * duration)
+    if max(factor.numerator, factor.denominator) > int(sys.float_info.max):
+        raise ValueError("--factor operands exceed Lua's numeric range; use a smaller ratio")
+    new_end = start + new_duration
     if any(
         other["lane"] == c["lane"]
         and other["position"] > c["position"]
-        and other["media"]["start"] <= new_end
+        and other["media"]["start"] < new_end
         for other in top_clips(doc)
     ):
         raise ValueError(
-            "the stretched clip would reach the next clip on this lane; reduce --factor"
+            "the stretched clip would overlap the next clip on this lane; reduce --factor"
         )
     return (
         CUT_TIMING
         + clip_binding(c)
         + f"""\
 local before = timing(m)
-m:stretch({multiplier!r})
+m:stretch({factor.numerator} / {factor.denominator})
 finish({{before = before, after = timing(m)}})
 """
     )
