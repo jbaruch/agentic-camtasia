@@ -42,7 +42,7 @@ def main() -> int:
         "Camtasia project nearby. Use the camtasia-project skill before project JSON edits. "
         "Prefer staged JSON edits using verified feature contracts; use the editor to resolve "
         "unknown serialization or verify the changed result. "
-        "Save and close the target before writes; preserve native effects and original media. "
+        "Write only while the target is closed; preserve native effects and original media. "
         "Static validation is partial; verify changed features in the target editor. "
         "This reminder does not block tool calls."
     )

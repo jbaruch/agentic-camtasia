@@ -98,7 +98,7 @@ files, recovery companions, `audiate/`, `bookmarks.plist`, and secondary
 projects. Inspection failures also block writes. An empty recovery marker alone
 is inconclusive. Preserve recovery markers for Camtasia to process and keep the
 project closed throughout the operation.
-Have the owner save and close any open work. Record unresolved handles as residuals.
+Stop, change nothing and record unresolved handles as residuals; no non-UI route closes another person's work.
 
 For Lottie sources, `allSourcesBundled` covers the JSON itself. The
 [native Lottie dependency cases](lottie.md#internal-images-glyphs-and-project-relocation)
@@ -295,8 +295,8 @@ For full upstream-schema checks and the tested compatibility profile, use
 For backed-up editor save/reopen checks, use `scripts/native_roundtrip.py`.
 Its structured result separates native save acceptance from rendered support.
 The result identifies the selected editor and includes before/after native health.
-Use `open -a` for the matching build. Have the owner save and close other
-documents before invocation. Follow
+Use `open -a` for the matching build. If other documents are open, stop, change nothing and record the
+open-documents state as a residual. Follow
 the [native verification procedure](native-verification.md#serialized-native-work-and-stability)
 and [adapter contract](native-verification.md#native-adapter-procedure) for
 editor selection, inputs, outputs, exits, side effects and recovery.

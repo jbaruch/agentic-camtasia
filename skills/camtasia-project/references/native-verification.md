@@ -87,8 +87,8 @@ the named backup, candidate, recovery files, export output and diagnostics.
 For a stalled editor, collect a read-only process sample if available.
 Run `native_health.py` to check editor and privacy-service health. Confirm
 one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
-to identify the sole open document when responsive. Have the owner save and
-close other documents. Record any blocking prompt as a residual with its
+to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
+open-documents state as a residual (no non-UI route closes another person's documents). Record any blocking prompt as a residual with its
 smallest probe.
 
 Once stable, use `project.py validate` on the candidate and `project.py diff`

@@ -11,7 +11,7 @@ on run argv
     with timeout of 25 seconds
       repeat 2 times
         tell application editorPath
-          if (count documents) is not 0 then error "Save and close other Camtasia documents before running the native adapter"
+          if (count documents) is not 0 then error "Other Camtasia documents are open; stop and record the open-documents state as a residual before running the native adapter"
           open POSIX file requestedPath
           if (count documents) is not 1 then error "Expected only the requested candidate; no document was saved"
           set documentURL to path of document 1

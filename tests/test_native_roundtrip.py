@@ -89,7 +89,7 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (
-            "Save and close other Camtasia documents before running the native adapter",
+            "Other Camtasia documents are open; stop and record the open-documents state as a residual before running the native adapter",
             "Expected only the requested candidate; no document was saved",
             "Camtasia did not open the requested candidate; no document was saved",
         ):
@@ -108,9 +108,9 @@ class NativeRoundtripTests(unittest.TestCase):
             self.assertIn(refusal, str(raised.exception))
             self.assertIn("project.py validate", str(raised.exception))
             self.assertIn("project.py diff", str(raised.exception))
-            if refusal.startswith("Save and close"):
+            if refusal.startswith("Other Camtasia documents"):
                 self.assertIn(
-                    "Have the owner save and close any other Camtasia documents",
+                    "record the open-documents state as a residual",
                     str(raised.exception),
                 )
             self.assertNotIn("kill ", str(raised.exception))

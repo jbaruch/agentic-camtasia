@@ -18,7 +18,7 @@ on run argv
       tell application editorPath
         set documentCount to count documents
         if action is "empty" then
-          if documentCount is not 0 then error "Save and close other Camtasia documents before running a native Lua command"
+          if documentCount is not 0 then error "Other Camtasia documents are open; stop and record the open-documents state as a residual before running a native Lua command"
           return requestedPath
         end if
         if documentCount is 0 and action is "check" then error "still loading" number 3

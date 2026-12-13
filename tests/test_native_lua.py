@@ -250,7 +250,7 @@ class DocumentActionTests(unittest.TestCase):
         for action, refusal in (
             (
                 "empty",
-                "Save and close other Camtasia documents before running a native Lua command",
+                "Other Camtasia documents are open; stop and record the open-documents state as a residual before running a native Lua command",
             ),
             ("check", "Expected only the requested project to be open"),
             ("discard", "Camtasia's open document is not the requested project; nothing was saved"),
@@ -265,7 +265,7 @@ class DocumentActionTests(unittest.TestCase):
             self.assertIn(refusal, str(raised.exception))
             if action == "empty":
                 self.assertIn(
-                    "Have the owner save and close any other Camtasia documents",
+                    "record the open-documents state as a residual",
                     str(raised.exception),
                 )
             self.assertNotIn("kill ", str(raised.exception))
@@ -492,6 +492,27 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("fails validation: broken", report["error"])
         self.assertEqual(invalid.read_bytes(), self.project.read_bytes())
+
+    def test_unreadable_native_save_retains_candidate_with_recovery(self) -> None:
+        candidate = self.root / "unreadable.tscproj"
+
+        def corrupt(path, *_):
+            path.write_text("{not json")
+            return {"before": 0, "after": 1}, {"app": "x"}
+
+        with patch.object(native_lua, "session", side_effect=corrupt):
+            code, report = self.run_main(
+                "construct", str(self.project), "--clip-id", "4", "--effect", "Glow",
+                "--output", str(candidate),
+            )  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertTrue(candidate.exists())
+        for text in (
+            f"Preserve {candidate}",
+            "Do not retry or write again from unknown state",
+            "'Serialized native work and stability' section of references/native-verification.md",
+        ):
+            self.assertIn(text, report["error"])
 
     def test_candidates_must_be_new_files_beside_the_project(self) -> None:
         (self.root / "taken.tscproj").write_text("{}")

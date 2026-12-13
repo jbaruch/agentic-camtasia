@@ -609,8 +609,16 @@ def edit(path: Path, body: str, args: argparse.Namespace) -> dict[str, Any]:
     except PreflightError:
         candidate.unlink(missing_ok=True)
         raise
-    saved, raw = project.load(candidate)
-    validation = project.validate(saved, candidate.parent)
+    try:
+        saved, raw = project.load(candidate)
+        validation = project.validate(saved, candidate.parent)
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            f"Camtasia saved a candidate that cannot be loaded or validated: {exc}. "
+            f"Preserve {candidate}. Do not retry or write again from unknown state. "
+            "Follow the failure procedure in the 'Serialized native work and stability' "
+            "section of references/native-verification.md, then restage from the original project."
+        ) from exc
     if not validation["ok"]:
         raise ValueError(
             f"Preserve {candidate}. Camtasia saved a candidate that fails validation: "

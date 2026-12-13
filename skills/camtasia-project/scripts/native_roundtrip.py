@@ -27,13 +27,13 @@ SUPPORTED_PROJECT = (
     "The owner must first open and save an older project in Camtasia 2027.0.2 "
     "before the plugin can edit it."
 )
-OTHER_DOCUMENTS_REFUSAL = "Save and close other Camtasia documents"
+OTHER_DOCUMENTS_REFUSAL = "Other Camtasia documents are open"
 
 
 def editor_recovery(error: str = "") -> str:
     guidance = ""
     if OTHER_DOCUMENTS_REFUSAL in error:
-        guidance = "Have the owner save and close any other Camtasia documents. "
+        guidance = "Stop, change nothing and record the open-documents state as a residual; no non-UI route closes another person's documents. "
     return guidance + (
         "Do not retry or write again until the failure has been investigated. "
         "Observe the operation already in progress and preserve project state and diagnostics. "
