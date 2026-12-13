@@ -45,6 +45,10 @@ def media(media_id: int, start: int, duration: int, **extra) -> dict:
     return {"id": media_id, "_type": "Callout", "start": start, "duration": duration, **extra}
 
 
+def saved_media(media_id: int, start: int, duration: int, **extra) -> dict:
+    return media(media_id, start, duration, mediaStart=0, mediaDuration=duration, scalar=1, **extra)
+
+
 def document(*lanes: list[dict]) -> dict:
     return {
         "version": "10.0",
@@ -776,6 +780,63 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(self.actions, [])
 
+    def test_confirmed_edit_failure_discards_only_the_open_candidate(self) -> None:
+        original = self.project.read_bytes()
+        reply = "Camtasia's Library asset duration differs from its staged timeline\n--- stderr ---"
+        for matches in (True, False):
+            output = self.project.with_name(f"candidate-{matches}.tscproj").resolve()
+            args = argparse.Namespace(output=output, editor_app=None, timeout=5)
+            opened = None
+            self.actions.clear()
+
+            def run(command, **_):
+                nonlocal opened
+                if command[0] == "open":
+                    opened = Path(command[-1])
+                    return subprocess.CompletedProcess(command, 0)
+                action, path = command[2], Path(command[3])
+                self.record(action)
+                if action == "empty":
+                    self.assertIsNone(opened)
+                elif action == "check":
+                    self.assertEqual(path, opened)
+                elif action == "discard":
+                    if path != opened:
+                        return subprocess.CompletedProcess(
+                            command, 1, "", "Camtasia's open document is not the requested project"
+                        )
+                    opened = None
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            def fail(*_):
+                nonlocal opened
+                self.assertEqual(opened, output)
+                if not matches:
+                    opened = self.project
+                return reply
+
+            with (
+                self.subTest(matches=matches),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(native_lua, "call_mcp", side_effect=fail) as mcp,
+            ):
+                with self.assertRaisesRegex(ValueError, "duration differs") as error:
+                    native_lua.edit(self.project, "", args)
+                self.assertEqual(self.actions, ["empty", "check", "discard"])
+                self.assertEqual(output.read_bytes(), original)
+                self.assertEqual(self.project.read_bytes(), original)
+                if matches:
+                    self.assertIn("Candidate document closed", str(error.exception))
+                    mcp.side_effect = None
+                    mcp.return_value = native_lua.SENTINEL + "{}"
+                    native_lua.session(output, "", False, None, 5)
+                    self.assertIsNone(opened)
+                else:
+                    self.assertIn("not the requested project", str(error.exception))
+                    self.assertIn("native-verification.md", str(error.exception))
+                    self.assertEqual(opened, self.project)
+
     def test_timeouts_preserve_the_candidate_and_stop_document_commands(self) -> None:
         original = self.project.read_bytes()
         for stage in ("script", "save"):
@@ -1011,10 +1072,12 @@ class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.project = self.root / "talk.tscproj"
-        self.doc = document([media(4, 0, TICKS)])
+        self.doc = document([saved_media(4, 0, TICKS)])
+        self.doc.update(width=1920, height=1080)
         self.project.write_text(json.dumps(self.doc))
         # The commands drive the macOS editor; CI exercises them with session mocked.
         self.enterContext(patch.object(native_lua.sys, "platform", "darwin"))
+        self.enterContext(patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", self.root / "AutoSave"))
 
     def run_main(self, *argv: str) -> tuple[int, dict]:
         out, err = io.StringIO(), io.StringIO()
@@ -1150,6 +1213,512 @@ class CommandTests(unittest.TestCase):
         for name in ("missing", "../custom"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
                 native_lua.donor_body("callout", name, self.root)
+
+    def staged_library_asset(self, stored: str | None = None) -> Path:
+        asset = self.root / ('Media "é".asset' if stored else 'Callout "é".asset')
+        asset.mkdir()
+        source = donor_document("callout")
+        source.pop("authoringClientName")
+        source.update(clientName="Camtasia", ident="Staged", duration=0, sourceBin=[])
+        if stored is not None:
+            source["sourceBin"] = [{"id": 20, "src": stored}]
+            project.scene_tracks(source)[0][0]["medias"] = [
+                saved_media(21, 0, 2 * TICKS, _type="IMFile", src=20)
+            ]
+        path = asset / "Internal name.assetproj"
+        path.write_text(json.dumps(source))
+        return path
+
+    def insert_library(self, asset: Path, output: Path, *, at: str = "1", track: str = "1"):
+        return self.run_main(
+            "library-insert", str(self.project), "--asset", str(asset), "--track", track,
+            "--at", at, "--output", str(output),
+        )  # fmt: skip
+
+    def test_library_insert_reads_by_path_and_compares_saved_group(self) -> None:
+        callout = self.staged_library_asset()
+        picture = self.staged_library_asset("./media/images/../picture.png")
+        (picture.parent / "media/images").mkdir(parents=True)
+        (picture.parent / "media/picture.png").write_bytes(b"staged image")
+        for case in ("callout", "copy", "reuse"):
+            with self.subTest(case=case):
+                bundle = self.root / f"{case}.cmproj"
+                bundle.mkdir()
+                self.project = bundle / "project.tscproj"
+                first = saved_media(4, 0, TICKS)
+                doc = document([first, saved_media(5, 3 * TICKS, TICKS)])
+                doc.update(width=1920, height=1080)
+                with_media = case != "callout"
+                asset = picture if with_media else callout
+                asset_bytes = asset.read_bytes()
+                target_media = bundle / "media/picture.png"
+                if case == "reuse":
+                    first.update(_type="IMFile", src=20)
+                    doc["sourceBin"] = [{"id": 20, "src": "./media/picture.png"}]
+                    target_media.parent.mkdir()
+                    target_media.write_bytes(b"staged image")
+                    existing_inode = target_media.stat().st_ino
+                self.project.write_text(json.dumps(doc))
+                source_bytes = self.project.read_bytes()
+                output = bundle / "candidate.tscproj"
+                timing = {"start": TICKS, "duration": 2 * TICKS}
+
+                def save(path, body, should_save, _editor, _timeout):
+                    self.assertEqual(path.read_bytes(), source_bytes)
+                    self.assertTrue(should_save)
+                    self.assertIn("local track = P.tracks[1]", body)
+                    self.assertIn(
+                        f"P:createGroupFromAssetProj({native_lua.lua_string(str(asset))})", body
+                    )
+                    self.assertIn(f"track:addMediaAtTime({TICKS}, group)", body)
+                    self.assertIn(f"timing(group).duration ~= {2 * TICKS}", body)
+                    self.assertIn("local after = timing(group)", body)
+                    saved, _ = project.load(path)
+                    clips = project.scene_tracks(saved)[0][0]["medias"]
+                    clips[0]["id"], clips[1]["id"] = 7, 8
+                    staged, _ = project.load(asset)
+                    if with_media:
+                        self.assertEqual(target_media.read_bytes(), b"staged image")
+                        saved["sourceBin"] = [{"id": 20, "src": "media/picture.png"}]
+                    children = project.scene_tracks(staged)[0]
+                    clips.insert(1, saved_media(9, _type="Group", tracks=children, **timing))
+                    path.write_text(json.dumps(saved))
+                    return {"before": 2, "after": timing}, {"app": "Camtasia"}
+
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.insert_library(
+                        asset.parent if with_media else asset, output
+                    )
+                self.assertEqual(code, 0, report)
+                self.assertEqual(
+                    report["stagedFiles"], ["media/picture.png"] if case == "copy" else []
+                )
+                if case == "reuse":
+                    self.assertEqual(target_media.stat().st_ino, existing_inode)
+                self.assertEqual(report["result"]["after"], timing)
+                self.assertEqual(
+                    [
+                        change["after"]["identity"]["duration"]
+                        for change in report["diffIgnoreIds"]["changes"]
+                        if change["change"] == "added"
+                        and change["after"]["identity"]["_type"] == "Group"
+                    ],
+                    [str(2 * TICKS)],
+                )
+                self.assertTrue(report["validation"]["ok"])
+                self.assertFalse(report["renderVerified"])
+                self.assertEqual(self.project.read_bytes(), source_bytes)
+                self.assertEqual(asset.read_bytes(), asset_bytes)
+
+    def test_library_insert_refuses_media_conflicts_before_writing(self) -> None:
+        asset = self.staged_library_asset("./first.png")
+        (asset.parent / "first.png").write_bytes(b"first image")
+        (asset.parent / "second.png").write_bytes(b"second image")
+        staged, _ = project.load(asset)
+        staged["sourceBin"].append({"id": 22, "src": "second.png"})
+        asset.write_text(json.dumps(staged))
+        output = self.root / "candidate.tscproj"
+        target = self.root / "second.png"
+        target.write_bytes(b"other picture")
+
+        with patch.object(native_lua, "session") as native:
+            code, report = self.insert_library(asset, output)
+        self.assertEqual(code, 1, report)
+        self.assertIn(f"Library media conflicts with {target}", report["error"])
+        self.assertEqual(target.read_bytes(), b"other picture")
+        self.assertFalse((self.root / "first.png").exists())
+        self.assertFalse(output.exists())
+        native.assert_not_called()
+
+    def test_library_insert_cannot_fill_a_missing_target_source(self) -> None:
+        asset = self.staged_library_asset("./green.png")
+        (asset.parent / "green.png").write_bytes(b"unrelated asset image")
+        doc = dict(
+            document([saved_media(4, 0, TICKS, _type="IMFile", src=10)]),
+            width=1920,
+            height=1080,
+            sourceBin=[{"id": 10, "src": "./green.png"}],
+        )
+        self.project.write_text(json.dumps(doc))
+        original = self.project.read_bytes()
+        output = self.root / "candidate.tscproj"
+        target = self.root / "green.png"
+        validate = project.validate
+
+        def remove_after_validation(doc, root):
+            result = validate(doc, root)
+            target.unlink()
+            return result
+
+        for disappears in (False, True):
+            with self.subTest(disappears=disappears):
+                check = validate
+                error = (
+                    "run project.py validate and fix them first: /sourceBin/0/src: missing media"
+                )
+                if disappears:
+                    target.write_bytes(b"original image")
+                    check = remove_after_validation
+                    error = "restore the target project's referenced media before inserting"
+                with (
+                    patch.object(project, "validate", side_effect=check),
+                    patch.object(native_lua, "session") as native,
+                ):
+                    code, report = self.insert_library(asset, output)
+                self.assertEqual(code, 1, report)
+                self.assertIn(error, report["error"])
+                self.assertFalse(target.exists())
+                self.assertFalse(output.exists())
+                self.assertEqual(self.project.read_bytes(), original)
+                native.assert_not_called()
+
+    def test_library_insert_refuses_an_asset_project_symlink_outside_staging(self) -> None:
+        external = self.staged_library_asset("./picture.png")
+        (external.parent / "picture.png").write_bytes(b"external image")
+        staged = self.root / "Staged.asset"
+        staged.mkdir()
+        link = staged / external.name
+        link.symlink_to(external)
+        output = self.root / "candidate.tscproj"
+
+        for selection in (staged, link):
+            with (
+                self.subTest(selection=selection),
+                patch.object(project, "load", wraps=project.load) as load,
+                patch.object(native_lua, "session") as native,
+            ):
+                code, report = self.insert_library(selection, output)
+            self.assertEqual(code, 1, report)
+            self.assertIn("project file inside the staged asset directory", report["error"])
+            load.assert_called_once_with(self.project)
+            native.assert_not_called()
+            self.assertFalse(output.exists())
+            self.assertFalse((self.root / "picture.png").exists())
+
+    def test_library_insert_refuses_media_destination_outside_bundle(self) -> None:
+        bundle = self.root / "Target.cmproj"
+        bundle.mkdir()
+        self.project = self.project.rename(bundle / "project.tscproj")
+        output = bundle / "candidate.tscproj"
+        asset = self.staged_library_asset("./media/picture.png")
+        source = asset.parent / "media/picture.png"
+        source.parent.mkdir()
+        source.write_bytes(b"staged image")
+        (bundle / "media").symlink_to(self.root, target_is_directory=True)
+
+        with patch.object(native_lua, "session") as native:
+            code, report = self.insert_library(asset, output)
+        self.assertEqual(code, 1, report)
+        self.assertIn("media path inside the target bundle", report["error"])
+        self.assertFalse((self.root / "picture.png").exists())
+        self.assertFalse(output.exists())
+        native.assert_not_called()
+
+    def test_library_insert_keeps_media_with_candidate_after_session_failure(self) -> None:
+        asset = self.staged_library_asset("./new/picture.png")
+        media = asset.parent / "new/picture.png"
+        media.parent.mkdir()
+        media.write_bytes(b"staged image")
+        (asset.parent / "reused.png").write_bytes(b"existing")
+        reused = self.root / "reused.png"
+        reused.write_bytes(b"existing")
+        staged, _ = project.load(asset)
+        staged["sourceBin"].append({"id": 22, "src": "reused.png"})
+        asset.write_text(json.dumps(staged))
+        target_media = self.root / "new/picture.png"
+
+        for error in (native_lua.PreflightError("Editor unavailable"), ValueError("Save failed")):
+            with self.subTest(error=error):
+                output = self.root / f"candidate-{type(error).__name__}.tscproj"
+
+                def fail(*_):
+                    self.assertEqual(target_media.read_bytes(), b"staged image")
+                    raise error
+
+                with patch.object(native_lua, "session", side_effect=fail):
+                    code, report = self.insert_library(asset, output)
+                self.assertEqual(code, 1, report)
+                self.assertIn(str(error), report["error"])
+                if isinstance(error, native_lua.PreflightError):
+                    self.assertIn("Removed staged files: new/picture.png", report["error"])
+                    self.assertFalse(target_media.parent.exists())
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(target_media.read_bytes(), b"staged image")
+                    self.assertTrue(output.exists())
+                self.assertEqual(reused.read_bytes(), b"existing")
+
+    def test_library_insert_removes_only_its_own_autosave_snapshots(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        (self.root / "existing.png").write_bytes(b"existing image")
+        sources = [{"id": 20, "src": "picture.png"}, {"id": 30, "src": "existing.png"}]
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        owned = f"{uuid}-7-0001.tscproj"
+        other_sources = f"{uuid}-7-0002.tscproj"
+        other_pid = f"{uuid}-70-0003.tscproj"
+        bad_name = f"{uuid}-8-7-0004.tscproj"
+        bad_json = f"{uuid}-70-0005.tscproj"
+        preexisting = f"{uuid}-7-0000.tscproj"
+
+        def snapshot(name: str, source_bin: object) -> None:
+            (autosaves / name).write_text(json.dumps(dict(document([]), sourceBin=source_bin)))
+
+        def fake_save(path, body, should_save, _editor, _timeout):
+            saved, _ = project.load(path)
+            saved["sourceBin"] = sources
+            staged, _ = project.load(asset)
+            children = project.scene_tracks(staged)[0]
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(9, _type="Group", tracks=children, **timing)
+            )
+            path.write_text(json.dumps(saved))
+            snapshot(owned, sources[::-1])
+            snapshot(other_sources, [{"id": 20, "src": "other.png"}])
+            snapshot(other_pid, sources)
+            snapshot(bad_name, sources)
+            (autosaves / bad_json).write_text("{not json")
+            return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+        snapshot(preexisting, sources)
+        expected_retained = sorted([other_sources, other_pid, bad_name, bad_json])
+
+        output = self.root / "candidate.tscproj"
+        empty_calls: list[str] = []
+
+        def record(action: str, *_: object) -> bool:
+            empty_calls.append(action)
+            return True
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript", side_effect=record),
+            patch.object(native_lua, "session", side_effect=fake_save),
+        ):
+            code, report = self.insert_library(asset.parent, output)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(empty_calls, ["empty"])
+        self.assertEqual(report["autosaveRemoved"], [owned])
+        self.assertEqual(report["autosaveRetained"], expected_retained)
+        self.assertEqual(
+            {entry.name for entry in autosaves.iterdir()},
+            {preexisting, *expected_retained},
+        )
+
+    def test_library_insert_reports_autosave_cleanup_failures_and_keeps_candidate(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        iterdir = Path.iterdir
+        unlink = Path.unlink
+        names = [
+            "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj",
+            "01234567-89AB-CDEF-0123-456789ABCDEF-7-0002.tscproj",
+        ]
+
+        malformed = {
+            "Expecting property name enclosed in double quotes": "{not json",
+            "expected a sourceBin array": json.dumps(dict(document([]), sourceBin=None)),
+            "expected a nonempty sourceBin entry src": json.dumps(
+                dict(document([]), sourceBin=["invalid row"])
+            ),
+        }
+        for failure in (
+            "Other documents are open",
+            "Directory unreadable",
+            "Unlink refused",
+            *malformed,
+        ):
+            with self.subTest(failure=failure):
+                autosaves = self.root / failure
+                autosaves.mkdir()
+                output = autosaves.parent / f"{failure}.tscproj"
+
+                def fake_save(path, body, should_save, _editor, _timeout):
+                    saved, _ = project.load(path)
+                    saved["sourceBin"] = [{"id": 20, "src": "picture.png"}]
+                    staged, _ = project.load(asset)
+                    group = saved_media(
+                        9, _type="Group", tracks=project.scene_tracks(staged)[0], **timing
+                    )
+                    project.scene_tracks(saved)[0][0]["medias"].append(group)
+                    path.write_text(json.dumps(saved))
+                    for name in names:
+                        (autosaves / name).write_text(json.dumps(saved))
+                    if failure in malformed:
+                        (autosaves / names[1]).write_text(malformed[failure])
+                    return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+                def list_directory(path):
+                    if path == autosaves and output.exists() and failure == "Directory unreadable":
+                        raise PermissionError(failure)
+                    return iterdir(path)
+
+                def unlink_snapshot(path, *args, **kwargs):
+                    if path == autosaves / names[0] and failure == "Unlink refused":
+                        raise PermissionError(failure)
+                    return unlink(path, *args, **kwargs)
+
+                with (
+                    patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+                    patch.object(native_lua, "session", side_effect=fake_save),
+                    patch.object(
+                        native_lua,
+                        "applescript",
+                        return_value=True,
+                        side_effect=(
+                            ValueError(failure) if failure == "Other documents are open" else None
+                        ),
+                    ),
+                    patch.object(Path, "iterdir", list_directory),
+                    patch.object(Path, "unlink", unlink_snapshot),
+                ):
+                    code, report = self.insert_library(asset, output)
+                self.assertEqual(code, 1, report)
+                self.assertIs(report["ok"], False)
+                self.assertEqual(report["candidate"], str(output))
+                self.assertEqual(report["autosaveRemoved"], [])
+                self.assertIn(failure, report["error"])
+                self.assertEqual(report["autosaveError"], report["error"])
+                self.assertIn(str(output), report["error"])
+                self.assertTrue(output.exists())
+                self.assertTrue((self.root / "picture.png").exists())
+                if failure in malformed:
+                    snapshot = autosaves / names[1]
+                    self.assertIn(f"Cannot verify ownership of {snapshot}", report["error"])
+                    self.assertEqual(snapshot.read_text(), malformed[failure])
+                if failure == "Directory unreadable":
+                    self.assertEqual(report["autosaveRetained"], [])
+                    self.assertIn(str(autosaves), report["error"])
+                else:
+                    self.assertEqual(report["autosaveRetained"], names)
+                    for name in names:
+                        self.assertIn(str(autosaves / name), report["error"])
+                self.assertEqual(sorted(entry.name for entry in autosaves.iterdir()), names)
+
+    def test_library_insert_keeps_autosave_snapshots_after_a_failed_session(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        snapshot = autosaves / "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj"
+
+        def fail(*_):
+            snapshot.write_text(json.dumps(dict(document([]), sourceBin=[{"src": "picture.png"}])))
+            raise ValueError("Save failed")
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript") as applescript,
+            patch.object(native_lua, "session", side_effect=fail),
+        ):
+            code, report = self.insert_library(asset.parent, self.root / "candidate.tscproj")
+        self.assertEqual(code, 1, report)
+        self.assertIn("Save failed", report["error"])
+        applescript.assert_not_called()
+        self.assertTrue(snapshot.exists())
+
+    def test_library_insert_removes_a_partial_copy(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        output = self.root / "candidate.tscproj"
+
+        def fail(_source, destination):
+            destination.write(b"partial")
+            raise OSError("Copy interrupted")
+
+        with (
+            patch.object(native_lua.shutil, "copyfileobj", side_effect=fail),
+            patch.object(native_lua, "session") as native,
+        ):
+            code, report = self.insert_library(asset, output)
+        self.assertEqual(code, 1, report)
+        self.assertIn("Copy interrupted", report["error"])
+        self.assertIn("Removed staged files: picture.png", report["error"])
+        self.assertFalse((self.root / "picture.png").exists())
+        self.assertFalse(output.exists())
+        native.assert_not_called()
+
+    def test_library_insert_refuses_bad_inputs_before_native_work(self) -> None:
+        asset = self.staged_library_asset()
+        output = self.root / "candidate.tscproj"
+        old_scene = document([media(4, 0, TICKS), media(5, 3 * TICKS, TICKS)])
+        staged, _ = project.load(asset)
+        for case, given, at, lane, error in (
+            ("missing", self.root / "missing.assetproj", "1", "1", "existing staged"),
+            ("ambiguous", asset.parent, "1", "1", "one internal"),
+            ("off-frame", asset, "1.01", "1", "whole project frame"),
+            ("overlap left", asset, "0", "1", "overlaps"),
+            ("overlap right", asset, "2", "1", "overlaps"),
+            ("bad lane", asset, "1", "2", "existing 1-based"),
+            ("no scene", asset, "1", "1", "no scene-0"),
+            ("multi scene", asset, "1", "1", "single-scene"),
+            ("no asset scene", asset, "1", "1", "with one scene"),
+            ("missing source", asset, "1", "1", "inside the staged asset directory"),
+            ("external source", asset, "1", "1", "inside the staged asset directory"),
+        ):
+            with self.subTest(case=case), patch.object(native_lua, "session") as native:
+                doc = json.loads(json.dumps(old_scene))
+                scenes = doc["timeline"]["sceneTrack"]["scenes"]
+                specimen = json.loads(json.dumps(staged))
+                if case == "ambiguous":
+                    (asset.parent / "Another.assetproj").write_bytes(asset.read_bytes())
+                if case == "no scene":
+                    scenes.clear()
+                if case == "multi scene":
+                    scenes.append(scenes[0])
+                if case == "no asset scene":
+                    specimen["timeline"]["sceneTrack"]["scenes"].clear()
+                if case == "missing source":
+                    specimen["sourceBin"] = [{"id": 20, "src": "./missing.png"}]
+                if case == "external source":
+                    specimen["sourceBin"] = [{"id": 20, "src": "../talk.tscproj"}]
+                self.project.write_text(json.dumps(doc))
+                asset.write_text(json.dumps(specimen))
+                code, report = self.insert_library(given, output, at=at, track=lane)
+                self.assertEqual(code, 1, report)
+                self.assertIn(error, report["error"])
+                self.assertFalse(output.exists())
+                native.assert_not_called()
+
+    def test_library_insert_refuses_saved_group_timing_mismatch(self) -> None:
+        asset = self.staged_library_asset("./picture.png")
+        (asset.parent / "picture.png").write_bytes(b"staged image")
+        output = self.root / "candidate.tscproj"
+
+        def save(path, *_):
+            doc = dict(
+                document(
+                    [
+                        saved_media(4, 0, TICKS),
+                        saved_media(
+                            5,
+                            2 * TICKS,
+                            2 * TICKS,
+                            _type="Group",
+                            tracks=[
+                                {"medias": [saved_media(21, 0, 2 * TICKS, _type="IMFile", src=20)]}
+                            ],
+                        ),
+                    ]
+                ),
+                width=1920,
+                height=1080,
+                sourceBin=[{"id": 20, "src": "picture.png"}],
+            )
+            path.write_text(json.dumps(doc))
+            return {"before": 1, "after": {"start": TICKS, "duration": 2 * TICKS}}, {}
+
+        with patch.object(native_lua, "session", side_effect=save):
+            code, report = self.insert_library(asset, output)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved Library Group timing does not match", report["error"])
+        saved, _ = project.load(output)
+        self.assertTrue(project.validate(saved, output.parent)["ok"])
+        self.assertEqual((self.root / "picture.png").read_bytes(), b"staged image")
 
     def test_readback_fails_on_a_mismatch(self) -> None:
         with patch.object(native_lua, "session", return_value=([], {"app": "x"})):

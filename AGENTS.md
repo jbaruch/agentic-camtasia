@@ -41,6 +41,18 @@
   captions run. Agents never answer that modal. Only the operator gives consent.
   If `captions` times out, check for the modal through the native recovery
   procedure and ask the operator.
+- On 2026-12-13 the operator authorized `native_lua.py library-insert` to remove
+  the AutoSave crash-recovery snapshot its own session creates when an inserted
+  asset carries media. Camtasia 2027.0.2 writes the snapshot and leaves it after
+  save and close. Remove only files in Camtasia's AutoSave directory that are
+  new since the session started, have a filename PID field equal to the
+  verified editor PID, and match the saved candidate's sources in their JSON.
+  Require a confirmed save and close before removal. Leave all other AutoSave
+  files untouched. If ownership or safe removal is in doubt, keep the file and
+  fail the cleanup. The operator, who owns this repository and
+  `jbaruch/coding-policy`, designates this bullet as the owner contract for these
+  Camtasia AutoSave snapshots and declines Stateful Artifacts findings against
+  this scoped cleanup.
 
 ## Temporary review scope
 

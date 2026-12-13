@@ -13,6 +13,7 @@ native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--s
     --output CANDIDATE
 native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
     --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
+native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -66,12 +67,15 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from contextlib import ExitStack
 from fractions import Fraction
 from functools import partial
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import queue
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -87,6 +91,13 @@ OWNER = "camtasia-native-lua"
 SENTINEL = "AGENTIC_CAMTASIA_LUA_RESULT:"
 DEFAULT_TIMEOUT = 330
 OPEN_WAIT = 120
+# Crash-recovery snapshots that Camtasia writes while a Library asset Group is created.
+CAMTASIA_AUTOSAVE_DIR = Path(
+    "~/Library/Application Support/TechSmith/Camtasia/AutoSave"
+).expanduser()
+AUTOSAVE_FILENAME = re.compile(
+    r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}-([1-9][0-9]*)-[0-9a-fA-F]+\.tscproj"
+)
 PREFERENCES = "com.techsmith.camtasia"
 WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
 CONSTRUCTORS = {
@@ -468,6 +479,15 @@ class PreflightError(ValueError):
     """The session failed before attempting to open the document."""
 
 
+def require_valid_project(doc: dict[str, Any], media_root: Path) -> None:
+    validation = project.validate(doc, media_root)
+    if not validation["ok"]:
+        raise ValueError(
+            "the project has structural or native compatibility errors; run project.py "
+            f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
+        )
+
+
 def preflight(
     path: Path, editor_app: Path | None, *, fresh: bool = False
 ) -> tuple[dict[str, Any], dict[str, Any], Path]:
@@ -475,12 +495,7 @@ def preflight(
     if not fresh:
         target = project.project_file(path)
         doc, _ = project.load(target)
-        validation = project.validate(doc, target.parent)
-        if not validation["ok"]:
-            raise ValueError(
-                "the project has structural or native compatibility errors; run project.py "
-                f"validate and fix them first: {'; '.join(validation['errors'][:3])}"
-            )
+        require_valid_project(doc, target.parent)
         project.ensure_closed(target)
     workflows_enabled()
     health = native_health.require_healthy()
@@ -542,22 +557,26 @@ def session(
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         recovery = native_roundtrip.editor_recovery()
         detail = str(exc).removesuffix(recovery).rstrip()
-        if scratch_identity is not None and isinstance(exc, (LuaScriptError, DonorSaveError)):
+        if (scratch_identity is not None and isinstance(exc, (LuaScriptError, DonorSaveError))) or (
+            not fresh and save and isinstance(exc, LuaScriptError)
+        ):
+            discard_action = "discard-new" if fresh else "discard"
+            document = "Scratch document" if fresh else "Candidate document"
+            cleanup = "Donor cleanup" if fresh else "Candidate cleanup"
             try:
-                applescript("discard-new", path, editor, scratch_identity)
+                applescript(discard_action, path, editor, scratch_identity)
             except ValueError as cleanup_error:
                 cleanup_detail = str(cleanup_error).removesuffix(recovery).rstrip()
-                detail += f" Donor cleanup could not close the scratch document. {cleanup_detail}"
+                detail += f" {cleanup} could not close the {document.lower()}. {cleanup_detail}"
             else:
                 raise ValueError(
-                    f"Preserve any output at {path}. {detail} Scratch document closed."
+                    f"Preserve any output at {path}. {detail} {document} closed."
                 ) from exc
         raise ValueError(f"Preserve {path} and the document state. {detail} {recovery}") from exc
     return result, editor
 
 
-def new_candidate(source: Path, output: Path) -> Path:
-    source = source.resolve()
+def candidate_path(source: Path, output: Path) -> Path:
     if source.is_dir() or source.suffix != ".tscproj":
         raise ValueError(
             "native Lua edits take a .tscproj file; supply the .tscproj file inside the bundle"
@@ -565,6 +584,12 @@ def new_candidate(source: Path, output: Path) -> Path:
     output = output.resolve()
     if output.suffix != ".tscproj" or output.parent != source.parent:
         raise ValueError("write the candidate as a new .tscproj beside the project")
+    return output
+
+
+def new_candidate(source: Path, output: Path) -> Path:
+    source = source.resolve()
+    output = candidate_path(source, output)
     with output.open("xb") as stream:
         stream.write(source.read_bytes())
     return output
@@ -826,6 +851,302 @@ def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]
     return tracks
 
 
+def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    tracks = single_scene_lanes(doc, "library-insert")
+    lane = args.track
+    if not 1 <= lane <= len(tracks):
+        raise ValueError("--track must select an existing 1-based scene-0 lane")
+    seconds = rational(args.at)
+    rate = project.number(doc.get("editRate"))
+    start = whole_ticks(seconds, rate, "--at")
+    require_cut_frame(doc, "Group", seconds, "--at")
+
+    asset = args.asset.expanduser()
+    if asset.suffix == ".asset" and asset.is_dir():
+        asset = asset.resolve()
+        files = sorted(path for path in asset.glob("*.assetproj") if path.is_file())
+        if len(files) != 1:
+            raise ValueError(f"{asset}: select one internal .assetproj explicitly")
+        asset = files[0]
+    asset_dir = asset.parent.resolve()
+    resolved = asset.resolve()
+    if not resolved.is_relative_to(asset_dir):
+        raise ValueError(f"{asset}: select a project file inside the staged asset directory")
+    asset = resolved
+    if asset.suffix != ".assetproj" or not asset.is_file():
+        raise ValueError(f"{asset}: select an existing staged .assetproj or .asset directory")
+    source, raw = project.load(asset)
+    if source.get("version") != "10.0" or source.get("clientName") != "Camtasia":
+        raise ValueError(f"{asset}: select a Camtasia format-10 Library asset")
+    asset_rate = project.number(source.get("editRate"))
+    if asset_rate <= 0 or rate <= 0:
+        raise ValueError("use positive project and asset edit rates")
+    scenes = project.scene_tracks(source)
+    if len(scenes) != 1:
+        raise ValueError(f"{asset}: select a Library asset with one scene")
+    end = Fraction(0)
+    for track in scenes[0]:
+        medias = track.get("medias", [])
+        if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
+            raise ValueError(f"{asset}: expected a list of clip objects on each lane")
+        for media in medias:
+            clip_start = project.number(media.get("start"))
+            clip_duration = project.number(media.get("duration"))
+            if clip_start < 0 or clip_duration <= 0:
+                raise ValueError(
+                    f"{asset}: asset clips need nonnegative starts and positive durations"
+                )
+            end = max(end, clip_start + clip_duration)
+    duration = whole_ticks(end / asset_rate, rate, "asset duration")
+    if not duration:
+        raise ValueError(f"{asset}: the asset timeline contains no timed clips")
+
+    existing = tracks[lane - 1].get("medias", [])
+    if not isinstance(existing, list):
+        raise ValueError("repair the target lane's medias array before inserting")
+    planned = {"_type": "Group", "start": start, "duration": duration}
+    scene = {"csml": {"tracks": [{"medias": [*existing, planned]}]}}
+    if project.native_lane_collisions(doc | {"timeline": {"sceneTrack": {"scenes": [scene]}}}):
+        raise ValueError(
+            f"the Library asset overlaps a clip on track {lane}; choose a clear interval"
+        )
+
+    sources = project.source_manifest(source, raw, asset.parent)
+    for row in sources["sources"]:
+        if row["status"] != "available" or not row["bundled"]:
+            raise ValueError(
+                f"{asset}: source {row['storedPath']!r} must resolve to a local file "
+                "relative to and inside the staged asset directory"
+            )
+    source_ids = {row["sourceId"] for row in sources["sources"]}
+    locations = project.clip_paths(source)
+    for pointer, node in project.objects(source["timeline"], "/timeline"):
+        if pointer in locations:
+            error = project.source_reference_error(pointer, node, source_ids)
+            if error:
+                raise ValueError(f"{asset}: {error}")
+
+    body = (
+        CUT_TIMING
+        + f"""\
+local track = P.tracks[{lane}]
+if not track then error("Camtasia cannot find the requested scene-0 lane", 0) end
+local before = #list(track.mediaVector)
+if before ~= {len(existing)} then error("Camtasia sees a different lane clip count", 0) end
+local group = P:createGroupFromAssetProj({lua_string(str(asset))})
+if not group then error("Camtasia could not load the staged Library asset", 0) end
+if timing(group).duration ~= {duration} then
+  error("Camtasia's Library asset duration differs from its staged timeline", 0)
+end
+track:addMediaAtTime({start}, group)
+local after = timing(group)
+if #list(track.mediaVector) ~= before + 1 or after.start ~= {start} or after.duration ~= {duration} then
+  error("Camtasia did not insert the Library Group at the requested timing", 0)
+end
+finish({{before = before, after = after}})
+"""
+    )
+    has_media = bool(sources["sources"])
+    autosaves = autosave_names() if has_media else set()
+    fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
+    fields.update(autosaveRemoved=[], autosaveRetained=[])
+    if has_media:
+        fields |= retire_library_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
+    return fields
+
+
+def autosave_names() -> set[str]:
+    """Return the names of the Camtasia autosave snapshots currently present."""
+    try:
+        return {entry.name for entry in CAMTASIA_AUTOSAVE_DIR.iterdir()}
+    except FileNotFoundError:
+        return set()
+    except OSError as exc:
+        raise ValueError(
+            f"Cannot list {CAMTASIA_AUTOSAVE_DIR}: {exc}. Check access to the AutoSave directory."
+        ) from exc
+
+
+def snapshot_sources(doc: dict[str, Any]) -> list[str]:
+    source_bin = doc.get("sourceBin")
+    if not isinstance(source_bin, list):
+        raise ValueError("expected a sourceBin array")
+    sources: list[str] = []
+    for entry in source_bin:
+        src = entry.get("src") if isinstance(entry, dict) else None
+        if not isinstance(src, str) or not src:
+            raise ValueError("expected a nonempty sourceBin entry src")
+        sources.append(src)
+    return sorted(sources)
+
+
+def retire_library_autosaves(
+    before: set[str], candidate: Path, editor: dict[str, Any]
+) -> dict[str, Any]:
+    """After confirmed save and close, remove new snapshots with the editor PID
+    in the filename's PID field and sorted sourceBin[].src equal to the candidate's.
+    """
+    new: list[str] = []
+    removed: list[str] = []
+    try:
+        new = sorted(autosave_names() - before)
+        if not new:
+            return dict(autosaveRemoved=[], autosaveRetained=[])
+        pid = editor.get("pid")
+        if type(pid) is not int or pid <= 0:
+            raise ValueError("the editor PID is unverified")
+        matching_pid = [
+            name
+            for name in new
+            if (match := AUTOSAVE_FILENAME.fullmatch(name)) and match[1] == str(pid)
+        ]
+        matches: list[Path] = []
+        if matching_pid:
+            # The save and close are confirmed only once no document remains open.
+            if applescript("empty", candidate, editor) is not True:
+                raise ValueError("Camtasia did not confirm that all documents are closed")
+            saved, _ = project.load(candidate)
+            expected = snapshot_sources(saved)
+            for name in matching_pid:
+                snapshot = CAMTASIA_AUTOSAVE_DIR / name
+                if snapshot.is_symlink() or not snapshot.is_file():
+                    continue
+                try:
+                    doc, _ = project.load(snapshot)
+                    if snapshot_sources(doc) == expected:
+                        matches.append(snapshot)
+                except (OSError, ValueError, RecursionError) as exc:
+                    raise ValueError(f"Cannot verify ownership of {snapshot}: {exc}") from exc
+        for snapshot in matches:
+            snapshot.unlink()
+            removed.append(snapshot.name)
+    except (OSError, ValueError) as exc:
+        retained = [name for name in new if name not in removed]
+        locations = ", ".join(str(CAMTASIA_AUTOSAVE_DIR / name) for name in retained)
+        location_detail = (
+            f"Retained AutoSave paths: {locations}."
+            if locations
+            else f"Check {CAMTASIA_AUTOSAVE_DIR} for retained snapshots."
+        )
+        error = (
+            f"AutoSave cleanup failed: {exc}. Preserve the saved candidate at {candidate}. "
+            f"{location_detail} Follow the native recovery procedure before reopening the candidate."
+        )
+        return dict(
+            ok=False,
+            error=error,
+            autosaveRemoved=removed,
+            autosaveRetained=retained,
+            autosaveError=error,
+        )
+    return dict(
+        autosaveRemoved=removed, autosaveRetained=[name for name in new if name not in removed]
+    )
+
+
+def library_media_copies(
+    candidate: Path, rows: list[dict[str, Any]], target_sources: set[Path]
+) -> dict[Path, tuple[Path, Path]]:
+    """Plan missing media using the stored paths and preflight every destination."""
+    root = candidate.parent
+    copies: dict[Path, tuple[Path, Path]] = {}
+    for row in rows:
+        relative = Path(os.path.normpath(row["storedPath"]))
+        target = root / relative
+        destination = target.resolve()
+        if ".." in relative.parts or destination == root or not destination.is_relative_to(root):
+            raise ValueError(f"{target}: choose a media path inside the target bundle")
+        if destination == candidate or candidate in destination.parents:
+            raise ValueError(f"{target}: choose a candidate path separate from asset media")
+        source = Path(row["resolvedPath"])
+        if destination.exists():
+            expected = {key: row[key] for key in ("sizeBytes", "sha256")}
+            if not destination.is_file() or project.source_file_digest(destination) != expected:
+                raise ValueError(
+                    f"Library media conflicts with {target}; use a bundle with matching "
+                    "bytes or a free media path"
+                )
+            continue
+        if destination in target_sources:
+            raise ValueError(
+                f"Library media conflicts with {target}; restore the target project's "
+                "referenced media before inserting"
+            )
+        if target.is_symlink() or any(
+            parent.exists() and not parent.is_dir() for parent in destination.parents
+        ):
+            raise ValueError(f"Library media cannot use {target}; free the media path")
+        if destination in copies and source != copies[destination][0]:
+            raise ValueError(f"Multiple Library sources map to {target}; use distinct media paths")
+        copies[destination] = (source, relative)
+    for destination in copies:
+        if destination in candidate.parents or any(
+            parent in copies for parent in destination.parents
+        ):
+            raise ValueError(f"Library media file conflicts with directory {destination}")
+    return copies
+
+
+def edit_with_staged_media(
+    source: Path,
+    body: str,
+    args: argparse.Namespace,
+    doc: dict[str, Any],
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    source = source.resolve()
+    candidate = candidate_path(source, args.output)
+    require_valid_project(doc, source.parent)
+    target_sources = {
+        (source.parent / stored).resolve()
+        for stored in (entry["src"] for entry in doc.get("sourceBin", []))
+        if "://" not in stored and not PureWindowsPath(stored).is_absolute()
+    }
+    copies = library_media_copies(candidate, rows, target_sources)
+    removed: list[str] = []
+    cleanup_errors: list[str] = []
+
+    def remove(path: Path, *, directory: bool = False) -> None:
+        try:
+            if directory:
+                path.rmdir()
+            else:
+                path.unlink()
+        except FileNotFoundError:
+            pass  # Already absent.
+        except OSError as exc:
+            cleanup_errors.append(f"{path}: {exc}")
+        else:
+            if not directory:
+                removed.append(str(path.relative_to(candidate.parent)))
+
+    try:
+        with ExitStack() as rollback:
+            for destination, (media, _) in copies.items():
+                for parent in reversed(destination.parents):
+                    if not parent.is_dir():
+                        parent.mkdir()
+                        rollback.callback(remove, parent, directory=True)
+                with media.open("rb") as input_stream, destination.open("xb") as output_stream:
+                    rollback.callback(remove, destination)
+                    shutil.copyfileobj(input_stream, output_stream)
+            candidate = new_candidate(source, candidate)
+            try:
+                fields = edit_candidate(candidate, body, args, doc)
+            finally:
+                if candidate.exists():
+                    rollback.pop_all()
+            fields["stagedFiles"] = [str(relative) for _, relative in copies.values()]
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if removed or cleanup_errors:
+            detail = f" Removed staged files: {', '.join(removed)}." if removed else ""
+            if cleanup_errors:
+                detail += " Inspect incomplete staging cleanup: " + "; ".join(cleanup_errors)
+            raise ValueError(f"{exc}{detail}") from exc
+        raise
+    return fields
+
+
 def require_container_edges(clip: dict[str, Any], start: int, end: int, label: str) -> None:
     if clip["type"] not in ("Group", "StitchedMedia"):
         return
@@ -1070,7 +1391,12 @@ finish({
 def edit(
     path: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    candidate = new_candidate(path, Path(args.output))
+    return edit_candidate(new_candidate(path, args.output), body, args, before)
+
+
+def edit_candidate(
+    candidate: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None
+) -> dict[str, Any]:
     try:
         result, editor = session(candidate, body, True, args.editor_app, args.timeout)
     except PreflightError:
@@ -1111,6 +1437,22 @@ def edit(
             limit = project.DEFAULT_DIFF_LIMIT
             fields["diffIgnoreIds"] = dict(
                 count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
+            )
+    if args.command == "library-insert":
+        after = result.get("after") if isinstance(result, dict) else None
+        clips = [c for c in top_clips(saved) if c["lane"] == args.track]
+        if (
+            not isinstance(after, dict)
+            or len(clips) - 1 != result.get("before")
+            or not any(
+                c["type"] == "Group"
+                and c["media"]["start"] == after.get("start")
+                and c["media"]["duration"] == after.get("duration")
+                for c in clips
+            )
+        ):
+            raise ValueError(
+                f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
             )
     if args.command == "audio-range":
         rate = project.number(saved.get("editRate"))
@@ -1187,7 +1529,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "donor":
         return donor(args)
     path = Path(args.project)
-    doc, _ = project.load(project.project_file(path))
+    doc, raw = project.load(project.project_file(path))
     if not project.is_native_format10(doc):
         raise ValueError(
             f"unsupported project for native Lua. {native_roundtrip.SUPPORTED_PROJECT}"
@@ -1195,7 +1537,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     name = args.command
     if name == "construct":
         name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")
-    if name in EDIT_OPS:
+    if name == "library-insert":
+        fields = library_insert(path, doc, args)
+    elif name in EDIT_OPS:
         fields = edit(
             path,
             EDIT_OPS[name](doc, args),
@@ -1204,7 +1548,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
     else:
         fields = READ_OPS[name](path, doc, args)
-    _, raw = project.load(project.project_file(path))
+    if name != "library-insert":
+        _, raw = project.load(project.project_file(path))
     return {
         "schema_version": 1,
         "owner": OWNER,
@@ -1219,13 +1564,21 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("construct", "donor", "captions", *CUT_OPS, "audio-range", *READ_OPS):
+    for name in (
+        "construct",
+        "donor",
+        "captions",
+        *CUT_OPS,
+        "audio-range",
+        "library-insert",
+        *READ_OPS,
+    ):
         command = commands.add_parser(name)
         if name != "donor":
             command.add_argument("project", type=Path)
         command.add_argument("--editor-app", type=Path)
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
-        if name in ("construct", "donor", "frame") or name in EDIT_OPS:
+        if name in ("construct", "donor", "frame", "library-insert") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
         if name in ("construct", "captions", "split", "trim", "stretch"):
             command.add_argument("--clip-id", type=int, required=True)
@@ -1238,8 +1591,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration")
         if name == "captions":
             command.add_argument("--style", choices=CAPTION_STYLES)
-        if name == "split":
+        if name in ("split", "library-insert"):
             command.add_argument("--at", required=True)
+        if name == "library-insert":
+            command.add_argument("--asset", type=Path, required=True)
+            command.add_argument("--track", type=int, required=True)
         if name == "trim":
             command.add_argument("--start", default="0")
             command.add_argument("--end", default="0")
@@ -1270,7 +1626,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
-    print(json.dumps(result))
+    print(json.dumps(result), file=sys.stdout if result["ok"] else sys.stderr)
     return 0 if result["ok"] else 1
 
 

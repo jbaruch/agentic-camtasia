@@ -5,8 +5,8 @@ All described UI operations are non-executable. For current work, inspect
 owned `.asset/` directories and `.libzip` archives on disk, resolve companions
 by actual internal stem and stage independent copies outside the installed
 Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
-full-project media. For editable asset insertion, see the
-[pending Library probes](#pending-library-probes). Record Library operations
+full-project media. For editable asset insertion, see
+[staged asset insertion](#insert-a-staged-asset-by-path). Record Library operations
 without a verified non-UI route as pending.
 
  TechSmith's
@@ -15,15 +15,55 @@ describes the user-facing Library. The serialization below is locally observed
 through native creation, export, isolated import, insertion and ungrouping.
 The observed files establish only the asset fields and companions listed below.
 
+## Insert a staged asset by path
+
+Use [`native_lua.py library-insert`](native-lua.md#library-insertion) on a
+single-scene project. Pass an explicit internal `.assetproj` if the staged
+`.asset` directory contains multiple projects.
+
+The foreman's local headless run at `75e2be2` used Camtasia Mac 2027.0.2
+(build 2027.147), macOS 27.2 and format 10.0 assets and projects. The callout-only
+asset saved as a Group from 3 to 5 s, passed the schema roundtrip and rendered
+the callout at 3.5 s. For the relative-media asset, the initial candidate
+failed validation with a missing `green.png`. After the foreman copied the
+PNG into the target bundle, validation and the schema roundtrip passed, and
+the headless MP4 showed the image beside the callout at 3.5 s. At `abdb866`
+the command itself staged `green.png` and the candidate passed the same
+roundtrip and render checks.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677560860) ·
+[Automatic staging record](https://github.com/jbaruch/agentic-camtasia/pull/129#issuecomment-7677738770)
+
+Creating a Group from a staged asset with media makes Camtasia write a crash-recovery
+snapshot of the edited project to
+`~/Library/Application Support/TechSmith/Camtasia/AutoSave/<UUID>-<editorPID>-<hex>.tscproj`.
+The snapshot survives save and close. Reopening the candidate in the same
+editor process stalled in the Opening window three times, with both AppleScript
+and LaunchServices opens. After a relaunch Camtasia showed a blocking
+`Project Recovered` modal for the candidate. See the
+[native Library insert contract](native-lua.md#library-insertion) for the
+snapshot cleanup and its report fields. Native verification of cleanup
+requires a roundtrip run on a candidate from this command. If a reopen stalls,
+follow the native recovery procedure and leave any Project Recovered modal
+for the operator.
+
+Stage any source-bin files beside the asset or in a subdirectory, using their
+stored relative paths. The command requires the asset project and its source
+files to resolve inside the staged asset directory. Camtasia assigns IDs and
+saves relative media references against the target bundle. The command stages those media
+files in the target bundle at the same normalized relative paths before
+insertion. Existing files must have identical bytes. Keep the reported
+`stagedFiles` with the candidate and inspect its saved source paths and rendered
+media before moving the asset. Resource
+portability and Library registration, archive intake, and drag gestures
+remain separate from this path-based edit.
+
 ## Pending Library probes
 
-- **Drag gestures.** To check the file outcome, stage one disposable
-  `.assetproj` and probe Lua `createGroupFromAssetProj`. Modifier and
-  multi-selection gestures remain pending.
-- **Asset lifecycle.** With the editor closed, stage one complete owned `.asset`
-  under a fresh Library name. Restart the editor and probe Lua
-  `createGroupFromAssetProj`. For archive intake, repeat with one uniquely
-  named `.libzip` and inspect its companions and IDs.
+- **Drag gestures.** Modifier and multi-selection gestures remain pending.
+- **Asset lifecycle.** Live Library listing after staging remains unverified.
+  Compare read-only listing results for one staged asset before and after an
+  editor restart. For archive intake, test one uniquely named `.libzip` and
+  inspect its companions and IDs.
 
 ## Create and export an editable asset
 
