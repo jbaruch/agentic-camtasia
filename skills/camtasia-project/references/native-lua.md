@@ -152,7 +152,7 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch` and `ripple` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple` and `audio-range` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -163,10 +163,14 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    a nested clip, or a clip outside scene 0 before opening a candidate. Bind
    only the located scene-0 top-level clip through its verified lane, position,
    start and duration.
-3. For `ripple`, inspect the named scene-0 lane's top-level clips or all
-   scene-0 lanes for project scope. Before opening a candidate, refuse a project
-   with more than one scene or a start or end edge strictly inside an in-scope
-   top-level `Group` or `StitchedMedia`.
+3. For `ripple` and `audio-range`, inspect top-level clips on the named
+   scene-0 lane or all scene-0 lanes for project-scope `ripple`. Before opening
+   a candidate, refuse projects with more than one scene and intervals with an
+   edge strictly inside an in-scope `Group` or `StitchedMedia`.
+4. For `audio-range`, apply the same edge check to the interval including both
+   ramps. Bind the affected clips by lane, position, start and duration. For
+   linked A/V, address the top-level wrapper in Lua and read the saved audio
+   parameters from its audio payload.
 
 ### Native timing evidence
 
@@ -223,6 +227,43 @@ the saved JSON for each edit.
 | `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+
+## Audio range edits
+
+Run `audio-range PROJECT --track N --start S --duration S --ramp S --mode MODE --output CANDIDATE`.
+Track numbers are 1-based. Start is absolute timeline time. Start, duration,
+and ramp use seconds expressible in whole project ticks. The ramp must be
+positive. The fade-out ends at the range start and the fade-in begins at the
+range end. The entire interval including both ramps must have continuous
+top-level audio coverage on the lane. Use `silence`, `volume`, or `restore` for the mode. Pass
+`--volume V` only with `volume`. See `audio_range` in
+`skills/camtasia-project/scripts/native_lua.py` for argument limits.
+
+The runner checks the lane, range coverage, and arguments before creating or
+opening a candidate. It writes a new sibling `.tscproj` through the native
+document session. The source stays intact. The schema version, exit statuses,
+and candidate retention follow the timing edit contract. Before and after
+timing arrays list the affected clips in lane order. The report also includes
+`diffIgnoreIds` and `volumeKeyframes`. Each `volumeKeyframes` entry names the
+saved lane, position, and clip ID, with a `keyframes` array of saved
+`{time, value}` pairs. Times are stored in clip-relative ticks. The array
+includes any neighboring ramp points and is empty for a scalar volume.
+Restore removes the range's keyframes.
+
+Native readback matched the saved 1–7 s linked A/V clip on Camtasia Mac
+2027.0.2 (build 2027.147), macOS 27.2, at head `b85646c`. A rerun at `7b68bd1`
+with explicit ramps reproduced the same keyframes and RMS levels. There,
+`native_roundtrip.py --schema` saved and reopened each candidate with
+`ok: true`, `saveReopen: true`, no readback mismatches and a passing schema audit.
+[Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665206168) ·
+[Roundtrip record](https://github.com/jbaruch/agentic-camtasia/pull/121#issuecomment-7665368703)
+
+| Edit | Saved volume keyframes (clip-relative seconds → value) | Headless MP4 decoded RMS |
+| --- | --- | --- |
+| Source | None | −20.78 dB throughout the clip |
+| Silence at 2 s for 1 s with `--ramp 0.05` | 0→1, 0.95→1, 1→0, 2→0, 2.05→1 | −101.8 dB or lower in the four range windows |
+| Volume 0.4 at 4 s for 1 s with `--ramp 0.1` | 0→1, 2.9→1, 3→0.4, 4→0.4, 4.1→1 | −28.75 to −28.77 dB in the range windows |
+| Restore the silenced range with `--ramp 0.05` | None | −20.78 dB throughout the clip |
 
 ## Editor behavior
 

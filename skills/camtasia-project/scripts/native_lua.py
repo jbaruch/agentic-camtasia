@@ -9,6 +9,8 @@ native_lua.py trim PROJECT --clip-id ID [--start SECONDS] [--end SECONDS] --outp
 native_lua.py stretch PROJECT --clip-id ID --factor RATIONAL --output CANDIDATE
 native_lua.py ripple PROJECT --start SECONDS --duration SECONDS [--track N] [--stitch]
     --output CANDIDATE
+native_lua.py audio-range PROJECT --track N --start SECONDS --duration SECONDS
+    --mode silence|volume|restore --ramp SECONDS [--volume V] --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -642,6 +644,12 @@ local before = timing(m)
     )
 
 
+def lua_ratio(value: Fraction, label: str) -> str:
+    if max(value.numerator, value.denominator) > int(sys.float_info.max):
+        raise ValueError(f"{label} operands exceed Lua's numeric range; use a smaller ratio")
+    return f"{value.numerator} / {value.denominator}"
+
+
 def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
     """Accept 0 < factor <= 100 and emit the rational operands for Lua division."""
     c = timing_target(doc, args.clip_id)
@@ -654,8 +662,7 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
     new_duration = factor * duration
     if new_duration < 1:
         raise ValueError("--factor must leave at least one project tick of clip duration")
-    if max(factor.numerator, factor.denominator) > int(sys.float_info.max):
-        raise ValueError("--factor operands exceed Lua's numeric range; use a smaller ratio")
+    lua_factor = lua_ratio(factor, "--factor")
     new_end = start + new_duration
     if any(
         other["lane"] == c["lane"]
@@ -671,10 +678,30 @@ def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
         + clip_binding(c)
         + f"""\
 local before = timing(m)
-m:stretch({factor.numerator} / {factor.denominator})
+m:stretch({lua_factor})
 finish({{before = before, after = timing(m)}})
 """
     )
+
+
+def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]]:
+    tracks = lanes(doc)
+    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
+        raise ValueError(f"{command} needs a single-scene project; select a project with one scene")
+    return tracks
+
+
+def require_container_edges(clip: dict[str, Any], start: int, end: int, label: str) -> None:
+    if clip["type"] not in ("Group", "StitchedMedia"):
+        return
+    media = clip["media"]
+    clip_start = project.number(media["start"])
+    clip_end = clip_start + project.number(media["duration"])
+    if clip_start < start < clip_end or clip_start < end < clip_end:
+        raise ValueError(
+            f"{label} edge falls inside {clip['type']} clip {clip['id']}; "
+            "move the edge to or outside the container boundary"
+        )
 
 
 def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
@@ -685,9 +712,7 @@ def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     duration = whole_ticks(duration_seconds, edit_rate, "--duration")
     if duration == 0:
         raise ValueError("ripple needs a positive --duration")
-    tracks = lanes(doc)
-    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
-        raise ValueError("ripple needs a single-scene project; select a project with one scene")
+    tracks = single_scene_lanes(doc, "ripple")
     lane = args.track
     if lane is not None and not 1 <= lane <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")
@@ -707,15 +732,8 @@ def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     )
     if end > timeline_end:
         raise ValueError("ripple range exceeds the timeline; choose a range within the project")
-    for c in scoped_clips:
-        if c["type"] in ("Group", "StitchedMedia"):
-            clip_start = project.number(c["media"]["start"])
-            clip_end = clip_start + project.number(c["media"]["duration"])
-            if clip_start < start < clip_end or clip_start < end < clip_end:
-                raise ValueError(
-                    f"ripple range edge falls inside {c['type']} clip {c['id']}; "
-                    "move the edge to or outside the container boundary"
-                )
+    for clip in scoped_clips:
+        require_container_edges(clip, start, end, "ripple range")
 
     method = "rippleDeleteAndStitch" if args.stitch else "rippleDelete"
     target = "P" if lane is None else "track"
@@ -747,6 +765,94 @@ local function timings()
 end
 local before = timings()
 {target}:{method}({start}, {duration})
+finish({{before = before, after = timings()}})
+"""
+    )
+
+
+def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> list[dict[str, Any]]:
+    clips = []
+    for row in top_clips(doc):
+        if row["lane"] != lane:
+            continue
+        require_container_edges(row, start, end, "audio-range")
+        media = row["media"]
+        clip_start = project.number(media["start"])
+        clip_end = clip_start + project.number(media["duration"])
+        if clip_start >= end or clip_end <= start:
+            continue
+        audio = media.get("audio") if row["type"] == "UnifiedMedia" else media
+        if isinstance(audio, dict) and audio.get("_type") == "AMFile":
+            clips.append(dict(row, audio=audio, start=clip_start, end=clip_end))
+    return clips
+
+
+def audio_covers(clips: list[dict[str, Any]], start: int, end: int) -> bool:
+    covered = Fraction(start)
+    for row in clips:
+        if row["start"] > covered:
+            break
+        covered = max(covered, row["end"])
+    return covered >= end
+
+
+def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    tracks = single_scene_lanes(doc, "audio-range")
+    lane = args.track
+    if not 1 <= lane <= len(tracks):
+        raise ValueError("--track must identify an existing scene-0 lane (1-based)")
+    rate = project.number(doc.get("editRate"))
+    start = whole_ticks(rational(args.start), rate, "--start")
+    duration = whole_ticks(rational(args.duration), rate, "--duration")
+    ramp = whole_ticks(rational(args.ramp), rate, "--ramp")
+    if not duration:
+        raise ValueError("audio-range needs a positive --duration")
+    if not ramp:
+        raise ValueError("audio-range needs a positive --ramp")
+    interval = f"Camtasia.TimeRange({start}, {duration})"
+    if args.mode == "volume":
+        if args.volume is None:
+            raise ValueError("pass --volume with --mode volume")
+        volume = project.number(args.volume)
+        if not 0 <= volume <= 1:
+            raise ValueError("--volume must be between 0 and 1 inclusive")
+        lua_volume = lua_ratio(volume, "--volume")
+        action = f"setVolumeInRange({interval}, {lua_volume}, {ramp})"
+    else:
+        if args.volume is not None:
+            raise ValueError("--volume requires --mode volume")
+        method = "silenceRange" if args.mode == "silence" else "restoreAudioRange"
+        action = f"{method}({interval}, {ramp})"
+
+    end = start + duration
+    clips = audio_range_clips(doc, lane, start, end)
+    if not clips:
+        raise ValueError("choose a range over top-level audio on the selected scene-0 lane")
+    if not audio_covers(clips, start, end):
+        raise ValueError("choose a range fully covered by top-level audio on the selected lane")
+    ramp_start, ramp_end = start - ramp, end + ramp
+    ramp_clips = audio_range_clips(doc, lane, ramp_start, ramp_end)
+    if not audio_covers(ramp_clips, ramp_start, ramp_end):
+        raise ValueError(
+            "choose a range and --ramp fully covered by continuous top-level audio "
+            "on the selected lane"
+        )
+
+    bindings = "".join(
+        f"  rows[#rows + 1] = timing(clip({lane}, {row['position']}, "
+        f"{row['start']}, {row['end'] - row['start']}))\n"
+        for row in ramp_clips
+    )
+    return (
+        CUT_TIMING
+        + f"""\
+local function timings()
+  local rows = {{}}
+{bindings}  return rows
+end
+local before = timings()
+local track = P.tracks[{lane}]
+track:{action}
 finish({{before = before, after = timings()}})
 """
     )
@@ -850,7 +956,7 @@ def edit(
             f"Preserve {candidate}. Camtasia saved a candidate that fails validation: "
             + "; ".join(validation["errors"][:3])
         )
-    fields = dict(
+    fields: dict[str, Any] = dict(
         candidate=str(candidate),
         candidateSha256=project.digest(raw),
         editor=editor,
@@ -871,6 +977,24 @@ def edit(
             fields["diffIgnoreIds"] = dict(
                 count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
             )
+    if args.command == "audio-range":
+        rate = project.number(saved.get("editRate"))
+        start = whole_ticks(rational(args.start), rate, "--start")
+        duration = whole_ticks(rational(args.duration), rate, "--duration")
+        ramp = whole_ticks(rational(args.ramp), rate, "--ramp")
+        keyframes = []
+        for row in audio_range_clips(saved, args.track, start - ramp, start + duration + ramp):
+            volume = row["audio"].get("parameters", {}).get("volume")
+            frames = volume.get("keyframes", []) if isinstance(volume, dict) else []
+            keyframes.append(
+                dict(
+                    lane=row["lane"],
+                    position=row["position"],
+                    clipId=row["id"],
+                    keyframes=[dict(time=frame["time"], value=frame["value"]) for frame in frames],
+                )
+            )
+        fields["volumeKeyframes"] = keyframes
     return fields
 
 
@@ -918,6 +1042,7 @@ EDIT_OPS = {
     "behavior": partial(add_effect, "behavior", "behaviorLibrary.behaviorNames", "BehaviorEffect"),
     "transition": transition,
     "captions": captions,
+    "audio-range": audio_range,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -934,7 +1059,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if name == "construct":
         name = next((op for op in ("effect", "behavior") if getattr(args, op)), "transition")
     if name in EDIT_OPS:
-        fields = edit(path, EDIT_OPS[name](doc, args), args, doc if name in CUT_OPS else None)
+        fields = edit(
+            path,
+            EDIT_OPS[name](doc, args),
+            args,
+            doc if name in (*CUT_OPS, "audio-range") else None,
+        )
     else:
         fields = READ_OPS[name](path, doc, args)
     _, raw = project.load(project.project_file(path))
@@ -952,14 +1082,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("construct", "captions", *CUT_OPS, *READ_OPS):
+    for name in ("construct", "captions", *CUT_OPS, "audio-range", *READ_OPS):
         command = commands.add_parser(name)
         command.add_argument("project", type=Path)
         command.add_argument("--editor-app", type=Path)
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
         if name in ("construct", "frame") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
-        if name == "construct" or (name in EDIT_OPS and name != "ripple"):
+        if name in ("construct", "captions", "split", "trim", "stretch"):
             command.add_argument("--clip-id", type=int, required=True)
         if name == "construct":
             kind = command.add_mutually_exclusive_group(required=True)
@@ -981,6 +1111,13 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--duration", required=True)
             command.add_argument("--track", type=int)
             command.add_argument("--stitch", action="store_true")
+        if name == "audio-range":
+            command.add_argument("--track", type=int, required=True)
+            command.add_argument("--start", required=True)
+            command.add_argument("--duration", required=True)
+            command.add_argument("--mode", choices=("silence", "volume", "restore"), required=True)
+            command.add_argument("--ramp", required=True)
+            command.add_argument("--volume")
         if name == "frame":
             command.add_argument("--time", required=True)
             command.add_argument("--width", type=int)
