@@ -14,9 +14,15 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import annotations  # noqa: E402
+import behaviors  # noqa: E402
+import effects  # noqa: E402
 import native_lua  # noqa: E402
+import project  # noqa: E402
+import transitions  # noqa: E402
 
 TICKS = 705600000
+NATIVE_DONORS = ROOT / "tests/fixtures/native-donors"
 
 # A stand-in for CamtasiaMCP: answers initialize, ignores notifications and
 # replies to tools/call with the text in FAKE_TEXT (or exits early on FAKE_MODE).
@@ -624,6 +630,7 @@ class SessionTests(unittest.TestCase):
         server.write_text("#!/bin/sh\n")
         server.chmod(0o755)
         self.actions: list[str] = []
+        self.run_document_action = native_lua.applescript
         health = {"privacyService": {"pid": 1}, "editorPids": [7]}
         self.validate = self.enterContext(
             patch.object(native_lua.project, "validate", return_value={"ok": True})
@@ -637,9 +644,9 @@ class SessionTests(unittest.TestCase):
             self.enterContext(patch.object(target, name, return_value=value))
         self.enterContext(patch.object(native_lua, "applescript", side_effect=self.record))
 
-    def record(self, action: str, *_: object) -> bool:
+    def record(self, action: str, *_: object) -> bool | str:
         self.actions.append(action)
-        return True
+        return "42" if action == "new" else True
 
     def test_an_invalid_project_refuses_before_camtasia_is_touched(self) -> None:
         self.validate.return_value = {"ok": False, "errors": ["duplicate sibling track index 1"]}
@@ -791,30 +798,82 @@ class SessionTests(unittest.TestCase):
 
     def test_fresh_donor_discards_a_confirmed_noop_and_preserves_uncertain_state(self) -> None:
         output = self.project.with_suffix(".cmproj")
-        for reply, actions in (
-            (native_lua.SENTINEL + '{"before": 0, "after": 0}', ["discard-new"]),
-            ("Timed out", []),
+        for reply, message, actions in (
+            (
+                native_lua.SENTINEL + '{"before": 0, "after": 0}',
+                "Scratch document closed",
+                ["discard-new"],
+            ),
+            (
+                "unknown effect\n\n--- stderr ---\nLua output",
+                "Scratch document closed",
+                ["discard-new"],
+            ),
+            ("Timed out", "Preserve.*the document state", []),
+            (native_lua.SENTINEL + "{", "Preserve.*the document state", []),
+            ("", "Preserve.*the document state", []),
         ):
             with (
                 self.subTest(reply=reply),
                 patch.object(native_lua, "call_mcp", return_value=reply),
-                self.assertRaisesRegex(ValueError, "Preserve"),
+                self.assertRaisesRegex(ValueError, message),
             ):
                 self.actions.clear()
                 native_lua.session(output, lambda _app: "", True, None, 5)
             self.assertEqual(self.actions, ["empty", "new", *actions])
 
-    def test_fresh_document_applescript_uses_save_as_and_checks_document_state(self) -> None:
-        script = Path(native_lua.__file__).with_suffix(".applescript").read_text()
-        for statement in (
-            'if action is "new" then make new document',
-            "if documentCount is not 1",
-            'if documentURL is not missing value and documentURL is not ""',
-            "fileExistsAtPath:requestedPath",
-            "save document 1 in (POSIX file requestedPath)",
-            "close document 1 saving no",
+    def test_donor_save_failure_and_late_collision_discard_only_the_captured_window(self) -> None:
+        for failure, cleanup_failure, cleanup_attempted in (
+            ("The file couldn’t be saved. (9100)", "", True),
+            ("Donor output already exists; choose a new bundle (9100)", "", True),
+            (
+                "The file couldn’t be saved. (9100)",
+                "The donor document's window is no longer open",
+                True,
+            ),
+            ("AppleEvent timed out. (-1712)", "", False),
         ):
-            self.assertIn(statement, script)
+            output = self.project.with_suffix(".cmproj")
+            self.actions.clear()
+
+            def run(command, **_):
+                action = command[2]
+                self.record(action)
+                if action == "new":
+                    return subprocess.CompletedProcess(command, 0, "42\n", "")
+                if action == "save-new":
+                    self.assertEqual(command[5:], ["42"])
+                    output.write_bytes(b"preserved output")
+                    return subprocess.CompletedProcess(command, 1, "", failure)
+                if action == "discard-new":
+                    self.assertEqual(command[5:], ["42"])
+                    if cleanup_failure:
+                        return subprocess.CompletedProcess(command, 1, "", cleanup_failure)
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with (
+                self.subTest(failure=failure, cleanup_failure=cleanup_failure),
+                patch.object(native_lua, "applescript", self.run_document_action),
+                patch.object(native_lua.subprocess, "run", side_effect=run),
+                patch.object(
+                    native_lua,
+                    "call_mcp",
+                    return_value=native_lua.SENTINEL + '{"before":0,"after":1}',
+                ),
+                self.assertRaises(ValueError) as raised,
+            ):
+                native_lua.session(output, lambda _app: "", True, None, 5)
+            self.assertEqual(
+                self.actions, ["empty", "new", "save-new"] + ["discard-new"] * cleanup_attempted
+            )
+            self.assertIn(failure, str(raised.exception))
+            if cleanup_failure:
+                self.assertIn(cleanup_failure, str(raised.exception))
+            self.assertEqual(
+                "Scratch document closed" in str(raised.exception),
+                cleanup_attempted and not cleanup_failure,
+            )
+            self.assertEqual(output.read_bytes(), b"preserved output")
 
 
 class CommandTests(unittest.TestCase):
@@ -860,19 +919,81 @@ class CommandTests(unittest.TestCase):
                 self.assertNotIn("createMedia", script)
                 self.assertTrue(save)
                 path.mkdir()
-                (path / "project.tscproj").write_bytes(self.project.read_bytes())
+                (path / "project.tscproj").write_bytes(
+                    (NATIVE_DONORS / f"{kind}.tscproj").read_bytes()
+                )
                 return {"before": 0, "after": 1}, {"app": str(app)}
 
             output = self.root / f"{kind}.cmproj"
             with (
                 self.subTest(kind=kind),
                 patch.object(native_lua, "session", side_effect=fake_save),
-                patch.object(native_lua.project, "validate", return_value={"ok": True}),
             ):
                 code, report = self.run_main("donor", "--output", str(output), f"--{kind}", name)
                 self.assertEqual((code, report["kind"], report["name"]), (0, kind, name))
                 self.assertEqual(report["candidate"], str(output))
+                self.assertTrue(report["validation"]["ok"])
                 self.assertFalse(report["renderVerified"])
+
+    def test_json_helpers_add_from_native_saved_donors(self) -> None:
+        base = self.root / "base.tscproj"
+        base.write_bytes((NATIVE_DONORS / "callout.tscproj").read_bytes())
+        for kind, helper, args in (
+            (
+                "effect",
+                effects,
+                ["--clip-id", "2", "--effect", "ColorAdjustment", "--template-clip-id", "2"],
+            ),
+            (
+                "behavior",
+                behaviors,
+                ["--clip-id", "2", "--behavior", "fade", "--template-clip-id", "2"],
+            ),
+            (
+                "transition",
+                transitions,
+                ["--right-id", "2", "--duration", "1", "--template-index", "0"],
+            ),
+            (
+                "callout",
+                annotations,
+                ["--track", "0:0", "--new-clip-id", "3", "--template-clip-id", "2"],
+            ),
+        ):
+            with self.subTest(kind=kind):
+                donor = NATIVE_DONORS / f"{kind}.tscproj"
+                output = self.root / f"{kind}.tscproj"
+                template, _ = project.load(donor)
+                diagnostics = io.StringIO()
+                with (
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(diagnostics),
+                ):
+                    code = helper.main(
+                        [
+                            "add",
+                            str(base),
+                            "--template-project",
+                            str(donor),
+                            "--output",
+                            str(output),
+                            *args,
+                        ]
+                    )
+                self.assertEqual(code, 0, diagnostics.getvalue())
+                candidate, _ = project.load(output)
+                validation = project.validate(candidate, output.parent)
+                self.assertTrue(validation["ok"], validation["errors"])
+                tracks = project.scene_tracks(candidate)[0]
+                donor_track = project.scene_tracks(template)[0][2]
+                if kind == "callout":
+                    self.assertEqual(tracks[0]["medias"], [dict(donor_track["medias"][0], id=3)])
+                elif kind == "transition":
+                    self.assertEqual(tracks[2]["transitions"], donor_track["transitions"])
+                else:
+                    self.assertEqual(
+                        tracks[2]["medias"][0]["effects"], donor_track["medias"][0]["effects"]
+                    )
 
     def test_donor_refuses_bad_arguments_before_native_work(self) -> None:
         output = self.root / "existing.cmproj"

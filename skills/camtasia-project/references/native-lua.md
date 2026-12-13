@@ -55,7 +55,8 @@ you are authorized to perform.
 osascript "{camtasia_skill_root}/scripts/native_lua.applescript" "<action>" "<absolute-project-path>" "<absolute-editor-app-path>"
 ```
 
-The donor session also uses `new`, `save-new` and `discard-new` for its untitled document.
+The donor session uses `new` to create the scratch document and return its
+window ID. `save-new` and `discard-new` take that ID as a fourth argument.
 
 `empty` checks that there are zero open documents.
 `check` verifies the only open document's path without modifying it. `save` saves
@@ -95,9 +96,11 @@ Success prints JSON with the bundle path in `candidate`, the digest of its
 and name, and the insertion and project validation results. Rendering requires
 a separate check. Exit 2 reports argument syntax errors. Exit 1 reports a
 refusal or native failure, including an existing output, missing preset,
-unsupported editor, failed insertion or invalid save. The session closes a
-confirmed no-op unsaved. If Lua execution or an Apple event fails without a
-confirmed outcome, preserve the document and any output and follow the
+unsupported editor, failed insertion or invalid save. The session attempts to
+close its scratch document unsaved after a confirmed no-op, Lua error, save
+failure or late output collision. It preserves any existing output. If Lua
+execution or an Apple event fails without a confirmed outcome, or the session
+cannot verify and close its scratch document, preserve the document and any output and follow the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
 ## Object model

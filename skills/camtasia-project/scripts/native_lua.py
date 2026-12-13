@@ -311,6 +311,14 @@ def workflows_enabled(read=subprocess.run) -> None:
             )
 
 
+class LuaScriptError(ValueError):
+    """Camtasia reported a completed Lua script failure."""
+
+
+class DonorSaveError(ValueError):
+    """The donor save was refused or failed with a definite outcome."""
+
+
 def parse_reply(text: str) -> Any:
     """Extract the script's result, or raise with the Lua error Camtasia returned."""
     if "Timed out" in text and SENTINEL not in text:
@@ -320,8 +328,12 @@ def parse_reply(text: str) -> Any:
         )
     index = text.find(SENTINEL)
     if index < 0:
-        message = text.split("\n--- stderr ---", 1)[0].strip()
-        raise ValueError(f"the Lua script failed in Camtasia: {message or 'no message'}")
+        message, stderr_marker, _ = text.partition("\n--- stderr ---")
+        message = message.strip()
+        error = f"the Lua script failed in Camtasia: {message or 'no message'}"
+        if message and stderr_marker:
+            raise LuaScriptError(error)
+        raise ValueError(error)
     line = text[index + len(SENTINEL) :].split("\n", 1)[0]
     try:
         return json.loads(line)
@@ -402,12 +414,17 @@ def call_mcp(server: Path, script: Path, timeout: float) -> str:
         process.stdout.close()
 
 
-def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
-    """Run one document action; False means the project is still loading."""
+def applescript(
+    action: str, path: Path, editor: dict[str, Any], scratch_window: str | None = None
+) -> bool | str:
+    """Run one document action; new returns a window ID and check can report loading."""
     script = Path(__file__).with_suffix(".applescript")
+    command = ["osascript", str(script), action, str(path), editor["app"]]
+    if scratch_window is not None:
+        command.append(scratch_window)
     try:
         result = subprocess.run(
-            ["osascript", str(script), action, str(path), editor["app"]],
+            command,
             capture_output=True,
             text=True,
             check=False,
@@ -421,9 +438,15 @@ def applescript(action: str, path: Path, editor: dict[str, Any]) -> bool:
         error = result.stderr.strip()
         if action == "check" and error.endswith("(3)"):
             return False
-        raise ValueError(
-            f"Camtasia {action} failed: {error}. {native_roundtrip.editor_recovery(error)}"
-        )
+        detail = f"Camtasia {action} failed: {error}. {native_roundtrip.editor_recovery(error)}"
+        if action == "save-new" and error.endswith("(9100)"):
+            raise DonorSaveError(detail)
+        raise ValueError(detail)
+    if action == "new":
+        window = result.stdout.strip()
+        if not window.isascii() or not window.isdecimal() or int(window) == 0:
+            raise ValueError("Camtasia did not identify the new donor document's window")
+        return window
     return True
 
 
@@ -488,9 +511,13 @@ def session(
             health, editor, server = preflight(path, editor_app)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise PreflightError(str(exc)) from exc
+    scratch_window = None
     try:
         if fresh:
-            applescript("new", path, editor)
+            window = applescript("new", path, editor)
+            if not isinstance(window, str):
+                raise ValueError("Camtasia did not identify the new donor document's window")
+            scratch_window = window
         else:
             open_document(path, editor)
         with tempfile.TemporaryDirectory(prefix="agentic-camtasia-lua-") as directory:
@@ -499,9 +526,10 @@ def session(
             result = parse_reply(call_mcp(server, script, timeout))
         if fresh:
             if not isinstance(result, dict) or result.get("before") == result.get("after"):
-                applescript("discard-new", path, editor)
-                raise ValueError("the donor object was not inserted; inspect the native inventory")
-            applescript("save-new", path, editor)
+                raise LuaScriptError(
+                    "the donor object was not inserted; inspect the native inventory"
+                )
+            applescript("save-new", path, editor, scratch_window)
         else:
             applescript("save" if save else "discard", path, editor)
         after = native_health.require_healthy(health["privacyService"]["pid"])
@@ -512,6 +540,16 @@ def session(
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         recovery = native_roundtrip.editor_recovery()
         detail = str(exc).removesuffix(recovery).rstrip()
+        if scratch_window is not None and isinstance(exc, (LuaScriptError, DonorSaveError)):
+            try:
+                applescript("discard-new", path, editor, scratch_window)
+            except ValueError as cleanup_error:
+                cleanup_detail = str(cleanup_error).removesuffix(recovery).rstrip()
+                detail += f" Donor cleanup could not close the scratch document. {cleanup_detail}"
+            else:
+                raise ValueError(
+                    f"Preserve any output at {path}. {detail} Scratch document closed."
+                ) from exc
         raise ValueError(f"Preserve {path} and the document state. {detail} {recovery}") from exc
     return result, editor
 

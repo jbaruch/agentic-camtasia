@@ -1,0 +1,255 @@
+{
+  "title" : "",
+  "description" : "",
+  "author" : "",
+  "targetLoudness" : -18.0,
+  "shouldApplyLoudnessNormalization" : true,
+  "videoFormatFrameRate" : 30,
+  "audioFormatSampleRate" : 44100,
+  "allowSubFrameEditing" : false,
+  "width" : 1920.0,
+  "height" : 1080.0,
+  "version" : "10.0",
+  "editRate" : 705600000,
+  "authoringClientName" : {
+    "name" : "Camtasia",
+    "platform" : "Mac",
+    "version" : "2027.0.2"
+  },
+  "timeline" : {
+    "id" : 1,
+    "sceneTrack" : {
+      "scenes" : [
+        {
+          "csml" : {
+            "tracks" : [
+              {
+                "trackIndex" : 0,
+                "medias" : [
+                ],
+                "parameters" : {
+                }
+              },
+              {
+                "trackIndex" : 1,
+                "medias" : [
+                ],
+                "parameters" : {
+                }
+              },
+              {
+                "trackIndex" : 2,
+                "medias" : [
+                  {
+                    "id" : 2,
+                    "_type" : "Callout",
+                    "def" : {
+                      "kind" : "remix",
+                      "shape" : "speech-bubble2",
+                      "style" : "basic",
+                      "corner-radius" : 8.0,
+                      "enable-ligatures" : 1.0,
+                      "fill-color-blue" : 0.258823529411765,
+                      "fill-color-green" : 0.258823529411765,
+                      "fill-color-opacity" : 1.0,
+                      "fill-color-red" : 0.988235294117647,
+                      "height" : 180.0,
+                      "line-spacing" : 0.0,
+                      "stroke-color-blue" : 1.0,
+                      "stroke-color-green" : 1.0,
+                      "stroke-color-opacity" : 1.0,
+                      "stroke-color-red" : 1.0,
+                      "stroke-width" : 0.0,
+                      "tail-x" : -100.0,
+                      "tail-y" : -200.0,
+                      "text-stroke-alignment" : 2.0,
+                      "text-stroke-color-alpha" : 1.0,
+                      "text-stroke-color-blue" : 0.0,
+                      "text-stroke-color-green" : 0.0,
+                      "text-stroke-color-red" : 0.0,
+                      "text-stroke-width" : 0.0,
+                      "width" : 350.0,
+                      "word-wrap" : 1.0,
+                      "fill-style" : "solid",
+                      "horizontal-alignment" : "center",
+                      "resize-behavior" : "resizeText",
+                      "stroke-style" : "solid",
+                      "text" : "ABC",
+                      "vertical-alignment" : "center",
+                      "font" : {
+                        "color-blue" : 1.0,
+                        "color-green" : 1.0,
+                        "color-red" : 1.0,
+                        "size" : 64.0,
+                        "tracking" : 0.0,
+                        "name" : "Montserrat",
+                        "weight" : "Regular"
+                      },
+                      "textAttributes" : {
+                        "type" : "textAttributeList",
+                        "keyframes" : [
+                          {
+                            "endTime" : 0,
+                            "time" : 0,
+                            "value" : null,
+                            "duration" : 0
+                          }
+                        ]
+                      }
+                    },
+                    "attributes" : {
+                      "ident" : "",
+                      "autoRotateText" : true
+                    },
+                    "parameters" : {
+                      "geometryCrop0" : 0.0,
+                      "geometryCrop1" : 0.0,
+                      "geometryCrop2" : 0.0,
+                      "geometryCrop3" : 0.0
+                    },
+                    "effects" : [
+                    ],
+                    "start" : 0,
+                    "duration" : 1411200000,
+                    "mediaStart" : 0,
+                    "mediaDuration" : 1411200000,
+                    "scalar" : 1,
+                    "metadata" : {
+                      "audiateLinkedSession" : "",
+                      "clipSpeedAttribute" :
+                        {
+                          "type" : "bool",
+                          "value" : false
+                        },
+                      "colorAttribute" :
+                        {
+                          "type" : "color",
+                          "value" : [ 0, 0, 0, 0]
+                        },
+                      "effectApplied" : "none"
+                    },
+                    "animationTracks" : {
+                    }
+                  }
+                ],
+                "transitions" : [
+                  {
+                    "name" : "FourColorWipe",
+                    "duration" : 705600000,
+                    "rightMedia" : 2,
+                    "attributes" : {
+                      "Angle" : 0.0,
+                      "Color0-blue" : 0.686274509803922,
+                      "Color0-green" : 0.345098039215686,
+                      "Color0-red" : 0.498039215686275,
+                      "Color1-blue" : 0.92156862745098,
+                      "Color1-green" : 0.772549019607843,
+                      "Color1-red" : 0.392156862745098,
+                      "Color2-blue" : 0.541176470588235,
+                      "Color2-green" : 0.301960784313725,
+                      "Color2-red" : 0.909803921568627,
+                      "Color3-blue" : 0.149019607843137,
+                      "Color3-green" : 0.701960784313725,
+                      "Color3-red" : 0.996078431372549,
+                      "Width" : 400.0,
+                      "bypass" : false,
+                      "reverse" : false,
+                      "trivial" : false,
+                      "useAudioPreRoll" : false,
+                      "useVisualPreRoll" : true
+                    }
+                  }
+                ],
+                "parameters" : {
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "trackAttributes" : [
+      {
+        "ident" : "",
+        "audioMuted" : false,
+        "videoHidden" : false,
+        "magnetic" : false,
+        "matte" : 0,
+        "solo" : false,
+        "metadata" : {
+          "IsLocked" : "False",
+          "trackHeight" : "78"
+        }
+      },
+      {
+        "ident" : "",
+        "audioMuted" : false,
+        "videoHidden" : false,
+        "magnetic" : false,
+        "matte" : 0,
+        "solo" : false,
+        "metadata" : {
+          "IsLocked" : "False",
+          "trackHeight" : "78"
+        }
+      },
+      {
+        "ident" : "",
+        "audioMuted" : false,
+        "videoHidden" : false,
+        "magnetic" : false,
+        "matte" : 0,
+        "solo" : false,
+        "metadata" : {
+          "IsLocked" : "False",
+          "trackHeight" : "78"
+        }
+      }
+    ],
+    "parameters" : {
+    },
+    "captionAttributes" : {
+      "enabled" : true,
+      "fontName" : "Arial",
+      "fontSize" : 32,
+      "backgroundColor" : [ 0, 0, 0, 204],
+      "foregroundColor" : [ 255, 255, 255, 255],
+      "lang" : "en",
+      "alignment" : 0,
+      "defaultFontSize" : true,
+      "opacity" : 0.5,
+      "backgroundEnabled" : true,
+      "backgroundOnlyAroundText" : true
+    },
+    "gain" : 1.0,
+    "legacyAttenuateAudioMix" : false,
+    "backgroundColor" : [ 0, 0, 0, 255]
+  },
+  "metadata" : {
+    "ProjectThumbnail" : "iVBORw0KGgoAAAANSUhEUgAAAoAAAAFoCAYAAADHMkpRAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAACgKADAAQAAAABAAABaAAAAACeojBPAAASf0lEQVR4Ae3WsREAIAwDscD+OwMFW7y4YwDLKbxm5rzvESBAgAABAgQIRAR2JKeYBAgQIECAAAECX8AAdAoECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAgagGyBAgAABAgQIxAQMwFjh4hIgQIAAAQIEDEA3QIAAAQIECBCICRiAscLFJUCAAAECBAgYgG6AAAECBAgQIBATMABjhYtLgAABAgQIEDAA3QABAgQIECBAICZgAMYKF5cAAQIECBAgYAC6AQIECBAgQIBATMAAjBUuLgECBAgQIEDAAHQDBAgQIECAAIGYgAEYK1xcAgQIECBAgIAB6AYIECBAgAABAjEBAzBWuLgECBAgQIAAAQPQDRAgQIAAAQIEYgIGYKxwcQkQIECAAAECBqAbIECAAAECBAjEBAzAWOHiEiBAgAABAgQMQDdAgAABAgQIEIgJGICxwsUlQIAAAQIECBiAboAAAQIECBAgEBMwAGOFi0uAAAECBAgQMADdAAECBAgQIEAgJmAAxgoXlwABAgQIECBgALoBAgQIECBAgEBMwACMFS4uAQIECBAgQMAAdAMECBAgQIAAgZiAARgrXFwCBAgQIECAgAHoBggQIECAAAECMQEDMFa4uAQIECBAgAABA9ANECBAgAABAgRiAgZgrHBxCRAgQIAAAQIGoBsgQIAAAQIECMQEDMBY4eISIECAAAECBAxAN0CAAAECBAgQiAkYgLHCxSVAgAABAgQIGIBugAABAgQIECAQEzAAY4WLS4AAAQIECBAwAN0AAQIECBAgQCAmYADGCheXAAECBAgQIGAAugECBAgQIECAQEzAAIwVLi4BAgQIECBAwAB0AwQIECBAgACBmIABGCtcXAIECBAgQICAAegGCBAgQIAAAQIxAQMwVri4BAgQIECAAAED0A0QIECAAAECBGICBmCscHEJECBAgAABAhfaGQPPRmdxkAAAAABJRU5ErkJggg==",
+    "RulerGuidesX" : [],
+    "RulerGuidesY" : [],
+    "RulerShowing" :
+      {
+        "type" : "bool",
+        "value" : false
+      },
+    "activeThemeId" : "e59eeb42-ccf0-4a36-bdf9-e630fdab686d",
+    "commandCount" :
+      {
+        "type" : "int",
+        "value" : 13
+      },
+    "firstMedia" :
+      {
+        "type" : "bool",
+        "value" : true
+      },
+    "hasNotifiedAboutHFRMedia" :
+      {
+        "type" : "bool",
+        "value" : false
+      },
+    "projectDuration" : "00:02"
+  }
+}
