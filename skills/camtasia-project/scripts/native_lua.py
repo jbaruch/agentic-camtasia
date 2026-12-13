@@ -36,12 +36,9 @@ transition duration is whole project ticks. captions adds a native dynamic-capti
 display for an audio-bearing clip's transcription. Camtasia renumbers IDs on
 save, so read IDs again from the candidate.
 
-split takes absolute timeline seconds at a whole project frame strictly inside
-the clip. trim takes amounts to remove in whole project ticks, with at least
-one positive amount and a positive remaining duration. Seconds may be decimal
-or rational. stretch passes a positive duration multiplier to Camtasia and
-refuses StitchedMedia. These commands report Lua timing in project ticks before
-and after the edit and a diffIgnoreIds summary of the saved candidate.
+split takes absolute timeline seconds. trim takes seconds to remove from either
+end. stretch takes a rational duration multiplier. See split, trim and stretch
+for input validation and edit and session for reporting and candidate retention.
 
 readback compares Camtasia's loaded view of each top-level clip (lane, start,
 duration, scalar translation/scale/crop, effect and visual-animation counts)
@@ -603,16 +600,28 @@ local before = timing(m)
 
 
 def stretch(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    """Accept 0 < factor <= 100 and convert it to a binary64 Lua number for stretch."""
     c = locate(doc, args.clip_id)
     if c["type"] == "StitchedMedia":
         raise ValueError("Camtasia cannot stretch StitchedMedia; select an unstitched clip")
     factor = project.number(args.factor)
-    try:
-        multiplier = float(factor)
-    except OverflowError as exc:
-        raise ValueError("--factor must be a positive finite Lua number") from exc
-    if multiplier <= 0 or not math.isfinite(multiplier):
-        raise ValueError("--factor must be a positive finite Lua number")
+    if not 0 < factor <= 100:
+        raise ValueError("--factor must be greater than 0 and at most 100")
+    multiplier = float(factor)
+    start, duration = c["media"]["start"], c["media"]["duration"]
+    if factor * duration < 1 or multiplier == 0:
+        raise ValueError("--factor must leave at least one project tick of clip duration")
+    # Allow for the Lua number rounding up and for the editor storing whole ticks.
+    new_end = start + math.ceil(max(factor, Fraction(multiplier)) * duration)
+    if any(
+        other["lane"] == c["lane"]
+        and other["position"] > c["position"]
+        and other["media"]["start"] <= new_end
+        for other in top_clips(doc)
+    ):
+        raise ValueError(
+            "the stretched clip would reach the next clip on this lane; reduce --factor"
+        )
     return (
         CUT_TIMING
         + clip_binding(c)
@@ -736,7 +745,7 @@ def edit(
             changes = list(
                 project.clip_differences(before, saved, candidate.parent, candidate.parent)
             )
-        except ValueError as exc:
+        except (ValueError, KeyError, TypeError) as exc:
             fields["diffIgnoreIds"] = {"error": str(exc)}
         else:
             limit = project.DEFAULT_DIFF_LIMIT

@@ -115,13 +115,12 @@ A native save after any of these renumbers IDs from 1. Read IDs again.
 Pass a saved `.tscproj`, the source project’s scene-0 top-level `--clip-id`
 and a new sibling `--output` file.
 
-- `split --at SECONDS` takes absolute timeline seconds on a project frame
-  strictly inside the clip.
-- `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove in
-  whole project ticks. An omitted end defaults to zero. The result must
-  retain a positive duration.
-- `stretch --factor RATIONAL` takes a positive duration multiplier such as
-  `3/2`. Camtasia’s native stretch is unavailable for `StitchedMedia`.
+- `split --at SECONDS` takes an absolute timeline position.
+- `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
+  amounts default to zero.
+- `stretch --factor RATIONAL` scales the duration. The factor is parsed as an
+  exact rational such as `3/2` and converted to a binary64 Lua number for the
+  native call. `stretch` in the script defines the supported range.
 
 Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
 `result.after` carry Lua-read `start` and `duration` in ticks. Split returns
@@ -131,11 +130,20 @@ if that comparison is unavailable. Exit 0 reports success, 1 reports a
 refusal or native failure, and 2 reports invalid CLI syntax. Errors go to
 stderr.
 
-The editor opens the copy, saves and closes it, and may renumber clip IDs.
-Reinspect the saved candidate and export it to verify rendered timing.
-See `split`, `trim`, `stretch`, `edit` and `session` in
-`skills/camtasia-project/scripts/native_lua.py` for validation, reporting and
-file handling.
+Reinspect the saved candidate for renumbered IDs and export it to verify
+rendered timing. See `split`, `trim` and `stretch` in
+`skills/camtasia-project/scripts/native_lua.py` for argument validation and
+refusals, and `edit` and `session` for reporting and candidate retention.
+
+### Native timing evidence
+
+On macOS, the foreman tested `242be28` in Camtasia Mac 2027.0.2 (build
+2027.147, project format 10.0) with a six-second linked A/V clip starting at
+timeline second 1. Split at second 4 saved two three-second clips and exported
+7 seconds without an audio gap at the join. Trimming one second from each end
+saved a four-second clip at second 2 and exported 6 seconds. Stretching by
+`3/2` saved a nine-second clip with scalar `3/2` and exported 10 seconds. All
+three exports contained video and audio. [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
 
 ## Editor behavior
 

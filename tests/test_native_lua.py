@@ -243,14 +243,31 @@ class LuaTextTests(unittest.TestCase):
         body = self.body("stretch", doc, factor="3/2")
         self.assertIn("m:stretch(1.5)", body)
         self.assertIn("after = timing(m)", body)
-        for factor in ("0", "-1/2", "1e999", "1e-999"):
-            with self.subTest(factor=factor), self.assertRaisesRegex(ValueError, "positive finite"):
+        self.assertIn("m:stretch(0.3333333333333333)", self.body("stretch", doc, factor="1/3"))
+        self.assertIn("m:stretch(100.0)", self.body("stretch", doc, factor="100"))
+        for factor in ("0", "-1/2", "101", "1e999"):
+            with (
+                self.subTest(factor=factor),
+                self.assertRaisesRegex(ValueError, "greater than 0 and at most 100"),
+            ):
+                self.body("stretch", doc, factor=factor)
+        for factor in ("1e-300", "1e-999"):
+            with (
+                self.subTest(factor=factor),
+                self.assertRaisesRegex(ValueError, "one project tick"),
+            ):
                 self.body("stretch", doc, factor=factor)
         with self.assertRaisesRegex(ValueError, "invalid rational"):
             self.body("stretch", doc, factor="1/0")
         stitched = document([media(4, TICKS, TICKS, _type="StitchedMedia")])
         with self.assertRaisesRegex(ValueError, "cannot stretch StitchedMedia"):
             self.body("stretch", stitched, factor="3/2")
+
+    def test_stretch_can_extend_into_a_gap_and_ignores_other_lanes(self) -> None:
+        doc = document(
+            [media(4, TICKS, TICKS), media(5, 3 * TICKS, TICKS)], [media(6, 2 * TICKS, TICKS)]
+        )
+        self.assertIn("m:stretch(1.5)", self.body("stretch", doc, factor="3/2"))
 
 
 class ReplyTests(unittest.TestCase):
@@ -466,6 +483,44 @@ class SessionTests(unittest.TestCase):
             native_lua.session(self.project, "", False, None, 5)
         self.assertEqual([call.args[0] for call in commands.call_args_list], ["empty", "discard"])
 
+    def test_each_cut_keeps_the_candidate_after_save_timeout_or_validation_failure(self) -> None:
+        original = self.project.read_bytes()
+        saved = original + b"\n"
+        for op, inputs in (
+            ("split", {"at": "1/2"}),
+            ("trim", {"start": "0", "end": "1/2"}),
+            ("stretch", {"factor": "3/2"}),
+        ):
+            for error_text in ("AppleEvent timed out", "fails validation: broken save"):
+                output = self.project.with_name(f"{op}-{error_text.split()[0]}.tscproj")
+                args = argparse.Namespace(
+                    command=op, project=self.project, clip_id=4, output=output,
+                    editor_app=None, timeout=5, **inputs,
+                )  # fmt: skip
+                self.actions.clear()
+                self.validate.side_effect = [{"ok": True}, {"ok": False, "errors": ["broken save"]}]
+
+                def command(action, path, editor):
+                    self.record(action)
+                    if action == "save":
+                        path.write_bytes(saved)
+                        if error_text == "AppleEvent timed out":
+                            raise subprocess.TimeoutExpired(error_text, 90)
+                    return True
+
+                with (
+                    self.subTest(op=op, failure=error_text),
+                    patch.object(native_lua, "open_document"),
+                    patch.object(native_lua, "applescript", side_effect=command),
+                    patch.object(native_lua, "call_mcp", return_value=native_lua.SENTINEL + "{}"),
+                ):
+                    with self.assertRaisesRegex(ValueError, error_text) as error:
+                        native_lua.run(args)
+                    self.assertIn(str(output), str(error.exception))
+                    self.assertEqual(self.actions, ["empty", "save"])
+                    self.assertEqual(output.read_bytes(), saved)
+                    self.assertEqual(self.project.read_bytes(), original)
+
     def test_missing_mcp_names_the_supported_build_before_editor_automation(self) -> None:
         server = self.project.parent / "Camtasia.app/Contents/Resources/CamtasiaMCP"
         server.unlink()
@@ -494,7 +549,7 @@ class SessionTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.project = self.root / "talk.tscproj"
         self.doc = document([media(4, 0, TICKS)])
         self.project.write_text(json.dumps(self.doc))
@@ -616,6 +671,53 @@ class CommandTests(unittest.TestCase):
         self.assertIn("remove some time", report["error"])
         self.assertFalse(output.exists())
         session.assert_not_called()
+
+    def test_cut_reports_diff_errors_and_keeps_the_saved_candidate(self) -> None:
+        for exception in (ValueError, KeyError, TypeError):
+            output = self.root / f"{exception.__name__}.tscproj"
+            error = exception("invalid clip timing")
+            with (
+                self.subTest(exception=exception),
+                patch.object(native_lua, "session", return_value=({}, {"app": "x"})),
+                patch.object(native_lua.project, "validate", return_value={"ok": True}),
+                patch.object(native_lua.project, "clip_differences", side_effect=error),
+            ):
+                code, report = self.run_main(
+                    "split",
+                    str(self.project),
+                    "--clip-id",
+                    "4",
+                    "--at",
+                    "1/2",
+                    "--output",
+                    str(output),
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(report["candidate"], str(output))
+                self.assertEqual(report["diffIgnoreIds"], {"error": str(error)})
+                self.assertTrue(output.is_file())
+
+    def test_stretch_refuses_a_same_lane_touch_or_overlap_before_opening(self) -> None:
+        self.project.write_text(
+            json.dumps(document([media(5, 3 * TICKS, TICKS), media(4, TICKS, TICKS)]))
+        )
+        output = self.root / "stretch.tscproj"
+        for factor in ("2", "5/2"):
+            with self.subTest(factor=factor), patch.object(native_lua, "session") as session:
+                code, report = self.run_main(
+                    "stretch",
+                    str(self.project),
+                    "--clip-id",
+                    "4",
+                    "--factor",
+                    factor,
+                    "--output",
+                    str(output),
+                )
+                self.assertEqual(code, 1)
+                self.assertIn("would reach the next clip", report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
 
     def test_frame_links_the_written_png_into_place(self) -> None:
         output = self.root / "frame.png"
