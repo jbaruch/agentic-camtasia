@@ -112,8 +112,8 @@ A native save after any of these renumbers IDs from 1. Read IDs again.
 
 ## Timing edits
 
-Pass a saved `.tscproj`, the source project’s scene-0 top-level `--clip-id`
-and a new sibling `--output` file.
+Pass a saved `.tscproj` and a new sibling `--output` file. Split, trim and
+stretch also take the source project’s scene-0 top-level `--clip-id`.
 
 - `split --at SECONDS` takes an absolute timeline position.
 - `trim [--start SECONDS] [--end SECONDS]` takes amounts to remove. Omitted
@@ -126,34 +126,88 @@ and a new sibling `--output` file.
   numerator and denominator as integer literals for Lua to divide at the
   native call. A clip can end at the next clip's start. See `stretch` in the
   script for the supported range and refusals.
+- `ripple --start SECONDS --duration SECONDS [--track N] [--stitch]` deletes
+  a range and moves later media earlier. Pass a 1-based scene-0 lane with
+  `--track` or omit it for project scope. Pass `--stitch` to request native
+  stitching of eligible survivors. If the selected scope contains only
+  `AMFile` clips, start and duration can be any whole project ticks. In other
+  scopes both edges must land on whole project frames. Ripple refuses invalid
+  lanes, nonpositive durations and ranges outside the project timeline.
 
 Stdout uses the `camtasia-native-lua` schema version 1. `result.before` and
 `result.after` carry Lua-read `start` and `duration` in ticks. Split returns
-both pieces in timeline order in `result.after`. `diffIgnoreIds` reports
+both pieces in timeline order in `result.after`. Ripple returns timing
+lists for clips ending at or beyond the cut start within the selected scope.
+Each row includes the 1-based `lane` and `position` at the time of the read.
+Edits save to the candidate and preserve the source. `diffIgnoreIds` reports
 `count`, `changes` and `truncated` from the saved candidate or an `error`
 if that comparison is unavailable. Exit 0 reports success, 1 reports a
 refusal or native failure, and 2 reports invalid CLI syntax. Errors go to
 stderr.
 
 Reinspect the saved candidate for renumbered IDs and export it to verify
-rendered timing. See `split`, `trim` and `stretch` in
+rendered timing. See `split`, `trim`, `stretch` and `ripple` in
 `skills/camtasia-project/scripts/native_lua.py` for argument validation and
 refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, and `stretch` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch` and `ripple` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
    with one populated group and attempt to obtain its existing child's media
    handle from the group exposed in `tracks[i].mediaVector`.
-2. Resolve the clip ID across all scenes and nested containers in the saved
-   JSON. Refuse a missing or ambiguous ID, a nested clip, or a clip outside
-   scene 0 before opening a candidate. Bind only the located scene-0 top-level
-   clip through its verified lane, position, start and duration.
+2. For `split`, `trim` and `stretch`, resolve the clip ID across all scenes
+   and nested containers in the saved JSON. Refuse a missing or ambiguous ID,
+   a nested clip, or a clip outside scene 0 before opening a candidate. Bind
+   only the located scene-0 top-level clip through its verified lane, position,
+   start and duration.
+3. For `ripple`, inspect the named scene-0 lane's top-level clips or all
+   scene-0 lanes for project scope. Before opening a candidate, refuse a project
+   with more than one scene or a start or end edge strictly inside an in-scope
+   top-level `Group` or `StitchedMedia`.
 
 ### Native timing evidence
+
+The ripple run used Camtasia Mac 2027.0.2 (build 2027.147) on macOS 27.2
+at head `8ed684e`. The batch used AppleScript create/save, Lua seeding,
+three ripple runs, native readback and headless MP4 export with ffprobe.
+Every command succeeded and readback reported zero mismatches.
+
+| Scope | Saved lane 3 timing | Lane 4 witness | Headless MP4 |
+| --- | --- | --- | --- |
+| Source | `UnifiedMedia` 1–7 s, `VMFile` at 8 s | 6 s | 8.5 s / 255 frames |
+| `--track 3` | `UnifiedMedia` 1–3 s and 3–5 s, with source offsets 0 s and 4 s. `VMFile` at 6 s. | 6 s | 6.5 s / 195 frames |
+| `--track 3 --stitch` | `StitchedMedia` 1–5 s, with children at local 0–2 s and 2–4 s and source offsets 0 s and 4 s. `VMFile` at 6 s. | 6 s | 6.5 s / 195 frames |
+| Project scope | Same as `--track 3` | 4 s | 6.5 s / 195 frames |
+
+All three edits removed source seconds 2–4. The flash and tone onsets moved
+from 2.5 and 5.5 s to 2.5 and 3.5 s and agreed within one frame. The blue
+clips retained their 0.5 s durations.
+
+A second run at the head with the scope refusals and the audio-only grid
+allowance covered the remaining variants:
+
+| Case | Saved timing after edit | Other lane | Headless MP4 |
+| --- | --- | --- | --- |
+| Project scope `--stitch` on the A/V seed | `StitchedMedia` 1–5 s, children at local 0–2 s and 2–4 s with source offsets 0 s and 4 s. `VMFile` at 6 s. | 4 s | 6.5 s, flash and tone at 2.5 and 3.5 s |
+| `--track 3 --start 3.01 --duration 1.01` on an audio-only lane (`AMFile` tone 1–7 s) | `AMFile` 1–3.01 s and 3.01–5.99 s, source offsets 0 s and 3.02 s | 6 s | 6.5 s, tone onsets 2.500 and 4.490 s |
+
+Saving a seed document immediately after `createMedia` crashed Camtasia in its
+asynchronous loudness analyzer. Waiting for analysis before saving avoided it.
+
+A third batch at `b477e5d` reran all five ripple variants (`--track 3`, `--track 3
+--stitch`, project scope, project scope `--stitch` and the audio-only subframe
+cut). It passed each candidate through the two-cycle `native_roundtrip.py
+--schema` save/reopen. Every candidate reported `ok: true`, `saveReopen: true`,
+no readback mismatches and a passing schema audit. After the roundtrip, the
+project-scope `--stitch` and audio-only candidates kept the timing and MP4
+markers shown above.
+
+[Native ripple verification record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7664676363) ·
+[Second record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665171503) ·
+[Roundtrip record](https://github.com/jbaruch/agentic-camtasia/pull/119#issuecomment-7665263962)
 
 In two native verification runs on macOS 27.2, the foreman used Camtasia Mac
 2027.0.2 (build 2027.147, project format 10.0). Each edit started from a
