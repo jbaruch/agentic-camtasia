@@ -618,6 +618,18 @@ outlines retain `fill-style: "solid"` with zero fill opacity. Do not replace
 them with black-filled rectangles or infer a general eight-digit color byte
 order from this all-zero value. Preserve independently specified stroke opacity.
 
+Only `fill-style: "solid"` has a verified rendering. A foreman probe on
+2026-12-13 used Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) on
+macOS 27.2. It built six disposable callouts from the app's
+`DefaultCalloutDefinition` speech bubble and set the Lua `fillStyle` parameter
+with `setValueAtTime(0, v)` to each of `solid`, `none`, `gradient`,
+`linear-gradient`, `radial-gradient` and `bogus-xyz`. All six were accepted and
+saved verbatim to `def.fill-style`, and each rendered the same solid fill in a
+headless `export.py` MP4. No other value was tested. Bundled presets use only
+`solid`. Every non-solid fill style is a named residual. The smallest probe is a
+Camtasia-saved preset whose non-solid fill renders differently.
+[Fill-style probe record](https://github.com/jbaruch/agentic-camtasia/pull/130#issuecomment-7677645156)
+
 Read resource definitions rather than inferring semantics from filenames:
 `AnnotationsBin/Shape/18-abstract-octagon.json` defines `shape-triangle`, and its
 native output is a triangle. Industrial serializes as `urban`. Additional
