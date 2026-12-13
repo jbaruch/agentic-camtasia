@@ -282,6 +282,25 @@ the saved JSON for each edit.
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
 
+## Frame hold
+
+Run `hold PROJECT --track N --at S --duration S --hold-track M --output CANDIDATE`.
+Use 1-based scene-0 lane numbers and choose a higher, visible, unlocked,
+nonmagnetic destination lane. Its interval must be clear. The runner inserts
+an overlay at the requested timeline time. Existing clips keep their timing
+and the source audio continues through the overlay. It writes a new sibling
+`.tscproj` using the timing edit contract.
+
+Select an unstretched top-level `VMFile` or linked A/V clip with a `VMFile`
+video child. The start is inclusive and the clip end is exclusive. Both
+times must be expressible in whole project ticks and frames. Camtasia takes
+a clip-relative offset and applies the media in-point when choosing the frame.
+Success reports `savedHold` with the saved type (`IMFile`), start, duration
+and `mediaStart` in project ticks. Render the candidate to check the picture
+and audio. The native probe verified clip-relative timing for an unstretched
+`VMFile` with a nonzero source in-point. Linked A/V render verification and
+stretched source timing are tracked in the completion plan.
+
 ## Audio range edits
 
 Run `audio-range PROJECT --track N --start S --duration S --ramp S --mode MODE --output CANDIDATE`.

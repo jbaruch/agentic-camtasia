@@ -2280,6 +2280,79 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(report["diffIgnoreIds"], {"error": str(error)})
                 self.assertTrue(output.is_file())
 
+    def test_hold_saves_an_overlay_and_preserves_the_linked_clip(self) -> None:
+        doc, linked, _, _ = self.audio_split_fixture()
+        # The hold touches the next clip but does not overlap it.
+        witness = native_lua.top_clips(doc)[1]["media"]
+        witness["start"] = 3 * TICKS
+        self.project.write_text(json.dumps(doc))
+        start, duration = 3 * TICKS // 2, 3 * TICKS // 2
+        expected = dict(start=start, duration=duration, mediaStart=TICKS)
+        hold = saved_media(40, start, duration, _type="IMFile", src=7)
+        hold["mediaStart"] = TICKS
+        output = self.root / "hold.tscproj"
+
+        def save(path, body, saving, *_):
+            self.assertTrue(saving)
+            self.assertIn(f"m:createExtendedFrame({TICKS // 2}, {duration})", body)
+            self.assertIn(f"track:addMediaAtTime({start}, held)", body)
+            candidate = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
+            path.write_text(json.dumps(candidate))
+            return expected, {"app": "x"}
+
+        for held_time, expected_code in ((TICKS, 0), (0, 1)):
+            with self.subTest(held_time=held_time):
+                hold["mediaStart"] = held_time
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.run_main(
+                        "hold", str(self.project), "--track", "1", "--at", "1.5",
+                        "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+                    )  # fmt: skip
+                self.assertEqual(code, expected_code, report)
+                if code:
+                    self.assertIn("saved IMFile does not match", report["error"])
+                    self.assertTrue(output.is_file())
+                else:
+                    self.assertEqual(report["savedHold"], dict(expected, type="IMFile"))
+                    self.assertEqual(
+                        native_lua.lanes(json.loads(output.read_bytes())),
+                        native_lua.lanes(document([linked], [hold, witness])),
+                    )
+                self.assertEqual(json.loads(self.project.read_bytes()), doc)
+                output.unlink()
+
+    def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
+        doc, linked, _, _ = self.audio_split_fixture()
+        witness = native_lua.top_clips(doc)[1]["media"]
+        output = self.root / "hold.tscproj"
+        for kind, scalar, at, duration, lane, destination, witness_start, error in (
+            ("UnifiedMedia", 1, "1", "1", "0", "2", 3, "existing scene-0 lane"),
+            ("UnifiedMedia", 1, "1", "1", "1", "1", 3, "existing higher scene-0 lane"),
+            ("UnifiedMedia", 1, "1", "1", "1", "3", 3, "existing higher scene-0 lane"),
+            ("UnifiedMedia", 1, "1", "0", "1", "2", 3, "must be positive"),
+            ("UnifiedMedia", 1, "1", "1e-10", "1", "2", 3, "whole number of project ticks"),
+            ("UnifiedMedia", 1, "1.01", "1", "1", "2", 3, "--at.*whole project frame"),
+            ("UnifiedMedia", 1, "1", "0.01", "1", "2", 3, "--duration.*whole project frame"),
+            ("UnifiedMedia", 1, "3", "1", "1", "2", 4, "exactly one top-level clip"),
+            ("UnifiedMedia", 1, "0.5", "1", "1", "2", 3, "exactly one top-level clip"),
+            ("UnifiedMedia", 1, "1", "1", "1", "2", 1, "would overlap"),
+            ("UnifiedMedia", "3/2", "1", "1", "1", "2", 3, "stretched clips"),
+            ("AMFile", 1, "1", "1", "1", "2", 3, "top-level video file"),
+        ):
+            linked.update(_type=kind, scalar=scalar)
+            witness["start"] = witness_start * TICKS
+            self.project.write_text(json.dumps(doc))
+            with self.subTest(kind=kind, at=at, duration=duration, error=error):
+                with patch.object(native_lua, "session") as session:
+                    code, report = self.run_main(
+                        "hold", str(self.project), "--track", lane, "--at", at,
+                        "--duration", duration, "--hold-track", destination, "--output", str(output),
+                    )  # fmt: skip
+                self.assertEqual(code, 1, report)
+                self.assertRegex(report["error"], error)
+                session.assert_not_called()
+                self.assertFalse(output.exists())
+
     def audio_split_fixture(self) -> tuple[dict, dict, dict, dict]:
         (self.root / "take.mov").touch()
         (self.root / "other.mov").touch()
