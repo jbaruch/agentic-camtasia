@@ -154,9 +154,11 @@ and with matching export settings.
    ```
 
    The adapter takes a closed project or bundle and the running app path.
-   It backs up the original JSON beside the project file and invokes the
-   AppleScript for two open/save/close cycles. The AppleScript prints the
-   supplied candidate path on success. The adapter prints one JSON report
+   It backs up the original JSON beside the project file and runs two
+   open/save/close cycles. Before each open, it requires an empty editor.
+   It uses the Lua adapter's LaunchServices open and waits for the exact
+   candidate before invoking the save/close AppleScript. The AppleScript
+   prints the supplied candidate path on success. The adapter prints one JSON report
    with `ok`, `saveReopen`, `backup`, before/after hashes, editor, health and
    structural validation. Require exit 0, `ok: true`, `saveReopen: true`, the
    original-byte backup and the exact 2027 editor, with both cycles completed

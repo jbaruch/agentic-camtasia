@@ -158,25 +158,37 @@ def roundtrip(
         "Once stable, use project.py validate on the candidate and project.py diff "
         "to compare the backup with the candidate."
     )
-    try:
-        result = subprocess.run(
-            ["osascript", str(script), str(path), editor["app"]],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=60,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError(
-            f"native invocation did not complete: {exc}. {backup_notice} {editor_recovery()}"
-        ) from exc
-    if result.returncode:
-        error = result.stderr.strip()
-        raise ValueError(
-            f"native roundtrip failed: {error}. {backup_notice} {editor_recovery(error)}"
-        )
-    if Path(result.stdout.strip()).resolve() != path:
-        raise ValueError(f"unexpected native response. {backup_notice} {editor_recovery()}")
+    # Lua sessions use select_editor from this module.
+    import native_lua
+
+    for _ in range(2):
+        try:
+            native_lua.applescript("empty", path, editor)
+            native_lua.open_document(path, editor)
+            result = subprocess.run(
+                ["osascript", str(script), str(path), editor["app"]],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(
+                f"native invocation did not complete: {exc}. {backup_notice} {editor_recovery()}"
+            ) from exc
+        except ValueError as exc:
+            recovery = editor_recovery(str(exc))
+            detail = str(exc).removesuffix(recovery).rstrip()
+            raise ValueError(
+                f"native roundtrip failed: {detail} {backup_notice} {recovery}"
+            ) from exc
+        if result.returncode:
+            error = result.stderr.strip()
+            raise ValueError(
+                f"native roundtrip failed: {error}. {backup_notice} {editor_recovery(error)}"
+            )
+        if Path(result.stdout.strip()).resolve() != path:
+            raise ValueError(f"unexpected native response. {backup_notice} {editor_recovery()}")
     try:
         health_after = native_health.require_healthy(health_before["privacyService"]["pid"])
         if editor["pid"] not in health_after["editorPids"]:
@@ -202,9 +214,6 @@ def roundtrip(
     after_report = project.validate(after, target.parent)
     readback = {"clips": None, "mismatches": []}
     if after_report["ok"]:
-        # Lua sessions use select_editor from this module.
-        import native_lua
-
         try:
             # Preserve the original clip expectations across Camtasia's save.
             loaded = native_lua.readback(

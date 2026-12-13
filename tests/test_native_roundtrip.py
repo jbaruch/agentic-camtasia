@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
@@ -17,6 +17,10 @@ import native_lua  # noqa: E402
 import native_roundtrip  # noqa: E402
 import project  # noqa: E402
 import schema_audit  # noqa: E402
+
+
+ROUNDTRIP_SCRIPT = Path(native_roundtrip.__file__).with_suffix(".applescript")
+LUA_SCRIPT = Path(native_lua.__file__).with_suffix(".applescript")
 
 
 class NativeRoundtripTests(unittest.TestCase):
@@ -74,6 +78,8 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_original_bytes_are_backed_up_before_native_execution(self) -> None:
         def native(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.assertEqual(args[-1], str(self.app.resolve()))
             backups = list(self.bundle.glob("*.before-native-*"))
             self.assertEqual(len(backups), 1)
@@ -84,10 +90,39 @@ class NativeRoundtripTests(unittest.TestCase):
 
         with (
             patch.object(project, "ensure_closed"),
-            patch.object(native_roundtrip.subprocess, "run", side_effect=native),
+            patch.object(native_roundtrip.subprocess, "run", side_effect=native) as run,
             patch.object(native_lua, "session", return_value=([], self.editor)),
         ):
             result = native_roundtrip.roundtrip(self.bundle)
+        candidate, app = str(self.bundle.resolve()), self.editor["app"]
+        self.assertEqual(
+            run.call_args_list,
+            [
+                call(
+                    ["osascript", str(LUA_SCRIPT), "empty", candidate, app],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=90,
+                ),
+                call(["open", "-a", app, candidate], check=True, timeout=30),
+                call(
+                    ["osascript", str(LUA_SCRIPT), "check", candidate, app],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=90,
+                ),
+                call(
+                    ["osascript", str(ROUNDTRIP_SCRIPT), candidate, app],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=60,
+                ),
+            ]
+            * 2,
+        )
         self.assertTrue(result["saveReopen"])
         self.assertFalse(result["renderVerified"])
         self.assertNotEqual(result["beforeSha256"], result["afterSha256"])
@@ -97,6 +132,8 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_invalid_saved_candidate_skips_readback(self) -> None:
         def save(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.target.write_text(json.dumps(dict(self.doc, timeline={})))
             return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
 
@@ -123,16 +160,20 @@ class NativeRoundtripTests(unittest.TestCase):
             patch.object(
                 native_lua, "preflight", return_value=(self.health_report, self.editor, self.app)
             ),
-            patch.object(native_lua, "open_document"),
             patch.object(
                 native_lua, "call_mcp", side_effect=subprocess.TimeoutExpired("CamtasiaMCP", 60)
             ),
-            patch.object(native_lua, "applescript") as document_command,
+            patch.object(
+                native_lua, "applescript", wraps=native_lua.applescript
+            ) as document_command,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
             status = native_roundtrip.main([str(self.bundle)])
-        document_command.assert_not_called()
+        self.assertEqual(
+            [command.args[0] for command in document_command.call_args_list],
+            ["empty", "check", "empty", "check", "check"],
+        )
         self.assertEqual(status, 1)
         error = json.loads(stdout.getvalue())["error"]
         self.assertIn("timed out", error)
@@ -190,6 +231,8 @@ class NativeRoundtripTests(unittest.TestCase):
                 self.target.write_bytes(raw)
 
                 def save(args, **kwargs):
+                    if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                        return subprocess.CompletedProcess(args, 0, "", "")
                     # Model clip retiming during save, plus the normal ID renumbering.
                     clip["id"] = 6
                     if case == "retimed clip":
@@ -299,6 +342,8 @@ class NativeRoundtripTests(unittest.TestCase):
                 self.target.write_bytes(raw)
 
                 def save(args, **kwargs):
+                    if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                        return subprocess.CompletedProcess(args, 0, "", "")
                     effect["effectName"] = effect_name
                     self.target.write_text(json.dumps(doc))
                     return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
@@ -382,6 +427,8 @@ class NativeRoundtripTests(unittest.TestCase):
         saved = json.dumps(dict(self.doc, title="Native save")).encode()
 
         def save(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.target.write_bytes(saved)
             return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
 
@@ -404,6 +451,49 @@ class NativeRoundtripTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), saved)
         self.assertIn(str(backup.resolve()), error)
         self.assertIn(error, stderr.getvalue())
+
+    def test_open_failure_stops_before_save(self) -> None:
+        candidate, app = str(self.bundle.resolve()), self.editor["app"]
+        opening = ["open", "-a", app, candidate]
+        check = ["osascript", str(LUA_SCRIPT), "check", candidate, app]
+        for failure, message, tail in (
+            (subprocess.CalledProcessError(1, opening), "did not complete", [opening]),
+            (
+                subprocess.CompletedProcess(check, 1, "", "wrong project"),
+                "wrong project",
+                [opening, check],
+            ),
+            (
+                subprocess.CompletedProcess(check, 1, "", "still loading (3)"),
+                "did not finish opening",
+                [opening, check],
+            ),
+        ):
+
+            def invoke(args, **kwargs):
+                if args == opening and isinstance(failure, subprocess.CalledProcessError):
+                    raise failure
+                if args == check:
+                    return failure
+                return subprocess.CompletedProcess(args, 0, "", "")
+
+            with (
+                self.subTest(message=message),
+                patch.object(project, "ensure_closed"),
+                patch.object(subprocess, "run", side_effect=invoke) as run,
+                patch.object(
+                    native_lua.time, "monotonic", side_effect=[0, native_lua.OPEN_WAIT + 1]
+                ),
+                self.assertRaisesRegex(ValueError, message + ".*Original JSON.*Do not retry"),
+            ):
+                native_roundtrip.roundtrip(self.bundle)
+            self.assertEqual(
+                [command.args[0] for command in run.call_args_list],
+                [["osascript", str(LUA_SCRIPT), "empty", candidate, app], *tail],
+            )
+            (backup,) = self.bundle.glob("*.before-native-*")
+            self.assertEqual(backup.read_bytes(), self.raw)
+            self.assertEqual(self.target.read_bytes(), self.raw)
 
     def test_native_failure_keeps_original_and_names_backup(self) -> None:
         for refusal in (
@@ -639,6 +729,8 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_unreadable_native_save_points_to_restage_from_original(self) -> None:
         def native(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.target.write_bytes(b"{")
             return subprocess.CompletedProcess(args, 0, str(self.bundle), "")
 
@@ -655,6 +747,8 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_native_format_conversion_is_reported_instead_of_certified(self) -> None:
         def native(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.target.write_text(json.dumps(dict(self.doc, version="9.0")))
             return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
 
@@ -707,6 +801,8 @@ class NativeRoundtripTests(unittest.TestCase):
 
     def test_unreadable_native_save_names_the_retained_original(self) -> None:
         def native(args, **kwargs):
+            if args[:2] != ["osascript", str(ROUNDTRIP_SCRIPT)]:
+                return subprocess.CompletedProcess(args, 0, "", "")
             self.target.write_text('{"version":')
             return subprocess.CompletedProcess(args, 0, str(self.bundle) + "\n", "")
 
