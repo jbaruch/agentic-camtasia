@@ -684,6 +684,26 @@ finish({{before = before, after = timing(m)}})
     )
 
 
+def single_scene_lanes(doc: dict[str, Any], command: str) -> list[dict[str, Any]]:
+    tracks = lanes(doc)
+    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
+        raise ValueError(f"{command} needs a single-scene project; select a project with one scene")
+    return tracks
+
+
+def require_container_edges(clip: dict[str, Any], start: int, end: int, label: str) -> None:
+    if clip["type"] not in ("Group", "StitchedMedia"):
+        return
+    media = clip["media"]
+    clip_start = project.number(media["start"])
+    clip_end = clip_start + project.number(media["duration"])
+    if clip_start < start < clip_end or clip_start < end < clip_end:
+        raise ValueError(
+            f"{label} edge falls inside {clip['type']} clip {clip['id']}; "
+            "move the edge to or outside the container boundary"
+        )
+
+
 def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     edit_rate = project.number(doc.get("editRate"))
     start_seconds = rational(args.start)
@@ -692,9 +712,7 @@ def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     duration = whole_ticks(duration_seconds, edit_rate, "--duration")
     if duration == 0:
         raise ValueError("ripple needs a positive --duration")
-    tracks = lanes(doc)
-    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
-        raise ValueError("ripple needs a single-scene project; select a project with one scene")
+    tracks = single_scene_lanes(doc, "ripple")
     lane = args.track
     if lane is not None and not 1 <= lane <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")
@@ -714,15 +732,8 @@ def ripple(doc: dict[str, Any], args: argparse.Namespace) -> str:
     )
     if end > timeline_end:
         raise ValueError("ripple range exceeds the timeline; choose a range within the project")
-    for c in scoped_clips:
-        if c["type"] in ("Group", "StitchedMedia"):
-            clip_start = project.number(c["media"]["start"])
-            clip_end = clip_start + project.number(c["media"]["duration"])
-            if clip_start < start < clip_end or clip_start < end < clip_end:
-                raise ValueError(
-                    f"ripple range edge falls inside {c['type']} clip {c['id']}; "
-                    "move the edge to or outside the container boundary"
-                )
+    for clip in scoped_clips:
+        require_container_edges(clip, start, end, "ripple range")
 
     method = "rippleDeleteAndStitch" if args.stitch else "rippleDelete"
     target = "P" if lane is None else "track"
@@ -764,16 +775,10 @@ def audio_range_clips(doc: dict[str, Any], lane: int, start: int, end: int) -> l
     for row in top_clips(doc):
         if row["lane"] != lane:
             continue
+        require_container_edges(row, start, end, "audio-range")
         media = row["media"]
         clip_start = project.number(media["start"])
         clip_end = clip_start + project.number(media["duration"])
-        if row["type"] in ("Group", "StitchedMedia"):
-            if clip_start < start < clip_end or clip_start < end < clip_end:
-                raise ValueError(
-                    f"audio-range edge falls inside {row['type']} clip {row['id']}; "
-                    "move the edge to or outside the container boundary"
-                )
-            continue
         if clip_start >= end or clip_end <= start:
             continue
         audio = media.get("audio") if row["type"] == "UnifiedMedia" else media
@@ -792,11 +797,7 @@ def audio_covers(clips: list[dict[str, Any]], start: int, end: int) -> bool:
 
 
 def audio_range(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    tracks = lanes(doc)
-    if len(doc["timeline"]["sceneTrack"]["scenes"]) > 1:
-        raise ValueError(
-            "audio-range needs a single-scene project; select a project with one scene"
-        )
+    tracks = single_scene_lanes(doc, "audio-range")
     lane = args.track
     if not 1 <= lane <= len(tracks):
         raise ValueError("--track must identify an existing scene-0 lane (1-based)")

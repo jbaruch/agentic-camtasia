@@ -167,9 +167,10 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    scene-0 lane or all scene-0 lanes for project-scope `ripple`. Before opening
    a candidate, refuse projects with more than one scene and intervals with an
    edge strictly inside an in-scope `Group` or `StitchedMedia`.
-4. For `audio-range`, bind the affected clips by lane, position, start and
-   duration. For linked A/V, address the top-level wrapper in Lua and read the
-   saved audio parameters from its audio payload.
+4. For `audio-range`, apply the same edge check to the interval including both
+   ramps. Bind the affected clips by lane, position, start and duration. For
+   linked A/V, address the top-level wrapper in Lua and read the saved audio
+   parameters from its audio payload.
 
 ### Native timing evidence
 
