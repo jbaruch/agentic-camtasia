@@ -6,8 +6,9 @@ owned `.asset/` directories and `.libzip` archives on disk, resolve companions
 by actual internal stem and stage independent copies outside the installed
 Library. Use the [bundle workflow](helper.md#source-bundle-staging) for staged
 full-project media. For editable asset insertion, see
-[staged asset insertion](#insert-a-staged-asset-by-path). Record Library operations
-without a verified non-UI route as pending.
+[staged asset insertion](#insert-a-staged-asset-by-path). To return an asset to
+an enclosing folder, see [move by path](#move-an-owned-asset-by-path).
+Record Library operations without a verified non-UI route as pending.
 
  TechSmith's
 [Mac Library overview](https://support.techsmith.com/hc/en-us/articles/229859268-Using-Camtasia-Editor-Media-Assets-on-Mac)
@@ -56,6 +57,56 @@ insertion. Existing files must have identical bytes. Keep the reported
 media before moving the asset. Resource
 portability and Library registration, archive intake, and drag gestures
 remain separate from this path-based edit.
+
+## Move an owned asset by path
+
+1. With Camtasia closed, identify the complete `Name.asset/` directory in a
+   Library tree you own outside Camtasia's installed Library locations. Choose
+   the parent of its current containing folder or the Library root. Leave
+   installed and vendor content untouched. Move the whole directory, including
+   its actual internal filenames and relative media paths. Resource files may
+   share device and inode with other entries even when their `.info.json`
+   files are independent. Leave the contents of shared files alone.
+2. Check the full destination path with `[[ -e "$dest" || -L "$dest" ]]`, which
+   also catches a dangling symlink. If any entry occupies it, stop or explicitly
+   choose an unused name such as `Name(1).asset`.
+   The `(1)` suffix is an observed [native collision convention](#name-collisions-and-date-based-sorting).
+   Keep other writers away from both paths during the move. Never merge or
+   overwrite an existing entry.
+3. Record SHA-256 hashes for every file by running `find -s . -type f -exec
+   shasum -a 256 {} +` from inside the source directory. Store the manifest
+   outside the asset so paths in it stay relative to the asset root.
+   Compare the device numbers of the source and destination folder with
+   `stat -f '%d'`. On the same volume, use `mv -n` with the source and the
+   full unused destination path. Confirm the old path is gone and the new
+   path exists. The rename preserves device and inode identity, matching
+   the observed native Move. Across volumes, use `ditto` with the source
+   and full unused destination path. Repeat the hash inventory inside the
+   destination and compare it with the original in either case. For an
+   across-volume move, keep the source until every relative file path and
+   hash matches and the directory layout is intact.
+4. Follow the [native preflight](native-verification.md#native-adapter-procedure)
+   for Camtasia Mac 2027.0.2. Insert from the new path into a disposable,
+   single-scene Camtasia-saved project. Supply an available lane and a
+   whole-frame insertion time. If the asset directory holds multiple projects,
+   pass the actual internal `.assetproj` path. Run with the
+   [pinned schema and its validator](native-verification.md#schema-baseline).
+
+   ```bash
+   python3 -B "{camtasia_skill_root}/scripts/native_lua.py" library-insert "$project" \
+     --asset "$moved_asset" --track "$lane" --at "$seconds" --output "$candidate" --editor-app "$editor_app"
+   uv run --no-project --with jsonschema==4.26.0 python -B "{camtasia_skill_root}/scripts/native_roundtrip.py" "$candidate" \
+     --editor-app "$editor_app" --schema "$schema"
+   python3 -B "{camtasia_skill_root}/scripts/export.py" "$candidate" \
+     --app "$editor_app" --output "$mp4"
+   ```
+
+   Check the saved Group timing and inspect the MP4 over the inserted span
+   for the expected picture and any audio. For an across-volume move, remove
+   the source copy only after these checks pass.
+
+Whether the running Library browser lists the moved entry without a relaunch
+remains unverified (Q8).
 
 ## Pending Library probes
 
