@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.81.0 — 2026-12-13
+
+### Added
+
+- `export.py --lut-folder` and `luts.py set --lut-folder` render a custom CUBE
+  from a folder through CLExporter. Export refuses an unresolved LUT source
+  (#147).
+- `timeline.py sync` measures a clip's audio offset against a reference clip
+  and stages the aligned start (#149).
+- `native_lua.py stitch`, `group` and `import` join adjacent same-source clips,
+  group existing clips and place fresh SVG or Lottie media through Camtasia's
+  Lua API (#150).
+- `timeline.py ungroup` and `unstitch` lift a neutral Group's or stitch's
+  children onto root lanes and refuse state they cannot preserve (#148).
+- `native_lua.applescript discard-path` closes one owned document by path,
+  leaving other documents open (#151).
+
+### Changed
+
+- `native_lua.py hold` accepts stretched clips. Unstretched, stretched and
+  linked A/V holds have native 2027.0.2 evidence (#152).
+
+### Fixed
+
+- AutoSave cleanup after `import` and `library-insert` matches snapshot sources
+  by resolved path. It previously kept the editor's own snapshot, which stalled
+  the next open (#153).
+
 ## 0.80.0 — 2026-12-13
 
 ### Added
