@@ -54,7 +54,8 @@ Keyframes convert through mediaStart
 and scalar to source positions in project ticks. Linked mirrors share the visual
 clock; mismatched clocks are refused. Frozen ScreenIMFile curves use a local
 zero origin through inverse speed while mediaStart selects the held source frame.
-Stitched parent effects do not rewrite child clocks, cursor points or resources.
+Visual stitched parent effects do not rewrite child clocks, cursor points or resources.
+Audio-only stitches and point-form intensity curves are refused.
 Curves replace only intensity's timing and
 default, preserving unrelated parameters/animations. Clear removes only intensity
 keyframes; existing visual intervals and other parameter curves remain unchanged.
@@ -187,8 +188,14 @@ def effect_token(effect: dict[str, Any]) -> str | None:
 
 def media_targets(doc: dict[str, Any], clip_id: int) -> list[dict[str, Any]]:
     path, node = hotspots.visual_target(doc, clip_id, visual_types=MEDIA_TYPES)
-    if node.get("_type") not in MEDIA_TYPES:
-        raise ValueError("select a verified media-matte visual owner")
+    children = node.get("medias")
+    if (
+        node["_type"] == "StitchedMedia"
+        and isinstance(children, list)
+        and children
+        and all(isinstance(child, dict) and child.get("_type") == "AMFile" for child in children)
+    ):
+        raise ValueError("select a visual matte owner; an audio-only stitch has no picture")
     wrappers = [
         (p, n)
         for p, n in hotspots.clips(doc)
@@ -200,7 +207,8 @@ def media_targets(doc: dict[str, Any], clip_id: int) -> list[dict[str, Any]]:
         raise ValueError("repair the ambiguous linked visual owner")
     if node.get("_type") not in {"VMFile", *LINKED_RECORDING_TYPES}:
         raise ValueError(
-            "capture native linked recording matte mirrors before editing this wrapper"
+            "supply a Camtasia Mac 2027.0.2 recording specimen with native linked recording "
+            "matte mirrors before editing this wrapper"
         )
     wrapper_path, wrapper = wrappers[0]
     if node.get("_type") in LINKED_RECORDING_TYPES:
@@ -426,7 +434,12 @@ def curve_parameter(
         if any(isinstance(segment[key], bool) for key in ("start", "end")):
             raise ValueError("supply rational curve seconds, not booleans")
         start, end = (project.number(segment[key]) for key in ("start", "end"))
-        if end <= start or (previous_end is not None and start < previous_end):
+        if start == end:
+            raise ValueError(
+                "use a positive-duration intensity interval; Camtasia Mac 2027.0.2 "
+                "rejects the tested point-form intensity curve"
+            )
+        if end < start or (previous_end is not None and start < previous_end):
             raise ValueError("supply ordered, nonoverlapping curve segments of positive duration")
         time, end_time = animations.source_bounds(doc, visual, segment["start"], segment["end"])
         frames.append(
