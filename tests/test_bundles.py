@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from test_captions import fixture
 from test_lottie_images import png
+from test_native_lua import donor_document
 from test_svg_images import svg, uri
 import bundles
 import export
@@ -128,15 +129,49 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(set(output.iterdir()), {assetproj, *(output / e["src"] for e in entries)})
         self.assertEqual((self.source / "project.tscproj").read_bytes(), self.raw)
 
-    def test_asset_allows_source_free_project(self):
-        del self.doc["sourceBin"]
-        del self.doc["timeline"]["sceneTrack"]
+    def test_asset_allows_source_free_callout(self):
+        self.doc = donor_document("callout")
         self.save()
         output = self.root / "source-free.asset"
         code, stdout, stderr = self.run_asset(output)
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(json.loads(stdout)["sources"], [])
-        self.assertEqual(project.load(output / "Editable.assetproj")[0]["sourceBin"], [])
+        asset, _ = project.load(output / "Editable.assetproj")
+        self.assertEqual(asset["sourceBin"], [])
+        self.assertEqual(asset["timeline"], self.doc["timeline"])
+        self.assertEqual(list(output.iterdir()), [output / "Editable.assetproj"])
+
+    def test_asset_refuses_invalid_timeline(self):
+        output = self.root / "refused.asset"
+        for case, error in (
+            ("missing scene track", "timeline.sceneTrack"),
+            ("multiple scenes", "with one scene"),
+            ("no clips", "no timed clips"),
+            ("malformed lane", "list of clip objects"),
+            ("invalid duration", "positive durations"),
+            ("invalid edit rate", "positive edit rate"),
+        ):
+            with self.subTest(case=case):
+                self.doc = donor_document("callout")
+                scenes = self.doc["timeline"]["sceneTrack"]["scenes"]
+                lane = scenes[0]["csml"]["tracks"][2]
+                if case == "missing scene track":
+                    del self.doc["timeline"]["sceneTrack"]
+                elif case == "multiple scenes":
+                    scenes.append(copy.deepcopy(scenes[0]))
+                elif case == "no clips":
+                    lane["medias"].clear()
+                elif case == "malformed lane":
+                    lane["medias"] = [None]
+                elif case == "invalid duration":
+                    lane["medias"][0]["duration"] = 0
+                else:
+                    self.doc["editRate"] = 0
+                self.save()
+                code, stdout, stderr = self.run_asset(output)
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn(error, json.loads(stderr)["error"])
+                self.assertFalse(output.exists())
 
     def test_asset_refuses_unresolved_sources(self):
         output = self.root / "refused.asset"

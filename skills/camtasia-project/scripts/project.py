@@ -276,6 +276,28 @@ def scene_tracks(doc: dict[str, Any]) -> list[list[dict[str, Any]]]:
         raise ValueError("expected timeline.sceneTrack.scenes[].csml.tracks") from exc
 
 
+def asset_timeline_end(doc: dict[str, Any], path: Path) -> Fraction:
+    scenes = scene_tracks(doc)
+    if len(scenes) != 1:
+        raise ValueError(f"{path}: select a Library asset with one scene")
+    end = Fraction(0)
+    for track in scenes[0]:
+        medias = track.get("medias", [])
+        if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
+            raise ValueError(f"{path}: expected a list of clip objects on each lane")
+        for media in medias:
+            start = number(media.get("start"))
+            duration = number(media.get("duration"))
+            if start < 0 or duration <= 0:
+                raise ValueError(
+                    f"{path}: asset clips need nonnegative starts and positive durations"
+                )
+            end = max(end, start + duration)
+    if not end:
+        raise ValueError(f"{path}: the asset timeline contains no timed clips")
+    return end
+
+
 def selected_track(doc: dict[str, Any], selector: str) -> dict[str, Any]:
     try:
         scene, track = (int(part) for part in selector.split(":"))

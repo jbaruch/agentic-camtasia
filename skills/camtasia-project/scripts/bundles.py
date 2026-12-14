@@ -404,6 +404,9 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
     fields = ("width", "height", "version", "editRate", "timeline")
     if not all(field in doc for field in fields):
         raise ValueError("save a complete project with canvas dimensions, edit rate and timeline")
+    if project.number(doc["editRate"]) <= 0:
+        raise ValueError("save the project with a positive edit rate before building the asset")
+    project.asset_timeline_end(doc, target)
     manifest = project.source_manifest(doc, raw, source)
     if not manifest["ok"]:
         raise ValueError("relink every missing, remote or foreign source before building the asset")
