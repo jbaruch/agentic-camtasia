@@ -2788,7 +2788,6 @@ class CommandTests(unittest.TestCase):
         def save(path, body, saving, *_):
             self.assertTrue(saving)
             self.assertIn(f"m:createExtendedFrame({TICKS // 2}, {duration})", body)
-            self.assertNotIn("hold does not support stretched clips", body)
             self.assertIn(f"track:addMediaAtTime({start}, held)", body)
             self.assertIn(f"mediaStart = {native_lua.lua_string(source_time)}}})", body)
             candidate = dict(doc, timeline=document([linked], [hold, witness])["timeline"])

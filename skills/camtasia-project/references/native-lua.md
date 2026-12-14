@@ -319,7 +319,8 @@ and export passed, and the held frame matched the mapped source frame (PSNR
 adjacent frames). Record: [PR #152 verification](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684081668).
 Linked A/V holds, unstretched and with scalar 2, were verified on the same
 build: the held picture matched the mapped source frame and the audio
-continued unchanged through the overlay. Records:
+waveform continued through the overlay. Export level follows the project's
+loudness normalization once Camtasia has analyzed the source. Records:
 [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684191890) ·
 [stretched linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684230186).
 
