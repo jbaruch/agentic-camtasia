@@ -104,41 +104,66 @@ def assess(processes: str, service: str, expected_tcc_pid: int | None = None) ->
 WINDOW_SCRIPT = """tell application "System Events"
 	if not (exists process "Camtasia") then return ""
 	set report to ""
+	set windowNumber to 0
 	repeat with w in windows of process "Camtasia"
-		set sr to ""
+		set windowNumber to windowNumber + 1
 		try
 			set sr to subrole of w
+			if sr is missing value or sr is "" then error "Missing window subrole"
+			if sr is "AXDialog" or sr is "AXSheet" then
+				set report to report & my dialogRow(w, sr)
+			end if
+		on error number errNum
+			set report to report & "windowStateUnreadable" & tab & windowNumber & tab & "subrole (" & errNum & ")" & linefeed
 		end try
-		if sr is "AXDialog" or sr is "AXSheet" then
-			set wt to ""
-			try
-				set wt to name of w
-			end try
-			set txt to ""
-			try
-				repeat with s in (static texts of w)
-					try
-						set txt to txt & (value of s as text) & " | "
-				end try
-				end repeat
-			end try
-			set report to report & sr & tab & wt & tab & txt & linefeed
-		end if
+		try
+			repeat with attachedSheet in (sheets of w)
+				set report to report & my dialogRow(attachedSheet, "AXSheet")
+			end repeat
+		on error number errNum
+			set report to report & "windowStateUnreadable" & tab & windowNumber & tab & "sheets (" & errNum & ")" & linefeed
+		end try
 	end repeat
 	return report
-end tell"""
+end tell
+
+on dialogRow(elementRef, dialogKind)
+	set wt to ""
+	set txt to ""
+	tell application "System Events"
+		try
+			set elementName to name of elementRef
+			if elementName is not missing value then set wt to elementName
+		end try
+		try
+			repeat with s in (static texts of elementRef)
+				try
+					set txt to txt & (value of s as text) & " | "
+				end try
+			end repeat
+		end try
+	end tell
+	return dialogKind & tab & wt & tab & txt & linefeed
+end dialogRow"""
 
 
 def dialog_observation(text: str) -> tuple[list[dict[str, str]], list[str]]:
-    """Parse `subrole<TAB>title<TAB>text` rows; any malformed row fails closed."""
+    """Parse dialog and unreadable-window rows; malformed rows fail closed."""
     dialogs: list[dict[str, str]] = []
     problems: list[str] = []
     for line in text.splitlines():
         if not line.strip():
             continue
         parts = line.split("\t")
-        if len(parts) != 3 or parts[0] not in ("AXDialog", "AXSheet"):
+        if len(parts) != 3 or parts[0] not in ("AXDialog", "AXSheet", "windowStateUnreadable"):
             raise ValueError("Cannot parse Camtasia window state; stop native work")
+        if parts[0] == "windowStateUnreadable":
+            problems.append(
+                f"windowStateUnreadable: Cannot read {parts[2]} for Camtasia window {parts[1]}; "
+                "stop native work, check System Events access, and follow the recovery "
+                "procedure in native-verification.md before retrying"
+            )
+            continue
         dialog = {"subrole": parts[0], "title": parts[1], "text": parts[2].strip()}
         dialogs.append(dialog)
         problems.append(

@@ -132,6 +132,7 @@ class NativeHealthTests(unittest.TestCase):
         self.assertEqual(window_call.kwargs["timeout"], 5)
         script = window_call.args[0][2]
         self.assertIn("subrole of w", script)
+        self.assertIn("sheets of w", script)
         for forbidden in ("click", "keystroke", "key code", "perform action", "set value"):
             self.assertNotIn(forbidden, script)
 
@@ -157,11 +158,34 @@ class NativeHealthTests(unittest.TestCase):
         self.assertIn("rec.tscproj - Project Recovered", problems[0])
         self.assertIn("Never answer the dialog", problems[0])
 
-    def test_sheet_is_reported_as_blocking_too(self) -> None:
-        with self.window_run("AXSheet\tSave\tSave changes?\n"):
+    def test_attached_sheet_on_a_regular_window_blocks_preflight(self) -> None:
+        # The regular window emits only its attached AXSheet row.
+        stdout = "AXSheet\t\tSave changes? | \n"
+        with self.window_run(stdout):
             dialogs, problems = native_health.read_dialogs([731])
-        self.assertEqual(dialogs[0]["subrole"], "AXSheet")
+        self.assertEqual(dialogs, [{"subrole": "AXSheet", "title": "", "text": "Save changes? |"}])
         self.assertTrue(problems[0].startswith("blockingDialog:"))
+        self.assertIn("Save changes?", problems[0])
+
+    def test_unreadable_window_subrole_or_sheets_blocks_preflight(self) -> None:
+        for field in ("subrole", "sheets"):
+            stdout = f"windowStateUnreadable\t2\t{field} (-1728)\n"
+            observations = [
+                subprocess.CompletedProcess([], 0, PROCESSES, ""),
+                subprocess.CompletedProcess([], 0, SERVICE, ""),
+                subprocess.CompletedProcess([], 0, stdout, ""),
+            ]
+            with (
+                self.subTest(field=field),
+                patch.object(native_health.sys, "platform", "darwin"),
+                patch.object(native_health.subprocess, "run", side_effect=observations),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"windowStateUnreadable: Cannot read {field} .* for Camtasia window 2"
+                    r".*check System Events access",
+                ),
+            ):
+                native_health.require_healthy()
 
     def test_absent_dialog_or_no_editor_adds_no_problem(self) -> None:
         with self.window_run("") as run:
