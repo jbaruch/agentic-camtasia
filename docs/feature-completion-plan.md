@@ -27,7 +27,6 @@ original IDs and the verified parts of mixed operations.
 | Residual | Inventory IDs | Smallest non-UI probe |
 | --- | --- | --- |
 | Blocking document prompts | 3, 14 | Withhold one scratch source or stage one disposable recovery snapshot. Compare AppleScript `check`, timed Lua `readback` and headless export with a healthy control. Use one unknown effect to check whether loaded state or the render reveals a silent loss. [Prompt procedure](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts) |
-| Closing among multiple open documents | 9 | With two owned scratch documents, confirm that `native_lua.applescript empty` refuses and check for an AppleScript close addressed by document path that preserves the other document. |
 | Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
 | Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |

@@ -87,9 +87,10 @@ the named backup, candidate, recovery files, export output and diagnostics.
 For a stalled editor, collect a read-only process sample if available.
 Run `native_health.py` to check editor and privacy-service health. Confirm
 one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
-to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
-open-documents state as a residual (no non-UI route closes another person's documents). Record a blocking prompt and use the
-[blocking document prompts probe](#blocking-document-prompts).
+to identify the sole open document when responsive. If other documents are open, close only the ones this task opened
+(step 1 of the [adapter procedure](#native-adapter-procedure)). If any document this task did not open is open, stop,
+change nothing and record the open-documents state as a residual (no non-UI route closes another person's documents).
+Record a blocking prompt and use the [blocking document prompts probe](#blocking-document-prompts).
 
 Once stable, use `project.py validate` on the candidate and `project.py diff`
 with the backup first and candidate second. If the saved JSON is unreadable,
@@ -117,9 +118,13 @@ and with matching export settings.
    the exact editor using `open -a "<absolute-editor-app-path>"` if it is not
    already running. Use the sole editor with no other documents and complete
    the [Lua setup](native-lua.md#enabling-it). If other documents are open,
-   stop, change nothing and record the open-documents state as a residual.
-   If a prompt blocks automation, stop and record it as a residual with its
-   smallest probe. Run the
+   close only those this task opened, by path, with discard (never `saving yes`
+   for recovery):
+   `osascript -e 'tell application "Camtasia" to close (first document whose path is "file:///ABS/PATH/project.tscproj") saving no'`.
+   Then rerun the `empty` check below. If any document this task did not open
+   is open, stop, change nothing and record the open-documents state as a
+   residual. If a prompt blocks automation, stop and record it as a residual
+   with its smallest probe. Run the
    [health preflight](#serialized-native-work-and-stability).
    Validate the `native_lua.applescript` document layer on the disposable
    candidate. Use its absolute path and the exact running app bundle.
