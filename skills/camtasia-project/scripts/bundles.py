@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect source links and stage an independent Mac Camtasia source bundle.
+"""Inspect and stage Mac Camtasia source bundles and editable Library assets.
 
 inspect PROJECT reads a .cmproj tree and source-manifest; source rows add
 referenceKind, symlink and hardLinkCount. stage PROJECT --expected-sha256 HASH
@@ -40,6 +40,11 @@ No input is changed. nativeVerified is always false; save/reopen, relocate with
 prior paths absent, inspect actual media handles and compare native exports.
 Exit 0 inspection/staging success; 1 refusal, unresolved sources or I/O error;
 2 syntax error. --help is human-readable; errors are JSON on stderr.
+
+asset PROJECT --expected-sha256 HASH --name NAME --output DIR.asset builds
+NAME.assetproj and independent source-bin file copies from a closed project.
+The output must be new. Stdout gives asset, assetproj and sources (sourceId,
+relative path and sha256). Copying covers source-bin files only.
 """
 
 from __future__ import annotations
@@ -57,6 +62,7 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+import unicodedata
 
 import lottie_images
 import project
@@ -350,6 +356,78 @@ def portable_svg(source: Path, row: dict[str, Any]) -> bytes:
         raise ValueError(f"{source}: cannot embed SVG PNGs: {exc}") from exc
 
 
+def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[str, Any]:
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("supply the inspected project SHA-256")
+    if not name.strip() or name in {".", ".."} or any(char in name for char in "/\\:\0"):
+        raise ValueError("choose an asset name that is a single filename stem")
+    if source.is_symlink() or source.suffix.lower() != ".cmproj" or not source.is_dir():
+        raise ValueError("select a saved nonsymlink .cmproj bundle directory")
+    source = source.resolve()
+    target = source / "project.tscproj"
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("select a bundle with a regular project.tscproj file")
+    if output.suffix != ".asset":
+        raise ValueError("choose a new .asset output directory")
+    parent = output.parent.resolve(strict=True)
+    output = parent / output.name
+    if output.exists() or output.is_symlink():
+        raise ValueError("output already exists; choose a new .asset path")
+    if any(os.path.samefile(source, ancestor) for ancestor in output.parents):
+        raise ValueError("choose an output outside the input bundle")
+    project.ensure_closed(target)
+    doc, raw = project.load(target, for_write=True)
+    if project.digest(raw) != expected:
+        raise ValueError("project changed; inspect the saved bundle and supply its current SHA-256")
+    fields = ("width", "height", "version", "editRate", "timeline")
+    if not all(field in doc for field in fields):
+        raise ValueError("save a complete project with canvas dimensions, edit rate and timeline")
+    manifest = project.source_manifest(doc, raw, source)
+    if not manifest["ok"]:
+        raise ValueError("relink every missing, remote or foreign source before building the asset")
+
+    candidate = {field: doc[field] for field in fields}
+    entries = copy.deepcopy(doc.get("sourceBin", []))
+    candidate.update(ident=name, clientName="Camtasia", sourceBin=entries, duration=0)
+    filename = f"{name}.assetproj"
+    used = {unicodedata.normalize("NFD", filename.casefold())}
+    copies = []
+    with tempfile.TemporaryDirectory(prefix=".camtasia-asset-", dir=parent) as folder:
+        temporary = Path(folder)
+        for row, entry in zip(manifest["sources"], entries, strict=True):
+            path = Path(row["resolvedPath"])
+            if path.suffix.lower() in FONT_SUFFIXES or any(
+                part.lower().endswith(".app") for part in path.parts
+            ):
+                raise ValueError(
+                    "retain physical fonts and application resources outside the asset"
+                )
+            stored = Path(row["storedPath"])
+            basename = stored.name
+            index = 0
+            while unicodedata.normalize("NFD", basename.casefold()) in used:
+                index += 1
+                basename = f"{stored.stem}-{index}{stored.suffix}"
+            used.add(unicodedata.normalize("NFD", basename.casefold()))
+            copy_snapshot(path, temporary / basename, row)
+            entry["src"] = "./" + basename
+            copies.append(dict(sourceId=row["sourceId"], path=entry["src"], sha256=row["sha256"]))
+        (temporary / filename).write_bytes(project.encode_document(candidate))
+        project.ensure_closed(target)
+        if target.read_bytes() != raw or project.source_manifest(doc, raw, source) != manifest:
+            raise ValueError("input project or source files changed; inspect and build again")
+        # Reserve the name without replacing another writer's output.
+        output.mkdir()
+        reserved = output.stat()
+        try:
+            os.replace(temporary, output)
+        except OSError:
+            if output.is_dir() and output.stat().st_ino == reserved.st_ino:
+                output.rmdir()
+            raise
+    return dict(ok=True, asset=str(output), assetproj=str(output / filename), sources=copies)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -361,19 +439,25 @@ def main(argv: list[str] | None = None) -> int:
     stage.add_argument("--expected-svg-sha256")
     stage.add_argument("--copy-source", type=int, action="append", default=[])
     stage.add_argument("--output", type=Path, required=True)
+    asset = commands.add_parser("asset")
+    asset.add_argument("project", type=Path)
+    asset.add_argument("--expected-sha256", required=True)
+    asset.add_argument("--name", required=True)
+    asset.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        result = (
-            inspect_bundle(args.project)[2]
-            if args.command == "inspect"
-            else stage_bundle(
+        if args.command == "inspect":
+            result = inspect_bundle(args.project)[2]
+        elif args.command == "stage":
+            result = stage_bundle(
                 args.project,
                 args.output,
                 args.expected_sha256,
                 args.copy_source,
                 expected_svg=args.expected_svg_sha256,
             )
-        )
+        else:
+            result = build_asset(args.project, args.output, args.expected_sha256, args.name)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as exc:

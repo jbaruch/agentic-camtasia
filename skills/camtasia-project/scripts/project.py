@@ -167,18 +167,25 @@ def pointer(path: str, key: Any) -> str:
 def nonfinite_errors(doc: dict[str, Any]) -> list[str]:
     """Reject nonfinite numbers; scope the observed large native LUFS literal.
 
-    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS can
-    contain NATIVE_LUFS_LITERAL. This finite decimal overflows a float parser.
+    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS and
+    format-10 Camtasia assets can contain NATIVE_LUFS_LITERAL. This finite
+    decimal overflows a float parser.
     All literal infinities and other numeric overflow remain invalid.
     """
     allowed: set[str] = set()
     sources = doc.get("sourceBin")
-    if any(
+    native_asset = (
+        doc.get("version") == "10.0"
+        and doc.get("clientName") == "Camtasia"
+        and "authoringClientName" not in doc
+    )
+    native_project = any(
         doc.get("version") == format_version
         and doc.get("authoringClientName")
         == {"name": "Camtasia", "platform": "Mac", "version": build}
         for build, format_version in NATIVE_LUFS_BUILD_FORMATS.items()
-    ) and isinstance(sources, list):
+    )
+    if (native_asset or native_project) and isinstance(sources, list):
         for index, source in enumerate(sources):
             tracks = source.get("sourceTracks") if isinstance(source, dict) else None
             if not isinstance(tracks, list):

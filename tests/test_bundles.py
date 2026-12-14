@@ -60,6 +60,133 @@ class BundleTests(unittest.TestCase):
         path.write_bytes(content)
         return path
 
+    def run_asset(self, output, *, name="Editable", expected=None):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = bundles.main(
+                [
+                    "asset",
+                    str(self.source),
+                    "--expected-sha256",
+                    self.expected if expected is None else expected,
+                    "--name",
+                    name,
+                    "--output",
+                    str(output),
+                ]
+            )
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_asset_copies_sources_and_retains_only_asset_fields(self):
+        external = self.external(content=b"external media").with_name("SOURCE.wav")
+        external.write_bytes(b"external media")
+        other = copy.deepcopy(self.doc["sourceBin"][0])
+        other.update(id=9, src=str(external), future={"retain": True})
+        self.doc["sourceBin"].append(other)
+        self.doc["sourceBin"][0]["sourceTracks"][1]["integratedLUFS"] = project.native_float(
+            project.NATIVE_LUFS_LITERAL
+        )
+        self.save()
+        output = self.root / "staged.asset"
+        code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stderr), (0, ""))
+        assetproj = output / "Editable.assetproj"
+        asset, _ = project.load(assetproj)
+        entries = copy.deepcopy(self.doc["sourceBin"])
+        for entry, actual in zip(entries, asset["sourceBin"], strict=True):
+            self.assertTrue(actual["src"].startswith("./"))
+            self.assertEqual(Path(actual["src"]).parts, (Path(actual["src"]).name,))
+            entry["src"] = actual["src"]
+        self.assertEqual(
+            asset,
+            {
+                **{
+                    key: self.doc[key]
+                    for key in ("width", "height", "version", "editRate", "timeline")
+                },
+                "ident": "Editable",
+                "clientName": "Camtasia",
+                "sourceBin": entries,
+                "duration": 0,
+            },
+        )
+        self.assertNotEqual(entries[0]["src"].casefold(), entries[1]["src"].casefold())
+        media = [(self.source / "media/source.wav").read_bytes(), external.read_bytes()]
+        self.assertEqual(
+            json.loads(stdout),
+            dict(
+                ok=True,
+                asset=str(output),
+                assetproj=str(assetproj),
+                sources=[
+                    dict(sourceId=entry["id"], path=entry["src"], sha256=project.digest(content))
+                    for entry, content in zip(entries, media, strict=True)
+                ],
+            ),
+        )
+        self.assertEqual([(output / entry["src"]).read_bytes() for entry in entries], media)
+        self.assertEqual(set(output.iterdir()), {assetproj, *(output / e["src"] for e in entries)})
+        self.assertEqual((self.source / "project.tscproj").read_bytes(), self.raw)
+
+    def test_asset_allows_source_free_project(self):
+        del self.doc["sourceBin"]
+        del self.doc["timeline"]["sceneTrack"]
+        self.save()
+        output = self.root / "source-free.asset"
+        code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(json.loads(stdout)["sources"], [])
+        self.assertEqual(project.load(output / "Editable.assetproj")[0]["sourceBin"], [])
+
+    def test_asset_refuses_unresolved_sources(self):
+        output = self.root / "refused.asset"
+        for src in (
+            "https://example.invalid/media.wav",
+            "./missing.wav",
+            r"C:\\media.wav",
+            "./media",
+        ):
+            with self.subTest(src=src):
+                self.doc["sourceBin"][0]["src"] = src
+                self.save()
+                code, stdout, stderr = self.run_asset(output)
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn("relink", json.loads(stderr)["error"])
+                self.assertFalse(output.exists())
+
+    def test_asset_refuses_stale_hash_open_project_unsafe_name_and_existing_output(self):
+        output = self.root / "refused.asset"
+        for changes, message in (
+            (dict(expected="0" * 64), "project changed"),
+            (dict(name="../escape"), "asset name"),
+        ):
+            with self.subTest(changes=changes):
+                code, stdout, stderr = self.run_asset(output, **changes)
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn(message, json.loads(stderr)["error"])
+                self.assertFalse(output.exists())
+        with patch.object(project, "ensure_closed", side_effect=ValueError("project is open")):
+            code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("project is open", json.loads(stderr)["error"])
+        self.assertFalse(output.exists())
+        output.mkdir()
+        (output / "keep").write_bytes(b"keep")
+        code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("already exists", json.loads(stderr)["error"])
+        self.assertEqual(list(output.iterdir()), [output / "keep"])
+        self.assertEqual((output / "keep").read_bytes(), b"keep")
+
+    def test_asset_cleans_up_after_copy_failure(self):
+        output = self.root / "refused.asset"
+        before = set(self.root.iterdir())
+        with patch.object(bundles, "copy_snapshot", side_effect=OSError("copy failed")):
+            code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("copy failed", json.loads(stderr)["error"])
+        self.assertEqual(set(self.root.iterdir()), before)
+
     def test_complete_bundle_preserves_unknown_companions_modes_and_internal_references(self):
         before = bundles.tree(self.source)
         report = self.stage()
