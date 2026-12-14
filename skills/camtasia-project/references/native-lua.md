@@ -241,9 +241,12 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 6. For `stitch` and `group`, require a single scene.
 7. For `stitch` and `group`, bind only top-level non-container targets.
-8. For `group`, require every selected clip's span from `mediaStart` through
-   `mediaStart + duration` to fit the selected source stream's range after
-   conversion from the stream's `editRate` to project ticks.
+8. For `group`, require every selected video or audio clip's span from
+   `mediaStart` through `mediaStart + duration` to fit the selected source
+   stream's range after conversion from the stream's `editRate` to project
+   ticks. A still image (`IMFile`) has a one-frame stream that Camtasia holds
+   for the whole clip, so require only `mediaStart` 0. Native evidence:
+   [PR #164](https://github.com/jbaruch/agentic-camtasia/pull/164).
 
 ### Native timing evidence
 
@@ -463,8 +466,8 @@ Group occupies the entire interval, including any gaps. Each child starts at
 its original timeline offset from the Group start. Partial overlaps are
 refused. Use plain unity-speed VMFile, IMFile or AMFile clips on source track
 zero. Image and audio clips need single-stream sources. The selected stream
-must cover the full clip span. A still-image hold can exceed its source
-stream's range and be refused. Linked A/V clips, containers, transitions,
+must cover the full clip span. A still image holds its one-frame stream for
+the whole clip, so an image must start at its source start instead. Linked A/V clips, containers, transitions,
 and clips with effects, animations or edited geometry are outside this route.
 
 ```bash

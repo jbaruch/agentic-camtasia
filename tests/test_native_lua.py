@@ -1362,6 +1362,8 @@ class CommandTests(unittest.TestCase):
             for i, kind in enumerate(("VMFile", "IMFile", "AMFile"))
         ]
         sources[0]["sourceTracks"][0].update(range=[48000, 240000], editRate=48000)
+        # Native 2027.0.2 still images have a one-frame stream held for the whole clip.
+        sources[1]["sourceTracks"][0].update(range=[0, 1], editRate=600)
         # Native Camtasia 2027.0.2 clips carry this neutral metadata, including effectApplied.
         clips[0]["metadata"] = {
             "audiateLinkedSession": "",
