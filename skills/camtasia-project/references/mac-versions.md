@@ -130,6 +130,11 @@ exact effect identifier; the pinned upstream enum omits it. A 72-second native
 pair and direct color controls verify output. See
 [styled replacements](media-quick-properties.md#trimmed-and-styled-replacement).
 
+An [installed-template project](https://github.com/jbaruch/agentic-camtasia/pull/156#issuecomment-7684753421)
+saved, reopened and exported in build 2027.147 with `sourceEffect` on 13
+`IMFile` clips, including children of `StitchedMedia`. The format-10 profile
+admits the object on image clips, matching the upstream `VMFile` definition.
+
 The [short/portrait/wide replacement](media-quick-properties.md#short-and-differently-sized-av)
 probe needs no profile correction. Its portrait source has a 96000 track clock
 and 32000 Hz audio; preserve those distinct native rates. Aspect fit, short-source

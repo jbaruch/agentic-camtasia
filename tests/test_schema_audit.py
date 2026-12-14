@@ -66,6 +66,12 @@ def schema() -> dict:
                 "required": ["_type", "parameters"],
                 "additionalProperties": False,
             },
+            "IMFile": {
+                "type": "object",
+                "required": ["_type"],
+                "properties": {"_type": {"const": "IMFile"}},
+                "additionalProperties": False,
+            },
             "StitchedMedia": {
                 "type": "object",
                 "properties": {
@@ -204,6 +210,7 @@ def schema() -> dict:
                     {"type": "object", "properties": {"_type": {"const": "VMFile"}}},
                     {"$ref": "#/definitions/StitchedMedia"},
                     {"$ref": "#/definitions/AMFile"},
+                    {"$ref": "#/definitions/IMFile"},
                 ]
             },
         },
@@ -773,6 +780,22 @@ class SchemaAuditTests(unittest.TestCase):
         doc["version"] = "9.0"
         with self.assertRaisesRegex(ValueError, "does not match"):
             schema_audit.audit(doc, baseline, profile)
+
+    def test_profile_accepts_native_image_source_effect_and_rejects_unknown_keys(self) -> None:
+        baseline, doc, profile = self.current_profile_fixture()
+        clip: dict[str, Any] = {"_type": "IMFile"}
+        doc["timeline"] = {"clip": clip}
+        self.assertTrue(schema_audit.audit(doc, baseline)["ok"])
+
+        clip["sourceEffect"] = {
+            "effectName": "SourceEffect",
+            "parameters": {"sourceFileType": "Lottie"},
+        }
+        self.assertFalse(schema_audit.audit(doc, baseline)["ok"])
+        self.assertTrue(schema_audit.audit(doc, baseline, profile)["ok"])
+
+        clip["unknownImageKey"] = {}
+        self.assertFalse(schema_audit.audit(doc, baseline, profile)["ok"])
 
     def test_native_gesture_category_does_not_relax_other_category_values(self) -> None:
         baseline, doc, profile = self.current_profile_fixture()
