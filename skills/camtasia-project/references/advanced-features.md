@@ -1441,9 +1441,10 @@ generated inputs; no native template package or bundled asset is distributed.
 
 ### Create a project from a template
 
-Use an installed template directory containing one top-level `.tsctemplate`
-or an exported `.camtemplate` ZIP with that layout. Use absolute paths and
-choose two unused `.cmproj` paths.
+Use an installed template directory containing one top-level format 10.0
+`.tsctemplate` or an exported `.camtemplate` ZIP with that layout. Choose
+two unused absolute `.cmproj` paths with existing parent directories
+outside project bundles.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/bundles.py" template "$TEMPLATE" --output "$STAGED"

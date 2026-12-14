@@ -138,6 +138,16 @@ class TemplateTests(unittest.TestCase):
                 self.save()
                 self.assert_refusal(message)
 
+    def test_other_project_formats_are_refused(self):
+        self.doc["version"] = "9.0"
+        self.save()
+        self.assert_refusal("select a format 10.0 template")
+
+    def test_source_does_not_match_a_companion_in_another_directory(self):
+        self.doc["sourceBin"][0]["src"] = r".\missing\source.wav"
+        self.save()
+        self.assert_refusal("missing template companion 'missing/source.wav'")
+
     def test_duplicate_companion_and_multiple_definitions_are_refused(self):
         duplicate = self.template / "nested/SOURCE.wav"
         duplicate.write_bytes(b"other source")

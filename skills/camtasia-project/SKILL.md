@@ -43,7 +43,7 @@ Proceed immediately to Step 2.
 - Record requested behavior, affected time windows, and tracks to preserve.
 - Read [the helper contract](references/helper.md) before using preservation or continuity selectors.
 - For an unfamiliar serialized feature, invoke `Skill(skill: "camtasia-feature")` and return here with its findings.
-- For a new project, copy a suitable saved template and its required bundle companions to a new output bundle; keep its format identity.
+- For a new project from a saved template, read [Create a project from a template](references/advanced-features.md#create-a-project-from-a-template) before staging the copy.
 
 Proceed immediately to Step 3.
 

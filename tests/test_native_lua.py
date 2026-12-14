@@ -733,7 +733,7 @@ class McpTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "darwin", "AppleScript needs macOS")
 class AdoptionPreflightTests(unittest.TestCase):
     def setUp(self) -> None:
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.candidate = root / "Staged template's copy.cmproj"
         self.candidate.mkdir()
         self.project = self.candidate / "project.tscproj"
@@ -763,21 +763,30 @@ class AdoptionPreflightTests(unittest.TestCase):
             )
         )
 
-    def preflight(self) -> subprocess.CompletedProcess[str]:
+    def preflight(self, output: Path | None = None) -> subprocess.CompletedProcess[str]:
         # Run the shipped preflight without compiling Camtasia's application terms.
         source = Path(native_lua.__file__).with_suffix(".applescript").read_text(encoding="utf-8")
         start = source.index("on preflightAdoption(")
         end = source.index("\nend preflightAdoption", start) + len("\nend preflightAdoption")
+        output_start = source.index("on requireNewOutput(")
+        output_end = source.index("\nend requireNewOutput", output_start) + len(
+            "\nend requireNewOutput"
+        )
         script = (
             'use framework "Foundation"\n'
             "use scripting additions\n"
             "on run argv\n"
+            "  if (count argv) is 3 then return my requireNewOutput(item 3 of argv, item 1 of argv)\n"
             "  my preflightAdoption(item 1 of argv, item 2 of argv)\n"
             '  return "ready"\n'
-            "end run\n" + source[start:end]
+            "end run\n" + source[start:end] + "\n" + source[output_start:output_end]
         )
+        args = ["/usr/bin/osascript", "-", str(self.candidate), str(self.editor)]
+        if output is not None:
+            args.append(str(output))
         return subprocess.run(
-            ["/usr/bin/osascript", "-", str(self.candidate), str(self.editor)],
+            args,
+            cwd=self.candidate.parent,
             input=script,
             capture_output=True,
             text=True,
@@ -785,8 +794,8 @@ class AdoptionPreflightTests(unittest.TestCase):
             check=False,
         )
 
-    def assert_refused(self, reason: str) -> None:
-        result = self.preflight()
+    def assert_refused(self, reason: str, output: Path | None = None) -> None:
+        result = self.preflight(output)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
         self.assertIn(reason, result.stderr)
@@ -796,6 +805,38 @@ class AdoptionPreflightTests(unittest.TestCase):
         self.assertEqual(
             (result.returncode, result.stdout.strip(), result.stderr), (0, "ready", "")
         )
+
+    def test_output_is_canonicalized(self) -> None:
+        directory = self.candidate.parent / "-"
+        directory.mkdir()
+        alias = self.candidate.parent / "Alias"
+        alias.symlink_to(directory, target_is_directory=True)
+        for output in (alias / "New.cmproj", Path("-/New.cmproj")):
+            with self.subTest(output=output):
+                result = self.preflight(output)
+                self.assertEqual(
+                    (result.returncode, result.stdout.strip(), result.stderr),
+                    (0, str(directory / "New.cmproj"), ""),
+                )
+
+    def test_unsafe_outputs_are_refused(self) -> None:
+        media = self.candidate / "media"
+        media.mkdir()
+        existing = self.candidate.parent / "Existing.CMPROJ"
+        existing.mkdir()
+        alias = self.candidate.parent / "Alias"
+        alias.symlink_to(existing, target_is_directory=True)
+        occupied = self.candidate.parent / "Occupied.cmproj"
+        occupied.symlink_to(self.candidate.parent / "missing")
+        for output, reason in (
+            (self.candidate.parent / "New", "requires a new .cmproj output path"),
+            (media / "New.cmproj", "outside the staged project"),
+            (existing / "New.cmproj", "outside existing .cmproj bundles"),
+            (alias / "New.cmproj", "outside existing .cmproj bundles"),
+            (occupied, "output already exists"),
+        ):
+            with self.subTest(output=output):
+                self.assert_refused(reason, output)
 
     def test_missing_or_invalid_marker_refuses_adoption(self) -> None:
         self.marker.unlink()

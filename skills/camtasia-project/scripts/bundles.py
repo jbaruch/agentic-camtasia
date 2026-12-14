@@ -525,18 +525,22 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         raise ValueError("select a template with exactly one top-level .tsctemplate file")
     template = templates[0]
     doc, _ = project.load(root / template)
+    if doc.get("version") != "10.0":
+        raise ValueError("select a format 10.0 template")
     info_path = "templateInfo.json"
     info = project.load(root / info_path)[0] if info_path in files else {}
     metadata = {template, info_path, f"{Path(template).stem}_Template_Preview.png"}
     companions = {}
+    companion_basenames = set()
     for name in files.keys() - metadata:
         basename = Path(name).name
         if template_path(basename).name != basename:
             raise ValueError(f"unsafe template companion basename {basename!r}")
         key = basename_key(basename)
-        if key in companions:
+        if key in companion_basenames:
             raise ValueError(f"duplicate template companion basename {basename!r}")
-        companions[key] = name
+        companion_basenames.add(key)
+        companions[basename_key(template_path(name).as_posix())] = name
 
     entries = doc.get("sourceBin", [])
     if not isinstance(entries, list):
@@ -546,14 +550,16 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         value = entry.get("src") if isinstance(entry, dict) else None
         if not isinstance(value, str):
             raise ValueError(f"/sourceBin/{index}/src must be a local relative path")
-        basename = template_path(value).name
+        path = template_path(value)
+        basename = path.name
         key = basename_key(basename)
         if key in seen:
             raise ValueError(f"duplicate template source basename {basename!r}")
-        if key not in companions:
-            raise ValueError(f"missing template companion {basename!r}; restore it and retry")
+        companion = companions.get(basename_key(path.as_posix()))
+        if companion is None:
+            raise ValueError(f"missing template companion {str(path)!r}; restore it and retry")
         seen.add(key)
-        entry["src"] = f"./media/{Path(companions[key]).name}"
+        entry["src"] = f"./media/{Path(companion).name}"
 
     encoded = project.encode_document(doc)
     sha256 = project.digest(encoded)

@@ -109,9 +109,9 @@ end run
 
 on adoptProject(requestedPath, editorPath, outputPath)
   set recovery to "Follow Serialized native work and stability in references/native-verification.md before retrying"
-  my requireNewOutput(outputPath)
   set expectedURL to current application's NSURL's fileURLWithPath:requestedPath
   set expectedPath to (expectedURL's URLByResolvingSymlinksInPath()'s |path|()) as text
+  set savePath to my requireNewOutput(outputPath, expectedPath)
   my preflightAdoption(expectedPath, editorPath)
   try
     using terms from application "Camtasia"
@@ -131,9 +131,11 @@ on adoptProject(requestedPath, editorPath, outputPath)
         delay 8
         set documentURL to my adoptionDocument(expectedPath, editorPath)
         if documentURL is missing value then error "The template-derived project is no longer open. " & recovery
-        my requireNewOutput(outputPath)
+        considering case
+          if my requireNewOutput(outputPath, expectedPath) is not savePath then error "Adopt output location changed. " & recovery
+        end considering
         tell application editorPath
-          save (first document whose path is documentURL) in (POSIX file outputPath)
+          save (first document whose path is documentURL) in (POSIX file savePath)
         end tell
         my discardPath(requestedPath, expectedPath, editorPath)
       end timeout
@@ -142,7 +144,7 @@ on adoptProject(requestedPath, editorPath, outputPath)
     if errorNumber is -1712 then error ("Camtasia adopt timed out. " & recovery) number errorNumber
     error errorText number errorNumber
   end try
-  return outputPath
+  return savePath
 end adoptProject
 
 on preflightAdoption(projectPath, editorPath)
@@ -194,10 +196,29 @@ on adoptionDocument(expectedPath, editorPath)
   return documentURL
 end adoptionDocument
 
-on requireNewOutput(outputPath)
-  set quotedPath to quoted form of outputPath
+on requireNewOutput(outputPath, stagedPath)
+  set requestedOutput to current application's NSString's stringWithString:outputPath
+  set outputName to (requestedOutput's lastPathComponent()) as text
+  ignoring case
+    if outputName does not end with ".cmproj" then error "Adopt requires a new .cmproj output path"
+  end ignoring
+  set parentPath to (requestedOutput's stringByDeletingLastPathComponent()) as text
+  if parentPath does not start with "/" then set parentPath to "./" & parentPath
+  -- Resolve the existing parent physically, leaving the new basename untouched.
+  set canonicalParent to do shell script "CDPATH=; cd -P -- " & quoted form of parentPath & " && printf '%s' \"$PWD\"" without altering line endings
+  set ancestor to current application's NSString's stringWithString:canonicalParent
+  set canonicalOutput to (ancestor's stringByAppendingPathComponent:outputName) as text
+  ignoring case
+    repeat while (ancestor as text) is not "/"
+      if (ancestor as text) is stagedPath then error "Adopt output must be outside the staged project. Choose a separate .cmproj path"
+      if ((ancestor's pathExtension()) as text) is "cmproj" then error "Adopt output must be outside existing .cmproj bundles. Choose a separate .cmproj path"
+      set ancestor to ancestor's stringByDeletingLastPathComponent()
+    end repeat
+  end ignoring
+  set quotedPath to quoted form of canonicalOutput
   do shell script "if [ -e " & quotedPath & " ] || [ -L " & quotedPath & " ]; then echo occupied; fi"
   if result is "occupied" then error "Adopt output already exists. Choose a new .cmproj path"
+  return canonicalOutput
 end requireNewOutput
 
 on discardPath(requestedPath, expectedPath, editorPath)
