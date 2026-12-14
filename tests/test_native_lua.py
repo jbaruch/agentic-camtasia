@@ -1343,9 +1343,9 @@ class CommandTests(unittest.TestCase):
 
     def test_import_autosave_cleanup_scopes_removal_and_preserves_failed_candidates(self) -> None:
         take = self.structural_source("take.mov", 1, 0)
-        art = self.structural_source("art.svg", 2, 1)
+        art = self.structural_source("media.mp4", 2, 0)
         original = saved_media(3, 0, TICKS, _type="VMFile", src=1)
-        placed = saved_media(4, TICKS, 3 * TICKS, _type="IMFile", src=2)
+        placed = saved_media(4, TICKS, 3 * TICKS, _type="VMFile", src=2)
         before = document([original]) | {"sourceBin": [take]}
         saved = document([original, placed]) | {"sourceBin": [take, art]}
         self.project.write_text(json.dumps(before))
@@ -1356,6 +1356,8 @@ class CommandTests(unittest.TestCase):
         )
         for case, error in (
             ("success", ""),
+            ("mismatch", ""),
+            ("symlink-parent", ""),
             ("close", "did not confirm that all documents are closed"),
             ("pid", "editor PID is unverified"),
             ("ownership", "Cannot verify ownership"),
@@ -1367,19 +1369,49 @@ class CommandTests(unittest.TestCase):
                 autosaves = self.root / case
                 autosaves.mkdir()
                 output = self.root / f"{case}.tscproj"
-                (autosaves / old).write_text(json.dumps(saved))
+                alias = self.root / f"{case}-media-root"
+                alias.symlink_to(self.root, target_is_directory=True)
+                snapshot_saved = saved | {
+                    "sourceBin": [
+                        art | {"src": ".././media.mp4"},
+                        take | {"src": f"../{alias.name}/take.mov"},
+                    ]
+                }
+                mismatched = snapshot_saved | {
+                    "sourceBin": [
+                        art | {"src": "../different/media.mp4"},
+                        take | {"src": "../take.mov"},
+                    ]
+                }
+                if case == "symlink-parent":
+                    # Lexically this is ../media.mp4, but '..' applies after the link: elsewhere/media.mp4.
+                    deep = self.root / "elsewhere" / "deep"
+                    deep.mkdir(parents=True)
+                    link = self.root / f"{case}-deep"
+                    link.symlink_to(deep, target_is_directory=True)
+                    mismatched = snapshot_saved | {
+                        "sourceBin": [
+                            art | {"src": f"../{link.name}/../media.mp4"},
+                            take | {"src": "../take.mov"},
+                        ]
+                    }
+                (autosaves / old).write_text(json.dumps(snapshot_saved))
                 retained = sorted([other_sources, other_pid, bad_name])
                 iterdir = Path.iterdir
                 unlink = Path.unlink
 
                 def save(candidate, _body, _save, _app, _timeout):
                     candidate.write_text(json.dumps(saved))
-                    (autosaves / owned).write_text(json.dumps(saved | {"sourceBin": [art, take]}))
-                    (autosaves / other_sources).write_text(
-                        "{bad json" if case == "ownership" else json.dumps(before)
+                    (autosaves / owned).write_text(
+                        json.dumps(
+                            mismatched if case in ("mismatch", "symlink-parent") else snapshot_saved
+                        )
                     )
-                    (autosaves / other_pid).write_text(json.dumps(saved))
-                    (autosaves / bad_name).write_text(json.dumps(saved))
+                    (autosaves / other_sources).write_text(
+                        "{bad json" if case == "ownership" else json.dumps(mismatched)
+                    )
+                    (autosaves / other_pid).write_text(json.dumps(snapshot_saved))
+                    (autosaves / bad_name).write_text(json.dumps(snapshot_saved))
                     if case == "save":
                         raise ValueError(error)
                     return {"after": {"start": TICKS, "duration": 3 * TICKS}}, {
@@ -1413,16 +1445,22 @@ class CommandTests(unittest.TestCase):
                         "--duration",
                         "3",
                         "--media",
-                        str(self.root / "art.svg"),
+                        str(self.root / "media.mp4"),
                         "--output",
                         str(output),
                     )
                 self.assertEqual(json.loads(output.read_text()), saved)
                 remaining = {old, *retained}
-                if case == "success":
+                if case in ("success", "mismatch", "symlink-parent"):
                     self.assertEqual(code, 0, report)
                     state.assert_called_once_with("empty", output, {"pid": 7})
-                    self.assertEqual(report["autosaveRemoved"], [owned])
+                    self.assertTrue(report["ok"])
+                    if case != "success":
+                        remaining.add(owned)
+                        retained = sorted([owned, *retained])
+                    self.assertEqual(
+                        report["autosaveRemoved"], [owned] if case == "success" else []
+                    )
                     self.assertEqual(report["autosaveRetained"], retained)
                 else:
                     remaining.add(owned)
@@ -2112,10 +2150,11 @@ class CommandTests(unittest.TestCase):
                 saved_media(9, _type="Group", tracks=children, **timing)
             )
             path.write_text(json.dumps(saved))
-            snapshot(owned, sources[::-1])
-            snapshot(other_sources, [{"id": 20, "src": "other.png"}])
-            snapshot(other_pid, sources)
-            snapshot(bad_name, sources)
+            snapshot_rows = [row | {"src": "../" + str(row["src"])} for row in sources]
+            snapshot(owned, snapshot_rows[::-1])
+            snapshot(other_sources, [{"id": 20, "src": "../other.png"}])
+            snapshot(other_pid, snapshot_rows)
+            snapshot(bad_name, snapshot_rows)
             (autosaves / bad_json).write_text("{not json")
             return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
 
@@ -2182,8 +2221,9 @@ class CommandTests(unittest.TestCase):
                     )
                     project.scene_tracks(saved)[0][0]["medias"].append(group)
                     path.write_text(json.dumps(saved))
+                    snapshot = saved | {"sourceBin": [{"id": 20, "src": "../picture.png"}]}
                     for name in names:
-                        (autosaves / name).write_text(json.dumps(saved))
+                        (autosaves / name).write_text(json.dumps(snapshot))
                     if failure in malformed:
                         (autosaves / names[1]).write_text(malformed[failure])
                     return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
