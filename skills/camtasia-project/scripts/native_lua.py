@@ -1414,25 +1414,8 @@ def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) ->
     asset_rate = project.number(source.get("editRate"))
     if asset_rate <= 0 or rate <= 0:
         raise ValueError("use positive project and asset edit rates")
-    scenes = project.scene_tracks(source)
-    if len(scenes) != 1:
-        raise ValueError(f"{asset}: select a Library asset with one scene")
-    end = Fraction(0)
-    for asset_track in scenes[0]:
-        medias = asset_track.get("medias", [])
-        if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
-            raise ValueError(f"{asset}: expected a list of clip objects on each lane")
-        for media in medias:
-            clip_start = project.number(media.get("start"))
-            clip_duration = project.number(media.get("duration"))
-            if clip_start < 0 or clip_duration <= 0:
-                raise ValueError(
-                    f"{asset}: asset clips need nonnegative starts and positive durations"
-                )
-            end = max(end, clip_start + clip_duration)
+    end = project.asset_timeline_end(source, asset)
     duration = whole_ticks(end / asset_rate, rate, "asset duration")
-    if not duration:
-        raise ValueError(f"{asset}: the asset timeline contains no timed clips")
 
     planned = {"_type": "Group", "start": start, "duration": duration}
     count = clear_insertion(doc, track, planned, lane, "the Library asset")

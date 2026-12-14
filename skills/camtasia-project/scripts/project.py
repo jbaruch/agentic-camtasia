@@ -167,18 +167,25 @@ def pointer(path: str, key: Any) -> str:
 def nonfinite_errors(doc: dict[str, Any]) -> list[str]:
     """Reject nonfinite numbers; scope the observed large native LUFS literal.
 
-    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS can
-    contain NATIVE_LUFS_LITERAL. This finite decimal overflows a float parser.
+    Native audio metadata from the builds in NATIVE_LUFS_BUILD_FORMATS and
+    format-10 Camtasia assets can contain NATIVE_LUFS_LITERAL. This finite
+    decimal overflows a float parser.
     All literal infinities and other numeric overflow remain invalid.
     """
     allowed: set[str] = set()
     sources = doc.get("sourceBin")
-    if any(
+    native_asset = (
+        doc.get("version") == "10.0"
+        and doc.get("clientName") == "Camtasia"
+        and "authoringClientName" not in doc
+    )
+    native_project = any(
         doc.get("version") == format_version
         and doc.get("authoringClientName")
         == {"name": "Camtasia", "platform": "Mac", "version": build}
         for build, format_version in NATIVE_LUFS_BUILD_FORMATS.items()
-    ) and isinstance(sources, list):
+    )
+    if (native_asset or native_project) and isinstance(sources, list):
         for index, source in enumerate(sources):
             tracks = source.get("sourceTracks") if isinstance(source, dict) else None
             if not isinstance(tracks, list):
@@ -267,6 +274,28 @@ def scene_tracks(doc: dict[str, Any]) -> list[list[dict[str, Any]]]:
         return result
     except (KeyError, TypeError) as exc:
         raise ValueError("expected timeline.sceneTrack.scenes[].csml.tracks") from exc
+
+
+def asset_timeline_end(doc: dict[str, Any], path: Path) -> Fraction:
+    scenes = scene_tracks(doc)
+    if len(scenes) != 1:
+        raise ValueError(f"{path}: select a Library asset with one scene")
+    end = Fraction(0)
+    for track in scenes[0]:
+        medias = track.get("medias", [])
+        if not isinstance(medias, list) or not all(isinstance(m, dict) for m in medias):
+            raise ValueError(f"{path}: expected a list of clip objects on each lane")
+        for media in medias:
+            start = number(media.get("start"))
+            duration = number(media.get("duration"))
+            if start < 0 or duration <= 0:
+                raise ValueError(
+                    f"{path}: asset clips need nonnegative starts and positive durations"
+                )
+            end = max(end, start + duration)
+    if not end:
+        raise ValueError(f"{path}: the asset timeline contains no timed clips")
+    return end
 
 
 def selected_track(doc: dict[str, Any], selector: str) -> dict[str, Any]:
