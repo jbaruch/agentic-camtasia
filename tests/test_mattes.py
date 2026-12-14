@@ -74,6 +74,111 @@ def curve_fixture(linked: bool = False) -> dict:
 
 
 class MatteCurveTests(unittest.TestCase):
+    def test_point_spec_is_refused_without_staging_a_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "project.json"
+            original = project.encode_document(curve_fixture())
+            source.write_bytes(original)
+            spec = Path(directory) / "curve.json"
+            spec.write_text(
+                json.dumps(
+                    dict(schema_version=1, defaultValue=0, segments=[dict(start=0, end=0, value=1)])
+                )
+            )
+            output = Path(directory) / "candidate.json"
+            error = io.StringIO()
+            with patch("sys.stderr", error):
+                status = mattes.main(
+                    [
+                        "set-intensity-curve",
+                        str(source),
+                        "--clip-id",
+                        "3",
+                        "--curve",
+                        str(spec),
+                        "--output",
+                        str(output),
+                    ]
+                )
+            self.assertEqual(status, 1)
+            self.assertIn(
+                "positive-duration intensity interval", json.loads(error.getvalue())["error"]
+            )
+            self.assertFalse(output.exists())
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_grouped_video_stitch_preserves_children_in_matte_composition(self) -> None:
+        doc = curve_fixture()
+        segments = [
+            dict(
+                id=clip_id,
+                _type="VMFile",
+                src=1,
+                trackNumber=0,
+                start=start,
+                duration=2000,
+                mediaStart=start,
+                mediaDuration=2000,
+                scalar=1,
+            )
+            for clip_id, start in ((4, 0), (5, 2000))
+        ]
+        stitched = dict(
+            id=6,
+            _type="StitchedMedia",
+            start=0,
+            duration=4000,
+            mediaStart=0,
+            mediaDuration=4000,
+            scalar=1,
+            medias=segments,
+        )
+        clip(doc).update(
+            id=9,
+            _type="Group",
+            tracks=[
+                dict(matte=0, medias=[dict(id=7, _type="IMFile")]),
+                dict(matte=0, medias=[stitched]),
+            ],
+        )
+        spec = dict(
+            schema_version=2,
+            defaultValue=0,
+            segments=[dict(start=1, end=3, value=1, easing="exponential")],
+        )
+        curved = mattes.edit_intensity_curve(doc, 6, spec)
+        composed = mattes.edit_composition(
+            curved,
+            dict(
+                schema_version=1,
+                media=[dict(clipId=6, mode="luminosity-invert")],
+                tracks=[dict(groupId=9, track=1, mode="alpha")],
+            ),
+        )
+        track = clip(composed)["tracks"][1]
+        self.assertEqual(track["matte"], 1)
+        effect = track["medias"][0].pop("effects")[0]
+        self.assertEqual(effect["parameters"]["matteMode"], 4)
+        self.assertEqual(
+            effect["parameters"]["intensity"]["keyframes"],
+            [dict(time=1000, endTime=3000, duration=2000, value=1.0, interp="eioe")],
+        )
+        track["matte"] = 0
+        self.assertEqual(composed, doc)
+
+    def test_audio_only_stitch_is_refused_for_media_and_curve_edits(self) -> None:
+        doc = curve_fixture()
+        clip(doc).update(
+            _type="StitchedMedia",
+            medias=[dict(id=4, _type="AMFile"), dict(id=5, _type="AMFile")],
+        )
+        before = copy.deepcopy(doc)
+        with self.assertRaisesRegex(ValueError, "audio-only stitch"):
+            mattes.edit_media(doc, 3, mode="alpha")
+        with self.assertRaisesRegex(ValueError, "audio-only stitch"):
+            mattes.edit_intensity_curve(doc, 3, curve_spec())
+        self.assertEqual(doc, before)
+
     def test_v2_easing_compiles_each_interval_with_fixed_native_codes(self) -> None:
         spec = {
             "schema_version": 2,
