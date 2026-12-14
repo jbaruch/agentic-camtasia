@@ -1237,7 +1237,7 @@ class CommandTests(unittest.TestCase):
             "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
             "effectApplied": "none",
         }
-        clips[1]["mediaDuration"] = 1
+        clips[1].update(mediaDuration=1, trimStartSum=1)
         clips[2]["mediaStart"] = 2 * TICKS
         outside = saved_media(7, 7 * TICKS, TICKS)
         before = document([*clips, outside]) | {"sourceBin": sources}
@@ -1268,6 +1268,32 @@ class CommandTests(unittest.TestCase):
         code, report = self.structural_edit(before, after, *args)
         self.assertEqual(code, 1, report)
         self.assertIn("saved child differs", report["error"])
+
+    def test_group_refuses_non_neutral_image_trim_before_session(self) -> None:
+        source = self.structural_source("art.svg", 1, 1)
+        clip = saved_media(2, 0, TICKS, _type="IMFile", src=1) | {"mediaDuration": 1}
+        output = self.root / "candidate.tscproj"
+        for trim, offset in ((2, 0), (-1, 0), (True, 0), (1, TICKS)):
+            with self.subTest(trim=trim, offset=offset):
+                image = clip | {"trimStartSum": trim, "mediaStart": offset}
+                self.project.write_text(json.dumps(document([image]) | {"sourceBin": [source]}))
+                with patch.object(native_lua, "session") as session:
+                    code, report = self.run_main(
+                        "group",
+                        str(self.project),
+                        "--track",
+                        "1",
+                        "--start",
+                        "0",
+                        "--duration",
+                        "1",
+                        "--output",
+                        str(output),
+                    )
+                self.assertEqual(code, 1, report)
+                self.assertIn("recreatable file clips", report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
 
     def test_group_uses_a_native_float_canvas_size(self) -> None:
         doc = document([]) | {"width": 1920.0, "height": 1080.0}

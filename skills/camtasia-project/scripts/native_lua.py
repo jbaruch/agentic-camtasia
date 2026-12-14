@@ -1182,9 +1182,14 @@ def group_selection(doc: dict[str, Any], args: argparse.Namespace) -> list[dict[
         length = clip_ticks(item, "duration")
         offset = clip_ticks(item, "mediaStart")
         source_duration = clip_ticks(item, "mediaDuration")
+        # Camtasia 2027.0.2 saves plain images with trimStartSum set to 1.
+        image_trim = item.get("trimStartSum", 0)
         if (
             project.number(item.get("scalar")) != 1
-            or (row["type"] == "IMFile" and (offset != 0 or item.get("trimStartSum", 0) != 0))
+            or (
+                row["type"] == "IMFile"
+                and (offset != 0 or image_trim is True or image_trim not in (0, 1))
+            )
             or (row["type"] != "IMFile" and source_duration != length)
             or item.get("trackNumber", 0) != 0
         ):
