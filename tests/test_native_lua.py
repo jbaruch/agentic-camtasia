@@ -1398,7 +1398,9 @@ class CommandTests(unittest.TestCase):
                 def save(candidate, _body, _save, _app, _timeout):
                     candidate.write_text(json.dumps(saved))
                     (autosaves / owned).write_text(
-                        json.dumps(mismatched if case in ("mismatch", "symlink-parent") else snapshot_saved)
+                        json.dumps(
+                            mismatched if case in ("mismatch", "symlink-parent") else snapshot_saved
+                        )
                     )
                     (autosaves / other_sources).write_text(
                         "{bad json" if case == "ownership" else json.dumps(mismatched)
