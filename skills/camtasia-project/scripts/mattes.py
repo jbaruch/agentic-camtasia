@@ -26,7 +26,9 @@ do not infer a lower-track count or flatten typed intensity/animated parameters.
 Track mode lives in timeline.trackAttributes for the observed single scene,
 or in a selected Group.tracks entry. Track indices are zero-based storage
 positions, not displayed track numbers. Group IDs may select nested Groups.
-Track modes and per-media effects are separate controls and may compound.
+Track modes and per-media effects are separate controls. In the native
+2027.0.2 test of a stitched owner with both set, the media matte governed the
+render; do not expect the two to compound.
 set-composition stages both kinds together in one candidate. Its input is a
 schema_version 1 object with nonempty media and tracks lists. Each media item
 has clipId and at least one explicit control accepted by edit_composition's
