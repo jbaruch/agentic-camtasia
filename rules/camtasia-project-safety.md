@@ -27,3 +27,14 @@ description: Ownership and preservation when working with Camtasia projects
 - Protect narration and its source entries during visual passes.
 - Keep a new project in a separate bundle built from a working template of the target editor version.
 - Do not copy private recordings or absolute personal paths into reusable plugin examples.
+
+### Template adoption
+
+Narrow exception for cross-build template copies under the
+[2026-12-13 operator decision](../AGENTS.md#release-scope).
+
+1. Use an agent-created bundle staged by `bundles.py template`.
+2. Use `native_lua.applescript adopt` in verified Camtasia Mac 2027.0.2 (build 2027.147).
+3. Save to a new output bundle.
+
+The target-version requirement applies in every other case, including user projects.

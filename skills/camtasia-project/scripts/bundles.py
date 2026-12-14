@@ -29,11 +29,19 @@ Stages require macOS project.ensure_closed ownership checks, an unchanged
 project hash and stable source/companion content. Work happens in
 a disposable sibling directory before publication. An identical complete output
 is a no-op; aliases, nested outputs and different occupied outputs refuse.
-There is no continuity-state file. Stdout schema_version 1 owner camtasia-bundles
+Stdout schema_version 1 owner camtasia-bundles
 contains projectSha256, svgDependenciesSha256, the live source manifest,
 companion hashes and limits;
 stage adds output, candidateSha256, written and a destination source manifest.
 Stage rechecks the live files and document ownership.
+template TEMPLATE --output NEW.cmproj copies an installed template directory
+or .camtemplate ZIP into a new bundle and rewrites local source paths.
+Stdout reports output, candidateSha256, written and nativeVerified. Use the
+native adopt action to save an editable Mac 2027.0.2 copy.
+The template command owns the bundle-root .agentic-template.json marker.
+Schema 1 contains schema_version, template Id and Name (null when absent),
+and projectSha256, the SHA-256 of the staged project.tscproj bytes. Adopt
+requires a matching marker and project. Restage to refresh either file.
 allSourcesBundled is source-bin containment, not full dependency closure. Fonts,
 other SVG/Lottie resources, installation assets and licenses require their own checks.
 No input is changed. nativeVerified is always false; save/reopen, relocate with
@@ -56,7 +64,7 @@ import errno
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
@@ -65,6 +73,8 @@ import sys
 import tempfile
 from typing import Any
 import unicodedata
+import zipfile
+import zlib
 
 import lottie_images
 import project
@@ -453,6 +463,150 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
     return dict(ok=True, asset=str(output), assetproj=str(output / filename), sources=copies)
 
 
+def template_path(value: str) -> PurePosixPath:
+    normalized = value.replace("\\", "/")
+    path = PurePosixPath(normalized)
+    if (
+        not path.name
+        or normalized.endswith("/")
+        or path.is_absolute()
+        or ".." in path.parts
+        or "\0" in value
+        or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", normalized)
+    ):
+        raise ValueError(f"unsafe template path {value!r}; use local relative paths")
+    return path
+
+
+def unpack_template(source: Path, root: Path) -> None:
+    with zipfile.ZipFile(source) as archive:
+        for member in archive.infolist():
+            name = member.orig_filename.removesuffix("/")
+            target = root / template_path(name)
+            kind = stat.S_IFMT(member.external_attr >> 16)
+            if kind not in (0, stat.S_IFREG, stat.S_IFDIR) or member.flag_bits & 1:
+                raise ValueError(f"select a template ZIP with regular unencrypted files: {name!r}")
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as inp, target.open("xb") as out:
+                    shutil.copyfileobj(inp, out)
+
+
+def rename_new_bundle(source: Path, output: Path) -> None:
+    """Publish a complete directory with the host's exclusive rename."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        result = libc.renamex_np(
+            os.fsencode(source), os.fsencode(output), 0x00000004
+        )  # RENAME_EXCL
+    elif sys.platform == "linux":
+        result = libc.renameat2(
+            -100, os.fsencode(source), -100, os.fsencode(output), 1
+        )  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise ValueError("use macOS or Linux for exclusive bundle publication")
+    if result != 0:
+        code = ctypes.get_errno()
+        if code == errno.EEXIST:
+            raise FileExistsError("output already exists; choose a new .cmproj path")
+        raise OSError(code, os.strerror(code), output)
+
+
+def template_path_key(path: PurePosixPath) -> str:
+    return unicodedata.normalize("NFC", path.as_posix()).casefold()
+
+
+def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
+    _, files = tree(root)
+    templates = [name for name in files if Path(name).suffix.lower() == ".tsctemplate"]
+    if len(templates) != 1 or Path(templates[0]).parent != Path("."):
+        raise ValueError("select a template with exactly one top-level .tsctemplate file")
+    template = templates[0]
+    doc, _ = project.load(root / template)
+    if doc.get("version") != "10.0":
+        raise ValueError("select a format 10.0 template")
+    info_path = "templateInfo.json"
+    info = project.load(root / info_path)[0] if info_path in files else {}
+    metadata = {template, info_path, f"{Path(template).stem}_Template_Preview.png"}
+    companions = {}
+    for name in files.keys() - metadata:
+        path = template_path(name)
+        if path.as_posix() != name:
+            raise ValueError(f"unsafe template companion path {name!r}; use POSIX filenames")
+        key = template_path_key(path)
+        if key in companions:
+            raise ValueError(f"ambiguous template companion path {name!r}; rename one companion")
+        companions[key] = name
+
+    entries = doc.get("sourceBin", [])
+    if not isinstance(entries, list):
+        raise ValueError("select a template with a sourceBin array")
+    for index, entry in enumerate(entries):
+        value = entry.get("src") if isinstance(entry, dict) else None
+        if not isinstance(value, str):
+            raise ValueError(f"/sourceBin/{index}/src must be a local relative path")
+        path = template_path(value)
+        companion = companions.get(template_path_key(path))
+        if companion is None:
+            raise ValueError(f"missing template companion {str(path)!r}; restore it and retry")
+        entry["src"] = f"./media/{companion}"
+
+    encoded = project.encode_document(doc)
+    sha256 = project.digest(encoded)
+    marker = dict(schema_version=1, Id=info.get("Id"), Name=info.get("Name"), projectSha256=sha256)
+    with tempfile.TemporaryDirectory(prefix=".camtasia-template-", dir=output.parent) as folder:
+        temporary = Path(folder)
+        media = temporary / "media"
+        media.mkdir()
+        for name in companions.values():
+            target = media / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            copy_snapshot(root / name, target, files[name])
+        (temporary / "project.tscproj").write_bytes(encoded)
+        validation = project.validate(doc, temporary)
+        if not validation["ok"]:
+            errors = "\n".join(validation["errors"])
+            raise ValueError(f"repair template validation errors before staging:\n{errors}")
+        (temporary / ".agentic-template.json").write_text(json.dumps(marker), encoding="utf-8")
+        rename_new_bundle(temporary, output)
+    return dict(
+        schema_version=1,
+        owner="camtasia-bundles",
+        ok=True,
+        output=str(output),
+        candidateSha256=sha256,
+        written=True,
+        nativeVerified=False,
+    )
+
+
+def create_from_template(source: Path, output: Path) -> dict[str, Any]:
+    if output.suffix.lower() != ".cmproj":
+        raise ValueError("choose a new .cmproj output")
+    output = output.parent.resolve(strict=True) / output.name
+    if any(parent.suffix.lower() == ".cmproj" for parent in output.parents):
+        raise ValueError("choose an output outside existing .cmproj bundles")
+    if os.path.lexists(output):
+        raise ValueError("output already exists; choose a new .cmproj path")
+    if source.is_symlink():
+        raise ValueError("select a nonsymlink template directory or .camtemplate ZIP")
+    source = source.resolve(strict=True)
+    if source.is_dir():
+        if output.is_relative_to(source) or any(
+            os.path.samefile(source, parent) for parent in output.parents
+        ):
+            raise ValueError("choose an output outside the template")
+        return write_template_bundle(source, output)
+    if source.suffix.lower() != ".camtemplate" or not source.is_file():
+        raise ValueError("select a template directory or .camtemplate ZIP")
+    with tempfile.TemporaryDirectory(prefix="camtasia-template-") as folder:
+        root = Path(folder)
+        unpack_template(source, root)
+        return write_template_bundle(root, output)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -469,10 +623,15 @@ def main(argv: list[str] | None = None) -> int:
     asset.add_argument("--expected-sha256", required=True)
     asset.add_argument("--name", required=True)
     asset.add_argument("--output", type=Path, required=True)
+    template = commands.add_parser("template")
+    template.add_argument("template", type=Path)
+    template.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "inspect":
             result = inspect_bundle(args.project)[2]
+        elif args.command == "template":
+            result = create_from_template(args.template, args.output)
         elif args.command == "stage":
             result = stage_bundle(
                 args.project,
@@ -485,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
             result = build_asset(args.project, args.output, args.expected_sha256, args.name)
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
-    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile, zlib.error) as exc:
         print(
             json.dumps(
                 dict(

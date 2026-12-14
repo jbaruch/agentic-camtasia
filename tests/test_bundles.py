@@ -11,6 +11,8 @@ import stat
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
+import zipfile
 
 from test_captions import fixture
 from test_lottie_images import png
@@ -19,6 +21,210 @@ from test_svg_images import svg, uri
 import bundles
 import export
 import project
+
+
+class TemplateTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.template = self.root / "Installed template"
+        self.template.mkdir()
+        self.definition = self.template / "ID.tsctemplate"
+        self.output = self.root / "New.cmproj"
+        self.doc = fixture("audio")
+        self.doc["authoringClientName"] = {"platform": "Windows", "version": "2026.0.0"}
+        self.doc["sourceBin"][0]["src"] = r".\source.wav"
+        other = copy.deepcopy(self.doc["sourceBin"][0])
+        other.update(id=9, src="./nested/SOURCE.wav")
+        self.doc["sourceBin"].append(other)
+        self.save()
+        (self.template / "templateInfo.json").write_text('{"Id":"ID","Name":"Starter template"}')
+        (self.template / "ID_Template_Preview.png").write_bytes(b"preview")
+        (self.template / "source.wav").write_bytes(b"audio")
+        (self.template / "nested").mkdir()
+        (self.template / "nested/source.wav").write_bytes(b"support")
+        (self.template / "extra.txt").write_bytes(b"unreferenced companion")
+
+    def save(self):
+        self.definition.write_bytes(project.encode_document(self.doc).replace(b"\n", b"\r\n"))
+
+    def archive(self, member=None):
+        path = self.root / "Package.camtemplate"
+        with zipfile.ZipFile(path, "w") as archive:
+            for source in sorted(self.template.rglob("*")):
+                archive.write(source, source.relative_to(self.template))
+            if member is not None:
+                archive.writestr(member, b"unsafe")
+        return path
+
+    def command(self, source=None, output=None):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            result = bundles.main(
+                ["template", str(source or self.template), "--output", str(output or self.output)]
+            )
+        return result, stdout.getvalue(), stderr.getvalue()
+
+    def test_installed_and_zipped_templates_produce_independent_new_bundles(self):
+        archive = self.archive()
+        before = bundles.tree(self.template)
+        zip_bytes = archive.read_bytes()
+        expected = copy.deepcopy(self.doc)
+        expected["sourceBin"][0]["src"] = "./media/source.wav"
+        expected["sourceBin"][1]["src"] = "./media/nested/source.wav"
+        for index, source in enumerate((self.template, archive)):
+            with self.subTest(source=source):
+                output = self.root / f"Project-{index}.cmproj"
+                result, stdout, stderr = self.command(source, output)
+                self.assertEqual((result, stderr), (0, ""))
+                candidate, raw = project.load(output)
+                report = json.loads(stdout)
+                self.assertTrue(report["ok"])
+                self.assertFalse(report["nativeVerified"])
+                self.assertEqual(report["output"], str(output))
+                self.assertEqual(report["candidateSha256"], project.digest(raw))
+                self.assertEqual(
+                    json.loads((output / ".agentic-template.json").read_text()),
+                    {
+                        "schema_version": 1,
+                        "Id": "ID",
+                        "Name": "Starter template",
+                        "projectSha256": project.digest(raw),
+                    },
+                )
+                self.assertEqual(candidate, expected)
+                self.assertTrue(project.validate(candidate, output)["ok"])
+                self.assertEqual(
+                    {
+                        file.relative_to(output / "media").as_posix(): file.read_bytes()
+                        for file in (output / "media").rglob("*")
+                        if file.is_file()
+                    },
+                    {
+                        "source.wav": b"audio",
+                        "nested/source.wav": b"support",
+                        "extra.txt": b"unreferenced companion",
+                    },
+                )
+                (output / "media/source.wav").write_bytes(b"changed copy")
+        self.assertEqual(bundles.tree(self.template), before)
+        self.assertEqual(archive.read_bytes(), zip_bytes)
+
+    def test_nested_svg_reference_resolves_in_staged_bundle(self):
+        vector = svg(b"../images/pic.png")
+        image = png()
+        (self.template / "nested/vector.svg").write_bytes(vector)
+        (self.template / "images").mkdir()
+        (self.template / "images/pic.png").write_bytes(image)
+        self.doc["sourceBin"][1]["src"] = "./nested/vector.svg"
+        self.save()
+
+        result, _, stderr = self.command()
+        self.assertEqual((result, stderr), (0, ""))
+        candidate, _ = project.load(self.output)
+        src = candidate["sourceBin"][1]["src"]
+        self.assertEqual(src, "./media/nested/vector.svg")
+        staged_svg = self.output / src
+        self.assertEqual(staged_svg.read_bytes(), vector)
+        element = ElementTree.fromstring(staged_svg.read_bytes()).find(
+            ".//{http://www.w3.org/2000/svg}image"
+        )
+        assert element is not None
+        href = element.attrib["{http://www.w3.org/1999/xlink}href"]
+        self.assertEqual((staged_svg.parent / href).read_bytes(), image)
+
+    def assert_refusal(self, message, source=None):
+        result, stdout, stderr = self.command(source)
+        self.assertEqual((result, stdout), (1, ""))
+        self.assertIn(message, json.loads(stderr)["error"])
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.glob(".camtasia-template-*")), [])
+
+    def test_zip_escaping_paths_are_refused(self):
+        for name in (
+            "../outside.wav",
+            "nested/../outside.wav",
+            r"nested\..\outside.wav",
+            "/outside.wav",
+            r"C:\outside.wav",
+            r"\outside.wav",
+        ):
+            with self.subTest(name=name):
+                self.assert_refusal("unsafe template path", self.archive(name))
+
+    def test_invalid_sources_publish_nothing(self):
+        for src, message in (
+            ("https://example.invalid/source.wav", "unsafe template path"),
+            ("file:/source.wav", "unsafe template path"),
+            ("/source.wav", "unsafe template path"),
+            (r"C:\source.wav", "unsafe template path"),
+            (r"\\server\share\source.wav", "unsafe template path"),
+            ("./missing.wav", "missing template companion"),
+        ):
+            with self.subTest(src=src):
+                self.doc["sourceBin"][1]["src"] = src
+                self.save()
+                self.assert_refusal(message)
+
+    def test_other_project_formats_are_refused(self):
+        self.doc["version"] = "9.0"
+        self.save()
+        self.assert_refusal("select a format 10.0 template")
+
+    def test_validation_errors_refuse_publication(self):
+        self.doc["sourceBin"][1]["id"] = self.doc["sourceBin"][0]["id"]
+        self.save()
+        self.assert_refusal("/sourceBin/1/id: missing, noninteger, or duplicate source ID")
+
+    def test_source_does_not_match_a_companion_in_another_directory(self):
+        self.doc["sourceBin"][0]["src"] = r".\missing\source.wav"
+        self.save()
+        self.assert_refusal("missing template companion 'missing/source.wav'")
+
+    def test_multiple_definitions_are_refused(self):
+        (self.template / "second.tsctemplate").write_bytes(self.definition.read_bytes())
+        self.assert_refusal("exactly one")
+
+    def test_existing_output_is_preserved(self):
+        self.output.mkdir()
+        inode = self.output.stat().st_ino
+        result, stdout, stderr = self.command()
+        self.assertEqual((result, stdout), (1, ""))
+        self.assertIn("output already exists", json.loads(stderr)["error"])
+        self.assertEqual(self.output.stat().st_ino, inode)
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_zip_output_inside_an_existing_project_bundle_is_refused(self):
+        project_bundle = self.root / "Existing.CMPROJ"
+        nested = project_bundle / "media"
+        nested.mkdir(parents=True)
+        alias = self.root / "alias"
+        alias.symlink_to(nested, target_is_directory=True)
+        archive = self.archive()
+        before = bundles.tree(project_bundle)
+        for parent in (project_bundle, nested, alias):
+            with self.subTest(parent=parent):
+                result, stdout, stderr = self.command(archive, parent / self.output.name)
+                self.assertEqual((result, stdout), (1, ""))
+                self.assertIn("outside existing .cmproj bundles", json.loads(stderr)["error"])
+                self.assertEqual(bundles.tree(project_bundle), before)
+
+    def test_output_created_during_staging_is_preserved(self):
+        copy_file = bundles.copy_snapshot
+        original_output = []
+
+        def copy_and_create(source, target, expected):
+            copy_file(source, target, expected)
+            if not original_output:
+                self.output.mkdir()
+                original_output.append(self.output.stat().st_ino)
+
+        with patch.object(bundles, "copy_snapshot", side_effect=copy_and_create):
+            result, stdout, stderr = self.command()
+        self.assertEqual((result, stdout), (1, ""))
+        self.assertIn("output already exists", json.loads(stderr)["error"])
+        self.assertEqual(self.output.stat().st_ino, original_output[0])
+        self.assertEqual(list(self.output.iterdir()), [])
+        self.assertEqual(list(self.root.glob(".camtasia-template-*")), [])
 
 
 class BundleTests(unittest.TestCase):
