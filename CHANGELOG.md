@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.87.0 — 2026-12-14
+
+- feat(native): accept silent screen recordings in import, hold and stitch (#174)
+
 ## 0.86.0 — 2026-12-14
 
 - feat(captions): set block transition names directly (#172)
