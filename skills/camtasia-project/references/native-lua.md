@@ -317,9 +317,11 @@ divided by the scalar: 3.0 s for 1/2 and 1.5 s for 2 in the probes. Roundtrip
 and export passed, and the held frame matched the mapped source frame (PSNR
 28.4 dB for 1/2 and 28.5 dB for 2, against at most 17.6 dB and 19.1 dB for the
 adjacent frames). Record: [PR #152 verification](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684081668).
-A linked A/V hold was verified on the same build: the held picture matched the
-source frame and the audio continued unchanged through the overlay.
-Record: [linked A/V hold](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684191890).
+Linked A/V holds, unstretched and with scalar 2, were verified on the same
+build: the held picture matched the mapped source frame and the audio
+continued unchanged through the overlay. Records:
+[linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684191890) ·
+[stretched linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684230186).
 
 ## Audio range edits
 
