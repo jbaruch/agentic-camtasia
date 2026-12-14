@@ -1482,12 +1482,13 @@ and audio remain unchanged.
 Use `timeline.py fit-group PROJECT --clip-id GROUP (--canvas | --visible)
 --output CANDIDATE` to stage explicit Group bounds. `--canvas` changes only the
 two size attributes. `--visible` fits static child rectangles and preserves their
-positions, so previously clipped edges may become visible. Use source-backed
-video or images and callouts with explicit dimensions. Audio contributes no bounds.
-Visible fitting refuses unsupported geometry, animation and effects. Apply the
-candidate through the normal project workflow and verify the save and render.
-Native visible-size parity, including caption ink outside the definition box,
-remains a separate render check.
+positions, so previously clipped edges may become visible. It accepts an
+untrimmed, unity-speed Group whose visual children are source-backed video or
+images; audio contributes no bounds. Callouts are refused because their ink can
+extend past the definition box. Visible fitting also refuses unsupported
+geometry, animation and effects. Apply the candidate through the normal project
+workflow and verify the save and render. Images verified natively on Camtasia
+Mac 2027.0.2. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/163#issuecomment-7687120389)
 
 Fourteen four-second exports verify 1,680 active-word frames and eight complete
 decoded RGB/PCM pairs across native UI/helper parity, root/Group inside parity,

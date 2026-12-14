@@ -873,13 +873,7 @@ def static_geometry(clip: dict[str, Any]) -> dict[str, Fraction]:
 
 def child_dimensions(clip: dict[str, Any], doc: dict[str, Any]) -> tuple[Fraction, Fraction]:
     kind = clip.get("_type")
-    if kind == "Callout":
-        definition = clip.get("def", {})
-        if not isinstance(definition, dict) or not {"width", "height"} <= definition.keys():
-            raise ValueError(f"Callout {clip.get('id')}: supply explicit def.width and def.height")
-        return media_replacement.static(definition["width"]), media_replacement.static(
-            definition["height"]
-        )
+    # Callout ink (outlines, shadows) can extend past def.width/height; only media rectangles are verified.
     if kind not in {"VMFile", "IMFile"}:
         raise ValueError(
             f"child {clip.get('id')}: select a Group without unsupported child kind {kind}"
@@ -930,6 +924,13 @@ def fit_group(doc: dict[str, Any], clip_id: int, *, visible: bool) -> dict[str, 
     result = copy.deepcopy(doc)
     _, group = hotspots.visual_target(result, clip_id, visual_types=frozenset({"Group"}))
     if visible:
+        if (
+            project.number(group.get("mediaStart", 0)) != 0
+            or project.number(group.get("scalar", 1)) != 1
+            or project.number(group.get("mediaDuration", group["duration"]))
+            != project.number(group["duration"])
+        ):
+            raise ValueError("select an untrimmed, unity-speed Group for visible fitting")
         parent = static_geometry(group)
         if any(parent[f"geometryCrop{i}"] for i in range(4)):
             raise ValueError("reset Group crop before visible fitting")

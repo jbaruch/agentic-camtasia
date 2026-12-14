@@ -325,7 +325,13 @@ class TimelineTests(unittest.TestCase):
                 "src": "./qr.png",
                 "rect": [0, 0, 100, 60],
                 "sourceTracks": [{"type": 1, "trackRect": [0, 0, 100, 60]}],
-            }
+            },
+            {
+                "id": 7,
+                "src": "./badge.png",
+                "rect": [0, 0, 41, 20],
+                "sourceTracks": [{"type": 1, "trackRect": [0, 0, 41, 20]}],
+            },
         ]
         image = timeline.new_clip(
             3,
@@ -337,14 +343,11 @@ class TimelineTests(unittest.TestCase):
             translation0={"type": "double", "defaultValue": "121/4", "interp": "eioe"},
             translation1=-5.5,
         )
-        callout = dict(
-            _type="Callout",
-            id=4,
-            start=0,
-            duration=RATE,
-            parameters=dict(translation0=-40, translation1=30),
-            **{"def": {"width": 20.5, "height": 10}},
+        # A second image with a 20.5x10 footprint; callouts are refused for visible fitting.
+        callout = timeline.new_clip(
+            4, dict(stream="image", duration=1, scale=[0.5, 0.5]), doc["sourceBin"][1], RATE
         )
+        callout["parameters"].update(translation0=-40, translation1=30)
         audio = dict(_type="AMFile", id=6, start=0, duration=RATE, parameters={"volume": 0.5})
         group = dict(
             _type="Group",
@@ -408,7 +411,8 @@ class TimelineTests(unittest.TestCase):
             ("keyframes", "remove effects, behaviors and animation"),
             ("animationTracks", "remove effects, behaviors and animation"),
             ("kind", "unsupported child kind"),
-            ("dimensions", "explicit def.width and def.height"),
+            ("callout", "unsupported child kind Callout"),
+            ("trimmed", "untrimmed, unity-speed Group"),
             ("source", "source ID"),
             ("crop", "valid crops"),
             ("precision", "cannot be written exactly"),
@@ -425,8 +429,10 @@ class TimelineTests(unittest.TestCase):
                 elif case == "kind":
                     callout["_type"] = "Group"
                     callout["parameters"]["opacity"] = 0
-                elif case == "dimensions":
-                    del callout["def"]["height"]
+                elif case == "callout":
+                    callout["_type"] = "Callout"
+                elif case == "trimmed":
+                    group.update(mediaStart=RATE // 2, mediaDuration=RATE)
                 elif case == "source":
                     doc["sourceBin"].clear()
                 elif case == "crop":
