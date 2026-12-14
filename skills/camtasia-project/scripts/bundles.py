@@ -51,6 +51,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import ctypes
+import errno
 import hashlib
 import json
 import os
@@ -356,6 +358,26 @@ def portable_svg(source: Path, row: dict[str, Any]) -> bytes:
         raise ValueError(f"{source}: cannot embed SVG PNGs: {exc}") from exc
 
 
+def publish_asset(temporary: Path, output: Path) -> None:
+    """Publish a complete directory without replacing any existing entry."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(temporary), os.fsencode(output)
+    if sys.platform == "darwin":
+        rename_excl = 0x00000004
+        result = libc.renamex_np(src, dst, rename_excl)
+    elif sys.platform == "linux":
+        at_fdcwd = -100
+        rename_noreplace = 1
+        result = libc.renameat2(at_fdcwd, src, at_fdcwd, dst, rename_noreplace)
+    else:
+        raise ValueError("publish the asset on macOS or Linux with exclusive rename support")
+    if result != 0:
+        error = ctypes.get_errno()
+        if error == errno.EEXIST:
+            raise ValueError("output already exists; choose a new .asset path")
+        raise OSError(error, f"cannot publish asset: {os.strerror(error)}", output)
+
+
 def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[str, Any]:
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("supply the inspected project SHA-256")
@@ -416,15 +438,7 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
         project.ensure_closed(target)
         if target.read_bytes() != raw or project.source_manifest(doc, raw, source) != manifest:
             raise ValueError("input project or source files changed; inspect and build again")
-        # Reserve the name without replacing another writer's output.
-        output.mkdir()
-        reserved = output.stat()
-        try:
-            os.replace(temporary, output)
-        except OSError:
-            if output.is_dir() and output.stat().st_ino == reserved.st_ino:
-                output.rmdir()
-            raise
+        publish_asset(temporary, output)
     return dict(ok=True, asset=str(output), assetproj=str(output / filename), sources=copies)
 
 

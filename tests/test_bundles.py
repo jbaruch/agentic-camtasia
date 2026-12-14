@@ -187,6 +187,41 @@ class BundleTests(unittest.TestCase):
         self.assertIn("copy failed", json.loads(stderr)["error"])
         self.assertEqual(set(self.root.iterdir()), before)
 
+    def test_asset_interrupted_at_publication_leaves_no_output(self):
+        output = self.root / "interrupted.asset"
+        before = set(self.root.iterdir())
+
+        def interrupt(temporary, destination):
+            self.assertTrue((temporary / "Editable.assetproj").is_file())
+            self.assertFalse(destination.exists())
+            raise KeyboardInterrupt
+
+        with (
+            patch.object(bundles, "publish_asset", side_effect=interrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.run_asset(output)
+        self.assertEqual(set(self.root.iterdir()), before)
+
+    def test_asset_refuses_to_replace_a_concurrently_created_empty_output(self):
+        output = self.root / "occupied.asset"
+        before = set(self.root.iterdir())
+        publish = bundles.publish_asset
+        occupied = []
+
+        def create_output_then_publish(temporary, destination):
+            destination.mkdir()
+            occupied.append(destination.stat().st_ino)
+            publish(temporary, destination)
+
+        with patch.object(bundles, "publish_asset", side_effect=create_output_then_publish):
+            code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("already exists", json.loads(stderr)["error"])
+        self.assertEqual(output.stat().st_ino, occupied[0])
+        self.assertEqual(list(output.iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), before | {output})
+
     def test_complete_bundle_preserves_unknown_companions_modes_and_internal_references(self):
         before = bundles.tree(self.source)
         report = self.stage()
