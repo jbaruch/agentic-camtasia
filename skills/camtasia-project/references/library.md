@@ -119,7 +119,7 @@ remains unverified (Q8).
 ## Create and export an editable asset
 
 ```bash
-python3 -B "{camtasia_skill_root}/scripts/bundles.py" asset PROJECT --expected-sha256 HASH --name NAME --output DIR.asset
+python3 -B "{camtasia_skill_root}/scripts/bundles.py" asset PROJECT --expected-sha256 HASH --name NAME [--clip-id ID ...] --output DIR.asset
 ```
 
 Use a closed Camtasia Mac 2027.0.2 `.cmproj` and its inspected project SHA-256.
@@ -129,9 +129,12 @@ The command uses the saved timeline and copies local source-bin files beside
 and occupied outputs. Stdout JSON reports `asset`, `assetproj` and `sources`
 with source IDs, relative paths and SHA-256 hashes. Use the reported
 `assetproj` with [`native_lua.py library-insert`](native-lua.md#library-insertion).
-The asset covers source-bin files only. It contains the whole saved
-timeline; to make an asset from part of a project, prepare a closed project
-holding only that part first.
+By default the asset contains the whole saved timeline. Repeat `--clip-id ID`
+to select top-level clips in the single scene. The selection starts at zero,
+keeps lane order and gaps, and copies only referenced source-bin files, including
+those used by nested clips. The command refuses unknown or nested IDs and
+selections with unsafe transition, caption, marker, animation or link
+dependencies. Native insertion of selected assets awaits verification.
 
 The original test selected timeline clips and used
 **Edit → Add Selection To Library**, recording the asset name, destination

@@ -267,7 +267,7 @@ class BundleTests(unittest.TestCase):
         path.write_bytes(content)
         return path
 
-    def run_asset(self, output, *, name="Editable", expected=None):
+    def run_asset(self, output, *, name="Editable", expected=None, clip_ids=()):
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             code = bundles.main(
@@ -280,6 +280,7 @@ class BundleTests(unittest.TestCase):
                     name,
                     "--output",
                     str(output),
+                    *(arg for cid in clip_ids for arg in ("--clip-id", str(cid))),
                 ]
             )
         return code, stdout.getvalue(), stderr.getvalue()
@@ -346,6 +347,126 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(asset["sourceBin"], [])
         self.assertEqual(asset["timeline"], self.doc["timeline"])
         self.assertEqual(list(output.iterdir()), [output / "Editable.assetproj"])
+
+    def test_asset_selection_preserves_lane_and_nested_clocks_and_copies_only_used_sources(self):
+        self.doc = donor_document("callout")
+        original = fixture("linked")
+        linked = project.scene_tracks(original)[0][0]["medias"][0]
+        del linked["audio"]["parameters"]["captions"]
+        for member in (linked, linked["audio"], linked["video"]):
+            member["start"] = 40
+        audio = dict(linked["audio"], id=6, src=8, start=0, duration=15)
+        stitched = dict(
+            id=7,
+            _type="StitchedMedia",
+            start=10,
+            duration=30,
+            medias=[audio, dict(audio, id=11, start=15, mediaStart=15)],
+        )
+        group = dict(
+            id=9,
+            _type="Group",
+            start=60,
+            duration=70,
+            tracks=[dict(trackIndex=0, medias=[stitched])],
+        )
+        tracks = project.scene_tracks(self.doc)[0]
+        for index, track in enumerate(tracks):
+            track["trackIndex"] = index
+        tracks[0]["medias"] = [linked]
+        tracks[2]["medias"].append(group)
+        self.doc["sourceBin"] = [
+            dict(id=1, src="./media/source.wav"),
+            dict(id=8, src="./media/nested.wav"),
+            dict(id=10, src="./missing-unused.wav"),
+        ]
+        (self.source / "media/nested.wav").write_bytes(b"nested audio")
+        self.save()
+        output = self.root / "selection.asset"
+
+        code, stdout, stderr = self.run_asset(output, clip_ids=(9, 3))
+
+        self.assertEqual((code, stderr), (0, ""))
+        asset, _ = project.load(output / "Editable.assetproj")
+        lanes = project.scene_tracks(asset)[0]
+        self.assertEqual([lane["trackIndex"] for lane in lanes], [0, 1, 2])
+        self.assertEqual(lanes[1]["medias"], [])
+        rebased_linked = lanes[0]["medias"][0]
+        self.assertEqual(
+            rebased_linked,
+            dict(
+                linked,
+                start=0,
+                audio=dict(linked["audio"], start=0),
+                video=dict(linked["video"], start=0),
+            ),
+        )
+        self.assertEqual(lanes[2]["medias"], [dict(group, start=20)])
+        self.assertEqual([entry["id"] for entry in asset["sourceBin"]], [1, 8])
+        self.assertEqual([row["sourceId"] for row in json.loads(stdout)["sources"]], [1, 8])
+        self.assertEqual((output / "nested.wav").read_bytes(), b"nested audio")
+        self.assertEqual(
+            (output / "source.wav").read_bytes(), (self.source / "media/source.wav").read_bytes()
+        )
+        self.assertEqual((self.source / "project.tscproj").read_bytes(), self.raw)
+
+    def test_asset_selection_keeps_closed_transition_and_drops_unselected_transition(self):
+        self.doc = donor_document("callout")
+        lane = project.scene_tracks(self.doc)[0][2]
+        clip = lane["medias"][0]
+        duration = clip["duration"]
+        lane["medias"] += [dict(clip, id=cid, start=cid * duration) for cid in (3, 4)]
+        kept = dict(leftMedia=3, rightMedia=4, duration=1)
+        lane["transitions"] = [dict(rightMedia=2, duration=1), kept]
+        self.save()
+        output = self.root / "selection.asset"
+        code, _, stderr = self.run_asset(output, clip_ids=(3, 4))
+        self.assertEqual((code, stderr), (0, ""))
+        asset, _ = project.load(output / "Editable.assetproj")
+        lane = project.scene_tracks(asset)[0][2]
+        self.assertEqual(lane["transitions"], [kept])
+        self.assertEqual([clip["start"] for clip in lane["medias"]], [0, duration])
+
+    def test_asset_selection_refuses_invalid_ids_and_dependencies(self):
+        for case, ids, error in (
+            ("unknown", (99,), "is unknown"),
+            ("nested", (5,), "is nested"),
+            ("transition", (2,), "transition boundary"),
+            ("one-sided transition", (2,), "transition boundary"),
+            ("captions", (2,), "captions"),
+            ("marker", (2,), "markers"),
+            ("animation", (2,), "animation"),
+            ("linked", (2,), "linked clip groups"),
+            ("dangling source", (2,), "dangling source ID"),
+        ):
+            with self.subTest(case=case):
+                self.doc = donor_document("callout")
+                lane = project.scene_tracks(self.doc)[0][2]
+                kept = lane["medias"][0]
+                removed = dict(copy.deepcopy(kept), id=3, start=kept["duration"])
+                lane["medias"].append(removed)
+                if case == "nested":
+                    removed.update(_type="Group", tracks=[dict(medias=[dict(kept, id=5)])])
+                elif case in ("transition", "one-sided transition"):
+                    transition = dict(leftMedia=2, duration=1)
+                    if case == "transition":
+                        transition["rightMedia"] = 3
+                    lane["transitions"] = [transition]
+                elif case in ("captions", "marker"):
+                    key = "captions" if case == "captions" else "toc"
+                    removed["parameters"][key] = dict(keyframes=[dict(time=0, value="cue")])
+                elif case == "animation":
+                    removed["animationTracks"] = dict(visual=[dict(start=0, duration=1)])
+                elif case == "linked":
+                    kept["metadata"] = removed["metadata"] = dict(linkGroup=4)
+                elif case == "dangling source":
+                    kept["src"] = 99
+                self.save()
+                output = self.root / "refused.asset"
+                code, stdout, stderr = self.run_asset(output, clip_ids=ids)
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn(error, json.loads(stderr)["error"])
+                self.assertFalse(output.exists())
 
     def test_asset_refuses_invalid_timeline(self):
         output = self.root / "refused.asset"
