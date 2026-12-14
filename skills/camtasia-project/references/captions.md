@@ -226,11 +226,12 @@ projects remain unchanged during staging; no native preset is distributed.
 
 Use `set-display` with a schema-version-1 spec containing
 `definition.dynamic-caption-block-transition-name` to edit an existing bare
-name directly. On Camtasia Mac 2027.0.2 the name is `""` (None) or any entry
-in Camtasia's transition registry, which `native_lua.py inventory` lists and
-`captions.TRANSITION_NAMES` records. Distinct names render distinct block
-entries. Camtasia keeps an unknown name but renders it as Fade, so it is
-refused: [native record](https://github.com/jbaruch/agentic-camtasia/pull/181#issuecomment-7715988686). See the `set-display` and `copy-block-transition` command
+name directly. On Camtasia Mac 2027.0.2 the name is `""` (None) or one of the
+178 `captions.TRANSITION_NAMES`. A native sweep rendered every transition
+registry name and kept those that differ from both None and the Fade animation
+Camtasia substitutes for an unknown name. `Grow` and `RadialBlur` render as that
+fallback, so they and unknown names are refused:
+[native sweep](https://github.com/jbaruch/agentic-camtasia/pull/181#issuecomment-7716313431). See the `set-display` and `copy-block-transition` command
 contracts in `skills/camtasia-project/scripts/captions.py` for direct choices
 and same-build specimen copying.
 
@@ -241,8 +242,8 @@ None, and native None against the baseline. Every movie retains identical audio.
 Seven inspected frames distinguish initial text movement, reversed movement and
 the longer entry while the rounded panel remains stationary; later frames show
 the second sentence with the expected active words. This specimen does not
-establish transition playback at every sentence boundary or rendering of every
-installed transition in captions.
+establish transition playback at every sentence boundary. The 2027.0.2 native
+sweep linked above covers rendering of each registry transition as a block entry.
 
 Whole-payload comparisons retain source-bin data, recognized-word/cue maps,
 recording and WAV bytes. Native saves change thumbnail caches; the Group also

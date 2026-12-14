@@ -218,8 +218,9 @@ RATE = 705600000
 CLOSED_STYLE_FIELDS = frozenset({"fontName", "fontSize", "foregroundColor", "backgroundColor"})
 CLOSED_FONTS = frozenset({"Arial", "Trebuchet MS", "Verdana"})
 BLOCK_TRANSITION_NAME = "dynamic-caption-block-transition-name"
-# Camtasia Mac 2027.0.2 transition registry (native_lua.py inventory). Dynamic block
-# captions keep any saved string but render an unknown name as Fade, so refuse it.
+# Camtasia Mac 2027.0.2 transition names verified natively as dynamic block-caption
+# transitions: each renders differently from None and from the Fade fallback that an
+# unknown name gets. Grow and RadialBlur are registry names that render as that fallback.
 TRANSITION_NAMES = frozenset(
     {
         "Accordion",
@@ -307,7 +308,6 @@ TRANSITION_NAMES = frozenset(
         "GradientDoor",
         "GradientWipe",
         "GridFlip",
-        "Grow",
         "GrowingSquares",
         "HeartFlips",
         "HeartOffset",
@@ -348,7 +348,6 @@ TRANSITION_NAMES = frozenset(
         "Push",
         "Puzzle",
         "QuarterSplit",
-        "RadialBlur",
         "RadialWipe",
         "RandomBars",
         "RandomDissolve",

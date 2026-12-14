@@ -162,7 +162,19 @@ class CaptionBlockTransitionTests(unittest.TestCase):
     def test_direct_name_refuses_unsupported_values_and_missing_or_nonstring_fields(self):
         doc = fixture()
         before = copy.deepcopy(doc)
-        for choice in ("slideleft", "None", "NoSuchTransition", None, 1, False, [], {}):
+        # Grow and RadialBlur are registry names that render as the unknown-name fallback.
+        for choice in (
+            "slideleft",
+            "None",
+            "NoSuchTransition",
+            "Grow",
+            "RadialBlur",
+            None,
+            1,
+            False,
+            [],
+            {},
+        ):
             with (
                 self.subTest(choice=choice),
                 self.assertRaisesRegex(ValueError, "native transition name"),
