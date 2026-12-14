@@ -49,7 +49,7 @@ prior paths absent, inspect actual media handles and compare native exports.
 Exit 0 inspection/staging success; 1 refusal, unresolved sources or I/O error;
 2 syntax error. --help is human-readable; errors are JSON on stderr.
 
-asset PROJECT --expected-sha256 HASH --name NAME --output DIR.asset builds
+asset PROJECT --expected-sha256 HASH --name NAME [--clip-id ID ...] --output DIR.asset builds
 NAME.assetproj and independent source-bin file copies from a closed project.
 The output must be new. Stdout gives asset, assetproj and sources (sourceId,
 relative path and sha256). Copying covers source-bin files only.
@@ -391,7 +391,148 @@ def publish_asset(temporary: Path, output: Path) -> None:
         raise OSError(error, f"cannot publish asset: {os.strerror(error)}", output)
 
 
-def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[str, Any]:
+def select_asset_clips(doc: dict[str, Any], selected: set[int]) -> None:
+    """Trim a single-scene donor in memory, keeping lane indices and child clocks."""
+    tracks = project.scene_tracks(doc)[0]
+    top = [clip for track in tracks for clip in track.get("medias", [])]
+    timeline = doc["timeline"]
+    paths = project.clip_paths(doc)
+    ids = [node.get("id") for path, node in project.objects(timeline, "/timeline") if path in paths]
+    if any(type(cid) is not int for cid in ids) or len(set(ids)) != len(ids):
+        raise ValueError("repair missing, noninteger or duplicate clip IDs before selecting")
+    top_ids = {clip["id"] for clip in top}
+    for cid in sorted(selected - top_ids):
+        reason = "is nested; select its top-level container" if cid in ids else "is unknown"
+        raise ValueError(f"clip ID {cid} {reason}; use scene-0 top-level IDs from inspection")
+
+    offset = min(project.number(clip["start"]) for clip in top if clip["id"] in selected)
+    removed = top_ids - selected
+    sources = doc.get("sourceBin", [])
+    if not isinstance(sources, list) or any(
+        not isinstance(entry, dict) or type(entry.get("id")) is not int for entry in sources
+    ):
+        raise ValueError("repair the source bin and its numeric IDs before selecting clips")
+
+    # Timeline and lane controls are in the outer clock. Leave clip-local controls
+    # on retained clips, but refuse ambiguous controls that would need remapping.
+    if removed or offset:
+        for owner in [timeline, doc, *tracks]:
+            if any(
+                owner.get(key)
+                for key in ("parameters", "markers", "captions", "animationTracks", "zoomNPan")
+            ):
+                raise ValueError("use the whole timeline or resolve timeline/lane controls first")
+        for _, node in project.objects(doc):
+            if any(
+                node.get(key)
+                for key in (
+                    "linkId",
+                    "linkGroup",
+                    "linkedClips",
+                    "linkedGroup",
+                    "linkedGroups",
+                    "groupId",
+                )
+            ):
+                raise ValueError("use the whole timeline for ambiguous linked clip groups")
+
+        for clip in top:
+            for _, node in project.objects(clip):
+                if node.get("modifier") == "dynamicCaption":
+                    raise ValueError("use the whole timeline to preserve dynamic caption bindings")
+                if clip["id"] in removed and (
+                    node.get("_type") == "Caption"
+                    or any(
+                        node.get(key)
+                        for key in ("captions", "captionData", "toc", "markers", "animationTracks")
+                    )
+                ):
+                    raise ValueError(
+                        f"include clip ID {clip['id']} to preserve its captions, markers or animation"
+                    )
+                hotspot = node.get("hotspot")
+                if (
+                    clip["id"] in selected
+                    and isinstance(hotspot, dict)
+                    and hotspot.get("action") in (1, 3)
+                ):
+                    raise ValueError("use the whole timeline to preserve hotspot destinations")
+
+    for track in tracks:
+        medias = track.get("medias", [])
+        local = {clip["id"]: clip for clip in medias}
+        removed_starts = {project.number(clip["start"]) for clip in medias if clip["id"] in removed}
+        removed_ends = {
+            project.number(clip["start"]) + project.number(clip["duration"])
+            for clip in medias
+            if clip["id"] in removed
+        }
+        transitions = track.get("transitions", [])
+        if not isinstance(transitions, list):
+            raise ValueError("repair the lane transitions array before selecting")
+        kept_transitions = []
+        for transition in transitions:
+            if not isinstance(transition, dict):
+                raise ValueError("repair the lane transition before selecting")
+            endpoints = [
+                transition[key]
+                for key in ("leftMedia", "rightMedia")
+                if transition.get(key) is not None
+            ]
+            if not endpoints or any(type(cid) is not int or cid not in local for cid in endpoints):
+                raise ValueError("repair transition endpoints before selecting")
+            if selected.intersection(endpoints):
+                if removed.intersection(endpoints):
+                    raise ValueError("include both clips at the transition boundary")
+                if len(endpoints) == 1:
+                    clip = local[endpoints[0]]
+                    start = project.number(clip["start"])
+                    end = start + project.number(clip["duration"])
+                    if (
+                        transition.get("leftMedia") is None
+                        and start in removed_ends
+                        or transition.get("rightMedia") is None
+                        and end in removed_starts
+                    ):
+                        raise ValueError("include the adjoining clip at the transition boundary")
+                kept_transitions.append(transition)
+        if "transitions" in track:
+            track["transitions"] = kept_transitions
+        if "medias" in track:
+            track["medias"] = [clip for clip in medias if clip["id"] in selected]
+        for clip in track.get("medias", []):
+            members = [clip]
+            if clip.get("_type") == "UnifiedMedia":
+                for key in ("video", "audio"):
+                    child = clip.get(key)
+                    if not isinstance(child, dict) or project.number(
+                        child.get("start")
+                    ) != project.number(clip["start"]):
+                        raise ValueError("repair linked A/V child start clocks before selecting")
+                    members.append(child)
+            start = project.number(clip["start"]) - offset
+            for member in members:
+                member["start"] = start.numerator if start.denominator == 1 else str(start)
+
+    source_ids = {entry["id"] for entry in sources}
+    referenced = set()
+    paths = project.clip_paths(doc)
+    for path, node in project.objects(timeline, "/timeline"):
+        if path in paths:
+            if error := project.source_reference_error(path, node, source_ids):
+                raise ValueError(f"{error}; repair the selected clip's source reference")
+            if "src" in node:
+                referenced.add(node["src"])
+    doc["sourceBin"] = [entry for entry in sources if entry["id"] in referenced]
+
+
+def build_asset(
+    source: Path,
+    output: Path,
+    expected: str,
+    name: str,
+    clip_ids: list[int] | None = None,
+) -> dict[str, Any]:
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("supply the inspected project SHA-256")
     if not name.strip() or name in {".", ".."} or any(char in name for char in "/\\:\0"):
@@ -425,6 +566,8 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
     if project.number(doc["editRate"]) <= 0:
         raise ValueError("save the project with a positive edit rate before building the asset")
     project.asset_timeline_end(doc, target)
+    if clip_ids:
+        select_asset_clips(doc, set(clip_ids))
     manifest = project.source_manifest(doc, raw, source)
     if not manifest["ok"]:
         raise ValueError("relink every missing, remote or foreign source before building the asset")
@@ -622,6 +765,7 @@ def main(argv: list[str] | None = None) -> int:
     asset.add_argument("project", type=Path)
     asset.add_argument("--expected-sha256", required=True)
     asset.add_argument("--name", required=True)
+    asset.add_argument("--clip-id", type=int, action="append", help="scene-0 top-level clip ID")
     asset.add_argument("--output", type=Path, required=True)
     template = commands.add_parser("template")
     template.add_argument("template", type=Path)
@@ -641,7 +785,9 @@ def main(argv: list[str] | None = None) -> int:
                 expected_svg=args.expected_svg_sha256,
             )
         else:
-            result = build_asset(args.project, args.output, args.expected_sha256, args.name)
+            result = build_asset(
+                args.project, args.output, args.expected_sha256, args.name, args.clip_id
+            )
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["ok"] else 1
     except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile, zlib.error) as exc:
