@@ -26,7 +26,7 @@ original IDs and the verified parts of mixed operations.
 
 | Residual | Inventory IDs | Smallest non-UI probe |
 | --- | --- | --- |
-| Blocking document prompts | 14 | Withhold one scratch source or stage one disposable recovery snapshot. Compare AppleScript `check`, timed Lua `readback` and headless export with a healthy control. Use one unknown effect to check whether loaded state or the render reveals a silent loss. [Prompt procedure](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts) |
+| Blocking document prompts | 3, 14 | Withhold one scratch source or stage one disposable recovery snapshot. Compare AppleScript `check`, timed Lua `readback` and headless export with a healthy control. Use one unknown effect to check whether loaded state or the render reveals a silent loss. [Prompt procedure](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts) |
 | Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
 | Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
@@ -63,7 +63,7 @@ The operator approved SRT and WebVTT sidecars for local MP4 delivery on
 2026-12-13. [Caption sidecar export](../skills/camtasia-project/references/captions.md#export-explicit-closed-captions)
 uses explicit saved cues. Transcript segmentation remains separate.
 
-## Refactoring status (2026-12-14)
+## Refactoring status (2026-12-13)
 
 The UI-elimination refactoring of existing code and instructions is complete
 for every operation with a verified non-UI route. Instructions no longer ask an
@@ -74,13 +74,11 @@ agent or the operator to click, drag or type in Camtasia. Native work uses
 JSON through the helpers. The [route inventory](ui-route-inventory.md) is the
 record of each formerly UI-driven operation and its replacement.
 
-The Lua surface was searched on 2026-12-14 by name probes and by the method
-names in `libCSMediaLib.dylib`. It has no Library, archive, template, caption
-importer, media clear/replace, placeholder conversion or Group bounds API.
-`P:createGroupFromAssetProj`, `P:createPlaceholder`, `P:createTransition` and
-clip `addLeftTransition`/`addRightTransition` are the relevant entry points.
+The 2027.0.2 Lua surface has no Library, archive, template, caption importer,
+media clear/replace, placeholder conversion or Group bounds API; the inventory
+rows record the probes.
 
-## Backlog triage (2026-12-14)
+## Backlog triage (2026-12-13)
 
 Ranked by usefulness to an agent producing a local MP4, most useful first.
 Work proceeds in this order, one patch or minor release per item.
@@ -90,7 +88,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 1 | Asset from a timeline selection | 50 | Reusing part of a project is common; whole-project assets already ship. | `bundles.py asset --clip-id` keeping only selected top-level clips, then native insert and render. |
 | 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | JSON conversion from a Lua-created placeholder specimen, then `media_replacement.py replace` and native render. |
 | 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Compute bounds from child geometry in JSON and compare with an unclipped render. |
-| 4 | Recovery after a stall | 14 | AutoSave cleanup (#153, #157) removes the common cause. | Stage one disposable recovery snapshot and compare `check`, `readback` and export. |
+| 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Stage one disposable recovery snapshot and compare `check`, `readback` and export. |
 | 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Implement only if a specimen is unavailable for a real project. |
 | 7 | Caption file intake | 34 | `captions.py set-cues` with parsed SRT cues already covers it. | None unless Camtasia exposes an importer. |
