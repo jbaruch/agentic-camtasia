@@ -219,8 +219,12 @@ class BundleTests(unittest.TestCase):
         output.parent.mkdir(parents=True)
         alias = self.root / "library-alias"
         alias.symlink_to(library, target_is_directory=True)
-        # A differently spelled path to the same directory must also be refused.
-        for path in (output, alias / "User Libraries" / "Default" / "Editable.asset"):
+        paths = [output, alias / "User Libraries" / "Default" / "Editable.asset"]
+        upper = self.root / "LIBRARY" / "User Libraries" / "Default" / "Editable.asset"
+        # Default macOS volumes are case-insensitive; resolve() keeps the caller's spelling.
+        if upper.parent.exists():
+            paths.append(upper)
+        for path in paths:
             with self.subTest(path=path), patch.object(bundles, "CAMTASIA_LIBRARY_ROOT", library):
                 code, stdout, stderr = self.run_asset(path)
                 self.assertEqual((code, stdout), (1, ""))
