@@ -102,6 +102,15 @@ class CaptionSidecarTests(unittest.TestCase):
                 )
                 self.candidate.unlink()
 
+    def test_import_keeps_a_literal_arrow_in_srt_text(self):
+        doc = captions.retime(fixture(), 3, retime_spec())
+        self.document.write_bytes(project.encode_document(doc))
+        sidecar = self.output.with_suffix(".srt")
+        sidecar.write_bytes(b"1\n00:00:01,000 --> 00:00:02,000\nA --> B\n")
+        self.assertTrue(self.run_import("--cues", str(sidecar))["written"])
+        actual, _ = project.load(self.candidate)
+        self.assertIn("A --> B", [frame["value"]["text"] for frame in closed(actual)["keyframes"]])
+
     def test_import_creates_the_native_owner_on_uncaptioned_audio(self):
         doc = captions.retime(fixture(), 3, retime_spec())
         del audio(doc)["parameters"]["captions"]

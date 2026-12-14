@@ -1944,8 +1944,9 @@ def load_sidecar_cues(path: Path) -> dict[str, Any]:
         except ValueError as exc:
             raise ValueError(f"{label}: {exc}") from exc
         text = "\n".join(lines[1:])
-        if "-->" in text or (
-            (srt and re.search(r"<[^>\n]*>|\{\\", text)) or (not srt and "<" in text)
+        # WebVTT cue text cannot contain "-->"; SRT text can, since its timing line is separate.
+        if (srt and re.search(r"<[^>\n]*>|\{\\", text)) or (
+            not srt and ("<" in text or "-->" in text)
         ):
             raise ValueError(f"{label}: remove caption tags and positioning or styling overrides")
         text = re.sub(
