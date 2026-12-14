@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.0 — 2026-12-14
+
+- feat(media): clear bound media without a saved template (#179)
+
 ## 0.88.0 — 2026-12-14
 
 - feat(native): hold linked screen recordings (#177)
