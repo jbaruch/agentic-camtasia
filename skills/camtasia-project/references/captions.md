@@ -228,9 +228,10 @@ Use `set-display` with a schema-version-1 spec containing
 `definition.dynamic-caption-block-transition-name` to edit an existing bare
 name directly. On Camtasia Mac 2027.0.2 the name is `""` (None) or one of the
 178 `captions.TRANSITION_NAMES`. A native sweep rendered every transition
-registry name and kept those that differ from both None and the Fade animation
-Camtasia substitutes for an unknown name. `Grow` and `RadialBlur` render as that
-fallback, so they and unknown names are refused:
+registry name. 177 differ from both None and the Fade animation Camtasia
+substitutes for an unknown name; `Fade` is that animation and differs from None.
+`Grow` and `RadialBlur` render as the fallback, so they and unknown names are
+refused:
 [native sweep](https://github.com/jbaruch/agentic-camtasia/pull/181#issuecomment-7716313431). See the `set-display` and `copy-block-transition` command
 contracts in `skills/camtasia-project/scripts/captions.py` for direct choices
 and same-build specimen copying.

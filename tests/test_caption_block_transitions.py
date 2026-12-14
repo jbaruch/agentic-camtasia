@@ -177,7 +177,7 @@ class CaptionBlockTransitionTests(unittest.TestCase):
         ):
             with (
                 self.subTest(choice=choice),
-                self.assertRaisesRegex(ValueError, "native transition name"),
+                self.assertRaisesRegex(ValueError, "TRANSITION_NAMES.*Grow, RadialBlur"),
             ):
                 captions.set_display(doc, 6, spec(definition={REVERSE: 1, NAME: choice}))
             self.assertEqual(doc, before)
@@ -217,7 +217,7 @@ class CaptionBlockTransitionTests(unittest.TestCase):
             stderr = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
                 self.assertEqual(captions.main(args), 1)
-            self.assertIn("native transition name", stderr.getvalue())
+            self.assertIn("captions.TRANSITION_NAMES", stderr.getvalue())
             self.assertFalse(output.exists())
 
             request.write_text(json.dumps(spec(definition={NAME: ""})))

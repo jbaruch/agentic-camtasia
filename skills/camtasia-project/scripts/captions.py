@@ -219,8 +219,9 @@ CLOSED_STYLE_FIELDS = frozenset({"fontName", "fontSize", "foregroundColor", "bac
 CLOSED_FONTS = frozenset({"Arial", "Trebuchet MS", "Verdana"})
 BLOCK_TRANSITION_NAME = "dynamic-caption-block-transition-name"
 # Camtasia Mac 2027.0.2 transition names verified natively as dynamic block-caption
-# transitions: each renders differently from None and from the Fade fallback that an
-# unknown name gets. Grow and RadialBlur are registry names that render as that fallback.
+# transitions. 177 render differently from None and from the Fade animation Camtasia uses
+# for an unknown name; Fade itself is that animation and differs from None. Grow and
+# RadialBlur are registry names that render as the fallback, so they are left out.
 TRANSITION_NAMES = frozenset(
     {
         "Accordion",
@@ -1740,8 +1741,8 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
             if name == BLOCK_TRANSITION_NAME:
                 if not isinstance(value, str) or (value and value not in TRANSITION_NAMES):
                     raise ValueError(
-                        'use "" or a native transition name for the block transition; '
-                        "native_lua.py inventory lists them"
+                        'use "" or a verified name from captions.TRANSITION_NAMES for the '
+                        "block transition; Grow, RadialBlur and unknown names render as Fade"
                     )
                 if not isinstance(definition.get(name), str):
                     raise ValueError(
