@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.83.0 — 2026-12-14
+
+### Added
+
+- `bundles.py asset --clip-id` builds a Library asset from selected top-level
+  clips, copying only the media they reference (#161).
+- `media_replacement.py to-placeholder` turns a plain video or image clip into
+  a placeholder, and `replace` refills it, including after a native save (#162).
+- `timeline.py fit-group` sizes a Group to the canvas, or to the visible
+  rectangles of its image and video children without moving them on screen
+  (#163).
+- `native_health.py` reports a blocking Camtasia dialog or sheet read-only, so
+  native work stops for the documented recovery instead of stalling (#165).
+
+### Changed
+
+- The completion plan records the finished UI-elimination refactoring, the
+  2027.0.2 Lua probe results and a ranked backlog (#160).
+
+### Fixed
+
+- `native_lua.py group` accepts native still images, whose one-frame source
+  stream Camtasia holds for the whole clip (#164).
+
 ## 0.82.0 — 2026-12-14
 
 ### Added
