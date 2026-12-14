@@ -463,8 +463,8 @@ Group occupies the entire interval, including any gaps. Each child starts at
 its original timeline offset from the Group start. Partial overlaps are
 refused. Use plain unity-speed VMFile, IMFile or AMFile clips on source track
 zero. Image and audio clips need single-stream sources. The selected stream
-must cover the full clip span. A still-image hold can exceed its source
-stream's range and be refused. Linked A/V clips, containers, transitions,
+must cover the full clip span. A still image holds its one-frame stream for
+the whole clip, so an image must start at its source start instead. Linked A/V clips, containers, transitions,
 and clips with effects, animations or edited geometry are outside this route.
 
 ```bash
