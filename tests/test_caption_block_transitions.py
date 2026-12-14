@@ -142,7 +142,12 @@ class CaptionBlockTransitionTests(unittest.TestCase):
 
     def test_direct_name_edits_preserve_root_and_group_payloads(self):
         for wrap in (lambda doc: doc, grouped):
-            for old, choice in (("SavedNativeChoice", "SlideLeft"), ("SlideLeft", "")):
+            for old, choice in (
+                ("SavedNativeChoice", "SlideLeft"),
+                ("SlideLeft", ""),
+                ("SlideLeft", "Cube"),
+                ("Cube", "Fade"),
+            ):
                 doc = wrap(fixture(old, 1.0, 0.75))
                 before = copy.deepcopy(doc)
                 expected = copy.deepcopy(doc)
@@ -157,10 +162,22 @@ class CaptionBlockTransitionTests(unittest.TestCase):
     def test_direct_name_refuses_unsupported_values_and_missing_or_nonstring_fields(self):
         doc = fixture()
         before = copy.deepcopy(doc)
-        for choice in ("slideleft", "None", "Fade", None, 1, False, [], {}):
+        # Grow and RadialBlur are registry names that render as the unknown-name fallback.
+        for choice in (
+            "slideleft",
+            "None",
+            "NoSuchTransition",
+            "Grow",
+            "RadialBlur",
+            None,
+            1,
+            False,
+            [],
+            {},
+        ):
             with (
                 self.subTest(choice=choice),
-                self.assertRaisesRegex(ValueError, "copy-block-transition"),
+                self.assertRaisesRegex(ValueError, "TRANSITION_NAMES.*Grow, RadialBlur"),
             ):
                 captions.set_display(doc, 6, spec(definition={REVERSE: 1, NAME: choice}))
             self.assertEqual(doc, before)
@@ -196,11 +213,11 @@ class CaptionBlockTransitionTests(unittest.TestCase):
                 "--output",
                 str(output),
             ]
-            request.write_text(json.dumps(spec(definition={NAME: "Fade"})))
+            request.write_text(json.dumps(spec(definition={NAME: "NoSuchTransition"})))
             stderr = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
                 self.assertEqual(captions.main(args), 1)
-            self.assertIn("copy-block-transition", stderr.getvalue())
+            self.assertIn("captions.TRANSITION_NAMES", stderr.getvalue())
             self.assertFalse(output.exists())
 
             request.write_text(json.dumps(spec(definition={NAME: ""})))
