@@ -35,7 +35,8 @@ original IDs and the verified parts of mixed operations.
 | Library archive export and intake | 51, 52, 57 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
 | Installed Library management and permanent deletion | 55, 56 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
 | Library modifier and multi-selection drag outcomes | 56 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
-| Template installation and export | 59 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
+| Template installation | 59 | UI-only by operator decision (2026-12-13); no probe is planned. Agents create projects from templates by path. |
+| Template package export | 59 | Zip one owned template folder (`templateInfo.json`, the `.tsctemplate`, preview and companions) in the documented `.camtemplate` layout, then stage it with `bundles.py template` and adopt it to prove the archive round-trips. [Template format](../skills/camtasia-project/references/advanced-features.md#template-package-roundtrip) |
 
 Additional named residuals from the related completion probes:
 
