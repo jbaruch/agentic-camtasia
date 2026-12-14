@@ -1456,13 +1456,9 @@ end
 finish({{before = before, after = after}})
 """
     )
-    has_media = bool(sources["sources"])
-    autosaves = autosave_names() if has_media else set()
+    autosaves = autosave_names()
     fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
-    fields.update(autosaveRemoved=[], autosaveRetained=[])
-    if has_media:
-        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
-    return fields
+    return fields | retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
 
 
 def autosave_names() -> set[str]:
@@ -1523,7 +1519,7 @@ def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) 
             for name in matching_pid:
                 snapshot = CAMTASIA_AUTOSAVE_DIR / name
                 if snapshot.is_symlink() or not snapshot.is_file():
-                    continue
+                    raise ValueError(f"Cannot verify ownership of {snapshot}: not a regular file")
                 try:
                     doc, _ = project.load(snapshot)
                     # Camtasia writes snapshot sources relative to either the AutoSave
@@ -2326,15 +2322,34 @@ def edit_candidate(
     except PreflightError:
         candidate.unlink(missing_ok=True)
         raise
+    # Camtasia has saved and closed: any later failure leaves its AutoSave snapshot for recovery.
+    try:
+        return saved_candidate(candidate, args, before, result, editor)
+    except ValueError as exc:
+        raise ValueError(f"{exc} {SAVED_FAILURE_PROCEDURE}") from exc
+
+
+SAVED_FAILURE_PROCEDURE = (
+    "Do not retry or write again from unknown state. Follow the failure procedure in the "
+    "'Serialized native work and stability' section of references/native-verification.md, "
+    "then restage from the original project."
+)
+
+
+def saved_candidate(
+    candidate: Path,
+    args: argparse.Namespace,
+    before: dict[str, Any] | None,
+    result: Any,
+    editor: dict[str, Any],
+) -> dict[str, Any]:
     try:
         saved, raw = project.load(candidate)
         validation = project.validate(saved, candidate.parent)
     except (OSError, ValueError) as exc:
         raise ValueError(
             f"Camtasia saved a candidate that cannot be loaded or validated: {exc}. "
-            f"Preserve {candidate}. Do not retry or write again from unknown state. "
-            "Follow the failure procedure in the 'Serialized native work and stability' "
-            "section of references/native-verification.md, then restage from the original project."
+            f"Preserve {candidate}."
         ) from exc
     if not validation["ok"]:
         raise ValueError(
@@ -2527,7 +2542,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     elif name in EDIT_OPS:
         require_valid_project(doc, target.parent)
         body = EDIT_OPS[name](doc, args)
-        autosaves = autosave_names() if name == "import" else None
+        autosaves = autosave_names()
         fields = edit(
             path,
             body,
@@ -2536,8 +2551,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             if name in (*CUT_OPS, *STRUCTURAL_OPS, "audio-range", "audio-split", "place", "hold")
             else None,
         )
-        if autosaves is not None:
-            fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
+        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     else:
         fields = READ_OPS[name](path, doc, args)
     if name != "library-insert":

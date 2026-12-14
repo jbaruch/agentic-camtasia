@@ -2319,6 +2319,39 @@ class CommandTests(unittest.TestCase):
             {preexisting, *expected_retained},
         )
 
+    def test_library_insert_of_a_source_free_asset_cleans_a_media_project(self) -> None:
+        asset = self.staged_library_asset()
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        (self.root / "existing.png").write_bytes(b"existing image")
+        sources = [{"id": 30, "src": "existing.png"}]
+        doc = document([saved_media(4, 0, TICKS)]) | {"sourceBin": sources}
+        self.project.write_text(json.dumps(doc))
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        owned = "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj"
+
+        def fake_save(path, *_):
+            saved, _ = project.load(path)
+            staged, _ = project.load(asset)
+            children = project.scene_tracks(staged)[0]
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(9, _type="Group", tracks=children, **timing)
+            )
+            path.write_text(json.dumps(saved))
+            snapshot = dict(document([]), sourceBin=[{"id": 30, "src": "../existing.png"}])
+            (autosaves / owned).write_text(json.dumps(snapshot))
+            return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript", return_value=True),
+            patch.object(native_lua, "session", side_effect=fake_save),
+        ):
+            code, report = self.insert_library(asset, self.root / "candidate.tscproj")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["autosaveRemoved"], [owned])
+        self.assertEqual(list(autosaves.iterdir()), [])
+
     def test_library_insert_reports_autosave_cleanup_failures_and_keeps_candidate(self) -> None:
         asset = self.staged_library_asset("./picture.png")
         (asset.parent / "picture.png").write_bytes(b"staged image")
@@ -3043,6 +3076,9 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(code, expected_code, report)
                 if code:
                     self.assertIn("saved hold does not match", report["error"])
+                    # Camtasia already saved: the error points to native recovery.
+                    self.assertIn("references/native-verification.md", report["error"])
+                    self.assertTrue(output.is_file())
                 else:
                     self.assertEqual(
                         report["savedHold"],
@@ -3069,6 +3105,67 @@ class CommandTests(unittest.TestCase):
             )  # fmt: skip
         self.assertEqual(code, 0, report)
         self.assertEqual(report["savedHold"]["type"], "ScreenIMFile")
+
+    def test_hold_retires_its_owned_autosave_snapshot(self) -> None:
+        doc, linked, _, _ = self.audio_split_fixture()
+        witness = native_lua.top_clips(doc)[1]["media"]
+        witness["start"] = 3 * TICKS
+        self.project.write_text(json.dumps(doc))
+        start, duration = 3 * TICKS // 2, 3 * TICKS // 2
+        hold = saved_media(40, start, duration, _type="IMFile", src=7) | {"mediaStart": TICKS}
+        saved = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
+        autosaves = self.root / "autosave"
+        autosaves.mkdir()
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        owned, foreign = f"{uuid}-7-0001.tscproj", f"{uuid}-70-0002.tscproj"
+        output = self.root / "hold.tscproj"
+
+        def save(path, *_):
+            path.write_text(json.dumps(saved))
+            for name in (owned, foreign):
+                (autosaves / name).write_text(json.dumps(saved))
+            return dict(start=start, duration=duration, mediaStart=str(TICKS)), {"pid": 7}
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "session", side_effect=save),
+            patch.object(native_lua, "applescript", return_value=True),
+        ):
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["autosaveRemoved"], [owned])
+        self.assertEqual(report["autosaveRetained"], [foreign])
+        self.assertEqual(sorted(p.name for p in autosaves.iterdir()), [foreign])
+
+        # A verified-PID entry that is not a regular file is doubtful: keep it and fail.
+        target = self.root / "elsewhere.tscproj"
+        target.write_text(json.dumps(saved))
+        for name in (foreign, owned):
+            (autosaves / name).unlink(missing_ok=True)
+
+        def save_link(path, *_):
+            path.write_text(json.dumps(saved))
+            (autosaves / owned).symlink_to(target)
+            return dict(start=start, duration=duration, mediaStart=str(TICKS)), {"pid": 7}
+
+        output.unlink()
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "session", side_effect=save_link),
+            patch.object(native_lua, "applescript", return_value=True),
+        ):
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+        self.assertEqual(code, 1, report)
+        self.assertIn("not a regular file", report["error"])
+        self.assertEqual(report["autosaveRetained"], [owned])
+        self.assertTrue((autosaves / owned).is_symlink())
+        self.assertTrue(target.is_file())
 
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()
