@@ -87,8 +87,8 @@ Work proceeds in this order, one patch or minor release per item.
 | 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Deferred after a 2026-12-13 simplicity assessment: no native clear specimen exists to ship, and a Lua donor cannot establish caption block-transition names. If a project lacks a specimen, add a short verified name list to `set-display` and a built-in clear Callout. |
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
-| 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. | Build or unpack `.libzip` only on request. |
-| 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. | None. |
+| 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. Operator accepted these as UI-only on 2026-12-13. | Build or unpack `.libzip` only on request. |
+| 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. Operator accepted this as UI-only on 2026-12-13. | None. |
 | 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Operator or host actions outside agent work. | None. |
 | 11 | Transcription consent | 33 | Operator-only by policy; given on this host. | None. |
 
