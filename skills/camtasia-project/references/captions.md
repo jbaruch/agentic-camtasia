@@ -224,6 +224,12 @@ retains the target's own duration, reverse, reset metadata, source words, partia
 rich ranges, backgrounds and clocks during name copying. Source and target
 projects remain unchanged during staging; no native preset is distributed.
 
+Use `set-display` with a schema-version-1 spec containing
+`definition.dynamic-caption-block-transition-name` to edit an existing bare
+name directly. See the `set-display` and `copy-block-transition` command
+contracts in `skills/camtasia-project/scripts/captions.py` for direct choices
+and same-build specimen copying.
+
 Ten four-second movies contain 1,200 decoded frames. Six complete RGB/PCM pairs
 match: native UI against helper, helper against its same-process reopen, root
 against Group, Group against its same-process reopen, native None against helper

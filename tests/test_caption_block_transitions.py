@@ -139,8 +139,77 @@ class CaptionBlockTransitionTests(unittest.TestCase):
             expected = copy.deepcopy(doc)
             selected(expected)["def"][name] = 0.0
             self.assertEqual(captions.set_display(doc, 6, spec(definition={name: 0})), expected)
-        with self.assertRaises(ValueError):
-            captions.set_display(doc, 6, spec(definition={NAME: "SlideLeft"}))
+
+    def test_direct_name_edits_preserve_root_and_group_payloads(self):
+        for wrap in (lambda doc: doc, grouped):
+            for old, choice in (("SavedNativeChoice", "SlideLeft"), ("SlideLeft", "")):
+                doc = wrap(fixture(old, 1.0, 0.75))
+                before = copy.deepcopy(doc)
+                expected = copy.deepcopy(doc)
+                selected(expected)["def"][NAME] = choice
+                request = spec(definition={NAME: choice})
+                with self.subTest(grouped=wrap is grouped, choice=choice):
+                    result = captions.set_display(doc, 6, request)
+                    self.assertEqual(result, expected)
+                    self.assertEqual(doc, before)
+                    self.assertEqual(captions.set_display(result, 6, request), result)
+
+    def test_direct_name_refuses_unsupported_values_and_missing_or_nonstring_fields(self):
+        doc = fixture()
+        before = copy.deepcopy(doc)
+        for choice in ("slideleft", "None", "Fade", None, 1, False, [], {}):
+            with (
+                self.subTest(choice=choice),
+                self.assertRaisesRegex(ValueError, "copy-block-transition"),
+            ):
+                captions.set_display(doc, 6, spec(definition={REVERSE: 1, NAME: choice}))
+            self.assertEqual(doc, before)
+
+        for existing in (None, 0, {"type": "string", "defaultValue": ""}):
+            doc = fixture()
+            if existing is None:
+                del selected(doc)["def"][NAME]
+            else:
+                selected(doc)["def"][NAME] = existing
+            before = copy.deepcopy(doc)
+            with (
+                self.subTest(existing=existing),
+                self.assertRaisesRegex(ValueError, "existing bare block-transition name"),
+            ):
+                captions.set_display(doc, 6, spec(definition={NAME: "SlideLeft"}))
+            self.assertEqual(doc, before)
+
+    def test_cli_direct_name_stages_candidate_and_refuses_unsupported_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target, request, output = [
+                Path(tmp) / name for name in ("target.json", "spec.json", "out.json")
+            ]
+            original = project.encode_document(fixture("SlideLeft", 1.0, 0.75))
+            target.write_bytes(original)
+            args = [
+                "set-display",
+                str(target),
+                "--clip-id",
+                "6",
+                "--spec",
+                str(request),
+                "--output",
+                str(output),
+            ]
+            request.write_text(json.dumps(spec(definition={NAME: "Fade"})))
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                self.assertEqual(captions.main(args), 1)
+            self.assertIn("copy-block-transition", stderr.getvalue())
+            self.assertFalse(output.exists())
+
+            request.write_text(json.dumps(spec(definition={NAME: ""})))
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(captions.main(args), 0)
+            self.assertFalse(json.loads(stdout.getvalue())["nativeVerified"])
+            self.assertEqual(project.load(output)[0], fixture("", 1.0, 0.75))
+            self.assertEqual(target.read_bytes(), original)
 
     def test_reverse_retains_static_representation_and_refuses_missing_or_animation(self):
         doc = fixture("SlideLeft")
