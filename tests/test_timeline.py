@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import hotspots  # noqa: E402
 import project  # noqa: E402
 import timeline  # noqa: E402
 
@@ -253,6 +254,272 @@ class TimelineTests(unittest.TestCase):
         result, _ = timeline.place(doc, {"schema_version": 1, "clips": [dict(clip, track=2)]})
         self.assertEqual([t["trackIndex"] for t in project.scene_tracks(result)[0]], [0, 2, 3])
         self.assertEqual(len(result["timeline"]["trackAttributes"]), 4)
+
+    def container(self, kind: str) -> tuple[dict, dict]:
+        doc, _ = timeline.place(
+            self.authored(),
+            {
+                "schema_version": 1,
+                "clips": [
+                    {"source": 2, "stream": "video", "track": 0, "start": 1, "duration": 2},
+                    {
+                        "source": 2,
+                        "stream": "video",
+                        "track": 0,
+                        "start": 3,
+                        "duration": 2,
+                        "mediaStart": 2,
+                    },
+                    {"source": 2, "stream": "video", "track": 1, "start": 1, "duration": 4},
+                ],
+            },
+        )
+        track = project.scene_tracks(doc)[0][0]
+        first, second = track["medias"]
+        first["start"] = 0
+        second["start"] = 2 * RATE if kind == "StitchedMedia" else 0
+        parent = dict(
+            id=10,
+            _type=kind,
+            start=RATE,
+            duration=4 * RATE,
+            scalar=1,
+            mediaStart=0,
+            mediaDuration=4 * RATE,
+            effects=[],
+            animationTracks={},
+            parameters={"geometryCrop0": 0.0},
+        )
+        if kind == "StitchedMedia":
+            first.update(scalar=2, mediaDuration=4 * RATE)
+            audio = timeline.new_clip(
+                11,
+                {"stream": "audio", "duration": 2},
+                doc["sourceBin"][0],
+                RATE,
+            )
+            audio.update(scalar=2, mediaDuration=4 * RATE)
+            linked = {
+                key: first[key]
+                for key in ("start", "duration", "mediaStart", "mediaDuration", "scalar")
+            }
+            parent.update(
+                minMediaStart=0,
+                medias=[
+                    dict(linked, id=12, _type="UnifiedMedia", video=first, audio=audio),
+                    second,
+                ],
+            )
+        else:
+            second.update(duration=4 * RATE, mediaDuration=4 * RATE)
+            first["animationTracks"] = {"opacity": {"keyframes": [{"time": 0, "value": 1}]}}
+            parent["tracks"] = [dict(medias=[first]), dict(medias=[second])]
+        track["medias"] = [parent]
+        return doc, parent
+
+    def test_ungroup_keeps_absolute_clocks_and_layer_order(self) -> None:
+        doc, parent = self.container("Group")
+        parent["attributes"] = {"ident": "Group 1", "widthAttr": 0.0, "heightAttr": 0.0}
+        parent["tracks"][0]["metadata"] = {"IsLocked": "False", "trackHeight": "78"}
+        before = copy.deepcopy(doc)
+        result, ids = timeline.lift(doc, 10, "Group")
+        self.assertEqual(doc, before)
+        self.assertEqual(ids, [4, 5])
+        tracks = project.scene_tracks(result)[0]
+        self.assertEqual([track["trackIndex"] for track in tracks], [0, 2, 1])
+        self.assertEqual(tracks[2], project.scene_tracks(doc)[0][1])
+        for track, original_track in zip(tracks[:2], parent["tracks"], strict=True):
+            original = original_track["medias"][0]
+            self.assertEqual(track["medias"], [dict(original, start=parent["start"])])
+        self.assertEqual(project.native_lane_collisions(result), [])
+        self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_ungroup_single_lane_preserves_root_lane_state(self) -> None:
+        doc, parent = self.container("Group")
+        parent["tracks"][0]["medias"] = []
+        child = parent["tracks"][1]["medias"][0]
+        tracks = project.scene_tracks(doc)[0]
+        tracks[0]["metadata"] = {"IsLocked": "True"}
+        tracks[0]["opaque"] = {"keep": True}
+        attributes = doc["timeline"]["trackAttributes"]
+        attributes[0].update(ident="Dialogue", audioMuted=True, videoHidden=True)
+
+        result, ids = timeline.lift(doc, 10, "Group")
+
+        self.assertEqual(ids, [child["id"]])
+        self.assertEqual(
+            project.scene_tracks(result)[0],
+            [dict(tracks[0], medias=[dict(child, start=parent["start"])]), tracks[1]],
+        )
+        self.assertEqual(result["timeline"]["trackAttributes"], attributes)
+
+    def test_ungroup_refuses_bounds_that_crop_a_child(self) -> None:
+        doc, parent = self.container("Group")
+        # The source video is 1920 by 1080 with default geometry.
+        for key, value in (("widthAttr", 640.0), ("heightAttr", 360.0)):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, f"Group attribute {key}"),
+            ):
+                parent["attributes"] = {key: value}
+                timeline.lift(doc, 10, "Group")
+
+    def test_ungroup_refuses_unknown_group_attributes(self) -> None:
+        doc, parent = self.container("Group")
+        parent["attributes"] = {"opaque": {}}
+        with self.assertRaisesRegex(ValueError, "unmapped attributes: opaque"):
+            timeline.lift(doc, 10, "Group")
+
+    def test_ungroup_refuses_unmapped_lane_state_without_writing(self) -> None:
+        output = self.root / "candidate.tscproj"
+        for location in ("child", "root track", "root attributes"):
+            for fields in (
+                {"metadata": {"IsLocked": "True"}},
+                {"metadata": {"trackHeight": "96"}},
+                {"metadata": {"opaque": ["keep"]}},
+                {"opaque": {}},
+            ):
+                with self.subTest(location=location, fields=fields):
+                    doc, parent = self.container("Group")
+                    root = project.scene_tracks(doc)[0][0]
+                    lane = {
+                        "child": parent["tracks"][1],
+                        "root track": root,
+                        "root attributes": doc["timeline"]["trackAttributes"][root["trackIndex"]],
+                    }[location]
+                    lane.update(fields)
+                    raw = project.encode_document(doc)
+                    self.destination.write_bytes(raw)
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        self.assertEqual(
+                            timeline.main(
+                                [
+                                    "ungroup",
+                                    str(self.destination),
+                                    "--clip-id",
+                                    "10",
+                                    "--output",
+                                    str(output),
+                                ]
+                            ),
+                            1,
+                        )
+                    self.assertIn(
+                        f"Group {location.split()[0]} lane has non-default or unmapped metadata",
+                        json.loads(stderr.getvalue())["error"],
+                    )
+                    self.assertFalse(output.exists())
+                    self.assertEqual(self.destination.read_bytes(), raw)
+
+    def test_unstitch_stages_linked_clips_with_mirrored_absolute_starts(self) -> None:
+        doc, parent = self.container("StitchedMedia")
+        raw = project.encode_document(doc)
+        self.destination.write_bytes(raw)
+        output = self.root / "candidate.tscproj"
+        argv = ["unstitch", str(self.destination), "--clip-id", "10", "--output", str(output)]
+        for written in (True, False):
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                self.assertEqual(timeline.main(argv), 0)
+            report = json.loads(stdout.getvalue())
+            self.assertEqual((report["written"], report["clipIds"]), (written, [12, 5]))
+        self.assertEqual(self.destination.read_bytes(), raw)
+        result, _ = project.load(output)
+        original, second = parent["medias"]
+        expected = dict(
+            original,
+            start=RATE,
+            video=dict(original["video"], start=RATE),
+            audio=dict(original["audio"], start=RATE),
+        )
+        tracks = project.scene_tracks(result)[0]
+        self.assertEqual(tracks[0]["medias"], [expected, dict(second, start=3 * RATE)])
+        self.assertEqual(tracks[1], project.scene_tracks(doc)[0][1])
+        self.assertEqual(project.native_lane_collisions(result), [])
+        self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_unstitch_refuses_stitched_hotspot_without_writing(self) -> None:
+        doc, _ = self.container("StitchedMedia")
+        doc = hotspots.edit_hotspot(doc, 10, "continue")
+        raw = project.encode_document(doc)
+        self.destination.write_bytes(raw)
+        output = self.root / "candidate.tscproj"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                timeline.main(
+                    ["unstitch", str(self.destination), "--clip-id", "10", "--output", str(output)]
+                ),
+                1,
+            )
+        self.assertIn(
+            "StitchedMedia without unmapped attributes: hotspot",
+            json.loads(stderr.getvalue())["error"],
+        )
+        self.assertFalse(output.exists())
+        self.assertEqual(self.destination.read_bytes(), raw)
+
+    def test_lift_refusals_leave_existing_project_and_candidate_untouched(self) -> None:
+        output = self.root / "candidate.tscproj"
+        for command, kind in (("ungroup", "Group"), ("unstitch", "StitchedMedia")):
+            for patch_fields, error in (
+                ({"scalar": 2}, "untrimmed, unity-speed"),
+                ({"mediaStart": 1}, "untrimmed, unity-speed"),
+                ({"mediaDuration": 5 * RATE}, "untrimmed, unity-speed"),
+                ({"effects": [{"_type": "GenericBehaviorEffect"}]}, "effects, behaviors"),
+                ({"animationTracks": {"opacity": {}}}, "animations"),
+                ({"parameters": {"opacity": 0.5}}, "reset"),
+                ({"parameters": []}, "parameters, attributes and metadata must be objects"),
+                ({"attributes": None}, "parameters, attributes and metadata must be objects"),
+                ({"metadata": "x"}, "parameters, attributes and metadata must be objects"),
+                ({"metadata": {"AppliedThemeId": "t"}}, "unmapped metadata: AppliedThemeId"),
+                ({"metadata": {"effectApplied": "fade"}}, "unmapped metadata: effectApplied"),
+                ({"opaqueParentState": {"value": 1}}, "unmapped parent keys: opaqueParentState"),
+            ):
+                with self.subTest(command=command, fields=patch_fields):
+                    doc, parent = self.container(kind)
+                    parent.update(patch_fields)
+                    raw = project.encode_document(doc)
+                    self.destination.write_bytes(raw)
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        self.assertEqual(
+                            timeline.main(
+                                [
+                                    command,
+                                    str(self.destination),
+                                    "--clip-id",
+                                    "10",
+                                    "--output",
+                                    str(output),
+                                ]
+                            ),
+                            1,
+                        )
+                    self.assertIn(error, json.loads(stderr.getvalue())["error"])
+                    self.assertFalse(output.exists())
+                    self.assertEqual(self.destination.read_bytes(), raw)
+
+    def test_lift_refuses_unsafe_child_layouts(self) -> None:
+        doc, parent = self.container("StitchedMedia")
+        parent["medias"][1]["duration"] = 4 * RATE
+        with self.assertRaisesRegex(ValueError, "inside its untrimmed bounds"):
+            timeline.lift(doc, 10, "StitchedMedia")
+        parent["medias"][1].update(start=RATE, duration=2 * RATE)
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            timeline.lift(doc, 10, "StitchedMedia")
+        doc, parent = self.container("Group")
+        first, second = (lane["medias"][0] for lane in parent["tracks"])
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            timeline.lift(doc, first["id"], "Group")
+        first["_type"] = "Group"
+        with self.assertRaisesRegex(ValueError, "leaf clips"):
+            timeline.lift(doc, 10, "Group")
+        first["_type"] = "VMFile"
+        parent["tracks"] = [{"medias": [first, second]}]
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            timeline.lift(doc, 10, "Group")
 
     def test_fractional_frame_rate_is_an_exact_rational_string(self) -> None:
         ntsc = json.loads(json.dumps(AV))
