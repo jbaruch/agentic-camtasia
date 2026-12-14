@@ -241,9 +241,12 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 6. For `stitch` and `group`, require a single scene.
 7. For `stitch` and `group`, bind only top-level non-container targets.
-8. For `group`, require every selected clip's span from `mediaStart` through
-   `mediaStart + duration` to fit the selected source stream's range after
-   conversion from the stream's `editRate` to project ticks.
+8. For `group`, require every selected video or audio clip's span from
+   `mediaStart` through `mediaStart + duration` to fit the selected source
+   stream's range after conversion from the stream's `editRate` to project
+   ticks. A still image (`IMFile`) has a one-frame stream that Camtasia holds
+   for the whole clip, so require only `mediaStart` 0. Native evidence:
+   [PR #164](https://github.com/jbaruch/agentic-camtasia/pull/164).
 
 ### Native timing evidence
 
