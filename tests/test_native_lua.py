@@ -1356,6 +1356,7 @@ class CommandTests(unittest.TestCase):
         )
         for case, error in (
             ("success", ""),
+            ("document-relative", ""),
             ("mismatch", ""),
             ("symlink-parent", ""),
             ("close", "did not confirm that all documents are closed"),
@@ -1395,6 +1396,9 @@ class CommandTests(unittest.TestCase):
                             take | {"src": "../take.mov"},
                         ]
                     }
+                if case == "document-relative":
+                    # Observed on 2027.0.2: sources relative to the saved document, not AutoSave.
+                    snapshot_saved = saved
                 (autosaves / old).write_text(json.dumps(snapshot_saved))
                 retained = sorted([other_sources, other_pid, bad_name])
                 iterdir = Path.iterdir
@@ -1451,16 +1455,15 @@ class CommandTests(unittest.TestCase):
                     )
                 self.assertEqual(json.loads(output.read_text()), saved)
                 remaining = {old, *retained}
-                if case in ("success", "mismatch", "symlink-parent"):
+                if case in ("success", "document-relative", "mismatch", "symlink-parent"):
                     self.assertEqual(code, 0, report)
                     state.assert_called_once_with("empty", output, {"pid": 7})
                     self.assertTrue(report["ok"])
-                    if case != "success":
+                    removed = case in ("success", "document-relative")
+                    if not removed:
                         remaining.add(owned)
                         retained = sorted([owned, *retained])
-                    self.assertEqual(
-                        report["autosaveRemoved"], [owned] if case == "success" else []
-                    )
+                    self.assertEqual(report["autosaveRemoved"], [owned] if removed else [])
                     self.assertEqual(report["autosaveRetained"], retained)
                 else:
                     remaining.add(owned)
