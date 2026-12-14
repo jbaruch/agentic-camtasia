@@ -120,7 +120,8 @@ parents retain exact subframe audio ticks.
 
 set-display PROJECT --clip-id ID --spec SPEC edits an existing native dynamic
 display. Spec schema_version 1 accepts start/duration seconds, definition (existing
-supported numeric controls), and rich (existing fields in DISPLAY_RICH_FIELDS).
+supported numeric controls and the block-transition name), and rich (existing
+fields in DISPLAY_RICH_FIELDS).
 Horizontal spacing uses the full-placeholder kerning property's raw signed units.
 Font weight and italic use integer codes 400/700 and 0/2.
 Each requested field needs one existing static full-placeholder int property,
@@ -159,6 +160,9 @@ presets. A missing, nonstring or structured name refuses. Existing reverse and
 duration values, reset metadata, sources, words, rich styles and clocks survive.
 Use set-display's existing definition edits for block-transition reverse (numeric
 0 or 1) and nonnegative duration in native seconds; neither changes the name.
+To set an existing bare block-transition name directly, use set-display with
+dynamic-caption-block-transition-name in definition. Use "SlideLeft" for Slide
+Left or "" for None. Use copy-block-transition for other saved names.
 Template selection proves serialization, not target-installation rendering.
 
 set-style PROJECT --spec SPEC --output CANDIDATE edits existing global closed-
@@ -212,6 +216,7 @@ import transitions
 RATE = 705600000
 CLOSED_STYLE_FIELDS = frozenset({"fontName", "fontSize", "foregroundColor", "backgroundColor"})
 CLOSED_FONTS = frozenset({"Arial", "Trebuchet MS", "Verdana"})
+BLOCK_TRANSITION_NAME = "dynamic-caption-block-transition-name"
 DISPLAY_NUMBERS = frozenset(
     {
         "dynamic-caption-new-paragraph-for-each-sentence",
@@ -1496,7 +1501,7 @@ def copy_block_transition(
     project.require_same_authoring_build(doc, template)
     result = copy.deepcopy(doc)
     _, _, target = dynamic_display(result, clip_id)
-    name = "dynamic-caption-block-transition-name"
+    name = BLOCK_TRANSITION_NAME
     if not isinstance(source.get(name), str) or not isinstance(target.get(name), str):
         raise ValueError("capture existing bare native caption block-transition names")
     target[name] = source[name]
@@ -1539,9 +1544,25 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
         caption_lane_fit(result, track, owner, ancestors)
     if "definition" in spec:
         changes = spec["definition"]
-        if not isinstance(changes, dict) or not changes or changes.keys() - DISPLAY_NUMBERS:
-            raise ValueError("name supported existing native dynamic display numeric controls")
+        if (
+            not isinstance(changes, dict)
+            or not changes
+            or changes.keys() - (DISPLAY_NUMBERS | {BLOCK_TRANSITION_NAME})
+        ):
+            raise ValueError("name supported existing native dynamic display definition controls")
         for name, value in changes.items():
+            if name == BLOCK_TRANSITION_NAME:
+                if not isinstance(value, str) or value not in ("SlideLeft", ""):
+                    raise ValueError(
+                        'use "SlideLeft" or "" for the block-transition name, '
+                        "or use copy-block-transition for another saved choice"
+                    )
+                if not isinstance(definition.get(name), str):
+                    raise ValueError(
+                        "select a native display with an existing bare block-transition name"
+                    )
+                definition[name] = value
+                continue
             number = project.number(value)
             if (
                 (name.endswith(("-enabled", "-sentence", "-reverse")) and number not in (0, 1))
