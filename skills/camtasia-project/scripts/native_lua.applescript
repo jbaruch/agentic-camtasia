@@ -5,6 +5,7 @@ use scripting additions
 -- empty: require no open documents. check: require PROJECT to be the only open
 -- document (exit 3 while it is still loading). save/discard: confirm that, then save
 -- and close it or close it unsaved. new returns the scratch window and project IDs.
+-- discard-path: close the matching PROJECT unsaved even with other documents open.
 -- save-new and discard-new require those IDs as the fourth and fifth arguments.
 -- Opening goes through LaunchServices because
 -- AppleScript `open` can leave Camtasia's Opening window stalled.
@@ -51,6 +52,18 @@ on run argv
           return requestedPath
         end if
         if documentCount is 0 and action is "check" then error "still loading" number 3
+        if action is "discard-path" then
+          repeat with openPath in (get path of every document)
+            set documentURL to contents of openPath
+            considering case
+              if my resolvedDocumentPath(documentURL) is expectedPath then
+                close (first document whose path is documentURL) saving no
+                return requestedPath
+              end if
+            end considering
+          end repeat
+          error "No open Camtasia document matches " & requestedPath & ". Verify the project path and open documents"
+        end if
         if action is "save-new" or action is "discard-new" then
           if documentCount is not 1 then error ownershipError
           set scratchDocument to a reference to document of window id scratchWindowID
@@ -80,8 +93,7 @@ on run argv
         if documentCount is not 1 then error "Expected only the requested project to be open"
         set documentURL to path of document 1
       end tell
-      set actualURL to current application's NSURL's URLWithString:documentURL
-      set actualPath to (actualURL's URLByResolvingSymlinksInPath()'s |path|()) as text
+      set actualPath to my resolvedDocumentPath(documentURL)
       if actualPath is not expectedPath then error "Camtasia's open document is not the requested project; nothing was saved"
       tell application editorPath
         if action is "save" then
@@ -97,3 +109,11 @@ on run argv
   end using terms from
   return requestedPath
 end run
+
+on resolvedDocumentPath(documentURL)
+  if documentURL is missing value or documentURL is "" then return missing value
+  set actualURL to current application's NSURL's URLWithString:documentURL
+  set resolvedPath to actualURL's URLByResolvingSymlinksInPath()'s |path|()
+  if resolvedPath is missing value then return missing value
+  return resolvedPath as text
+end resolvedDocumentPath

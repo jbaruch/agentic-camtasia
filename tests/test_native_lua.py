@@ -741,6 +741,11 @@ class DocumentActionTests(unittest.TestCase):
             ),
             ("check", "Expected only the requested project to be open"),
             ("discard", "Camtasia's open document is not the requested project; nothing was saved"),
+            (
+                "discard-path",
+                "No open Camtasia document matches /disposable.tscproj. "
+                "Verify the project path and open documents",
+            ),
         ):
             result = subprocess.CompletedProcess([], 1, "", f"execution error: {refusal} (-2700)")
             with (

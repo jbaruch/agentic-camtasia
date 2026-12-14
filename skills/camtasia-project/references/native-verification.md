@@ -87,9 +87,10 @@ the named backup, candidate, recovery files, export output and diagnostics.
 For a stalled editor, collect a read-only process sample if available.
 Run `native_health.py` to check editor and privacy-service health. Confirm
 one matching editor. Use the AppleScript [document check](native-lua.md#document-commands)
-to identify the sole open document when responsive. If other documents are open, stop, change nothing and record the
-open-documents state as a residual (no non-UI route closes another person's documents). Record a blocking prompt and use the
-[blocking document prompts probe](#blocking-document-prompts).
+to identify the sole open document when responsive. If other documents are open, close only the ones this task opened
+(step 1 of the [adapter procedure](#native-adapter-procedure)). If any document this task did not open is open, stop,
+change nothing and record the open-documents state as a residual (no non-UI route closes another person's documents).
+Record a blocking prompt and use the [blocking document prompts probe](#blocking-document-prompts).
 
 Once stable, use `project.py validate` on the candidate and `project.py diff`
 with the backup first and candidate second. If the saved JSON is unreadable,
@@ -116,11 +117,19 @@ and with matching export settings.
 1. Prepare a closed, disposable candidate with resolved source paths. Start
    the exact editor using `open -a "<absolute-editor-app-path>"` if it is not
    already running. Use the sole editor with no other documents and complete
-   the [Lua setup](native-lua.md#enabling-it). If other documents are open,
-   stop, change nothing and record the open-documents state as a residual.
+   the [Lua setup](native-lua.md#enabling-it). Run the read-only
+   [health preflight](#serialized-native-work-and-stability) before closing
+   any document. If any document this task did not open is open, stop, change
+   nothing and record the open-documents state as a residual. Close each
+   leftover document this task opened without saving.
+
+   ```bash
+   osascript "{camtasia_skill_root}/scripts/native_lua.applescript" discard-path "<absolute-owned-project-path>" "<absolute-editor-app-path>"
+   ```
+
+   Check health again after each close, then run the `empty` check below.
    If a prompt blocks automation, stop and record it as a residual with its
-   smallest probe. Run the
-   [health preflight](#serialized-native-work-and-stability).
+   smallest probe.
    Validate the `native_lua.applescript` document layer on the disposable
    candidate. Use its absolute path and the exact running app bundle.
 
