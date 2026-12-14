@@ -310,15 +310,26 @@ an overlay at the requested timeline time. Existing clips keep their timing
 and the source audio continues through the overlay. It writes a new sibling
 `.tscproj` using the timing edit contract.
 
-Select an unstretched top-level `VMFile` or linked A/V clip with a `VMFile`
+Select a top-level `VMFile` or linked A/V clip with a `VMFile`
 video child. The start is inclusive and the clip end is exclusive. Both
 times must be expressible in whole project ticks and frames. Camtasia takes
 a clip-relative offset and applies the media in-point when choosing the frame.
 Success reports `savedHold` with the saved type (`IMFile`), start, duration
 and `mediaStart` in project ticks. Render the candidate to check the picture
 and audio. The native probe verified clip-relative timing for an unstretched
-`VMFile` with a nonzero source in-point. Linked A/V render verification and
-stretched source timing are tracked in the completion plan.
+`VMFile` with a nonzero source in-point. Stretched clips were verified on
+Camtasia Mac 2027.0.2 (build 2027.147) with scalars 1/2 and 2. The saved hold's
+`mediaStart` equals the clip's `mediaStart` plus the clip-relative offset
+divided by the scalar: 3.0 s for 1/2 and 1.5 s for 2 in the probes. Roundtrip
+and export passed, and the held frame matched the mapped source frame (PSNR
+28.4 dB for 1/2 and 28.5 dB for 2, against at most 17.6 dB and 19.1 dB for the
+adjacent frames). Record: [PR #152 verification](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684081668).
+Linked A/V holds, unstretched and with scalar 2, were verified on the same
+build: the held picture matched the mapped source frame and the audio
+waveform continued through the overlay. Export level follows the project's
+loudness normalization once Camtasia has analyzed the source. Records:
+[linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684191890) ·
+[stretched linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684230186).
 
 ## Audio range edits
 

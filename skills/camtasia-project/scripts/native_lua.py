@@ -1793,8 +1793,6 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
             "hold needs a top-level VMFile or UnifiedMedia clip; "
             "Group, StitchedMedia and other containers are unsupported"
         )
-    if any(project.number(clip.get("scalar")) != 1 for clip in (media, video)):
-        raise ValueError("hold does not support stretched clips")
     relative = start - project.number(media["start"])
     if relative.denominator != 1:
         raise ValueError("the clip-relative frame must land on a whole project tick")
@@ -1807,12 +1805,11 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
         ) from exc
     # Camtasia applies mediaStart itself. Adding it to the Lua argument would
     # shift a trimmed clip's held frame twice.
-    source_time = media_start + relative
+    source_time = media_start + relative / project.number(media["scalar"])
     return (
         CUT_TIMING
         + clip_binding(row)
         + f"""\
-if m:timeStretchScalar() ~= 1 then error("hold does not support stretched clips", 0) end
 local track = P.tracks[{args.hold_track}]
 if not track or track.isMagnetic or track.isLocked or track:isHidden() then
   error("--hold-track must be a visible, unlocked, nonmagnetic lane", 0)
