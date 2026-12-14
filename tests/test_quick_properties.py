@@ -240,10 +240,10 @@ class QuickPropertyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source, request, output = (root / n for n in ("s.json", "r.json", "o.json"))
-            doc = text_fixture()
+            doc = media_fixture()
             del group(doc)["attributes"]["assetProperties"]
             source.write_bytes(project.encode_document(doc))
-            binding = dict(type=2, name="source", objects=[3])
+            binding = dict(type=2, name="Footage", objects=[3])  # the AV wrapper
             request.write_text(json.dumps(spec(expected=[], properties=[binding])))
             with patch("sys.stdout", io.StringIO()):
                 code = quick.main(

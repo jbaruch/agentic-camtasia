@@ -1887,9 +1887,23 @@ class CommandTests(unittest.TestCase):
         self.assertIn(
             f"P:createCalloutFromJsonWithDuration({native_lua.lua_string(definition)}", script
         )
-        self.assertEqual(native_lua.CLEARED_MEDIA_DEFINITION["fill-color"], "00000000")
-        self.assertEqual(native_lua.CLEARED_MEDIA_DEFINITION["stroke-width"], 0.0)
-        self.assertNotIn("stroke-color", native_lua.CLEARED_MEDIA_DEFINITION)
+        # The native clear Callout: transparent solid Bold rectangle, no stroke or stroke colour.
+        self.assertEqual(
+            {
+                k: v
+                for k, v in native_lua.CLEARED_MEDIA_DEFINITION.items()
+                if k not in ("width", "height")
+            },
+            {
+                "kind": "remix",
+                "shape": "shape-rectangle",
+                "style": "bold",
+                "fill-color": "00000000",
+                "fill-style": "solid",
+                "stroke-style": "solid",
+                "stroke-width": 0.0,
+            },
+        )
 
     def test_donor_refuses_an_unknown_or_path_based_callout_name(self) -> None:
         for name in ("missing", "../custom"):
