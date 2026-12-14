@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.0 — 2026-12-14
+
+- feat(captions): set any native block-transition name (#181)
+
 ## 0.89.0 — 2026-12-14
 
 - feat(media): clear bound media without a saved template (#179)
