@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/camtasia-project/scripts"))
+import hotspots  # noqa: E402
 import project  # noqa: E402
 import timeline  # noqa: E402
 
@@ -437,6 +438,27 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(tracks[1], project.scene_tracks(doc)[0][1])
         self.assertEqual(project.native_lane_collisions(result), [])
         self.assertTrue(project.validate(result, self.root)["ok"])
+
+    def test_unstitch_refuses_stitched_hotspot_without_writing(self) -> None:
+        doc, _ = self.container("StitchedMedia")
+        doc = hotspots.edit_hotspot(doc, 10, "continue")
+        raw = project.encode_document(doc)
+        self.destination.write_bytes(raw)
+        output = self.root / "candidate.tscproj"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(
+                timeline.main(
+                    ["unstitch", str(self.destination), "--clip-id", "10", "--output", str(output)]
+                ),
+                1,
+            )
+        self.assertIn(
+            "StitchedMedia without unmapped attributes: hotspot",
+            json.loads(stderr.getvalue())["error"],
+        )
+        self.assertFalse(output.exists())
+        self.assertEqual(self.destination.read_bytes(), raw)
 
     def test_lift_refusals_leave_existing_project_and_candidate_untouched(self) -> None:
         output = self.root / "candidate.tscproj"

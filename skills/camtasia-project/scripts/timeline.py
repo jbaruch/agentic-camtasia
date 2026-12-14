@@ -672,11 +672,11 @@ def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Frac
     if kind == "Group":
         # Zero dimensions use native automatic sizing. Explicit bounds can crop children.
         neutral_attributes.update(widthAttr=0, heightAttr=0, assetProperties=[])
-        unknown = attributes.keys() - neutral_attributes.keys() - {"ident"}
-        if unknown:
-            raise ValueError(
-                f"select a Group without unmapped attributes: {', '.join(sorted(unknown))}"
-            )
+    unknown = attributes.keys() - neutral_attributes.keys() - {"ident"}
+    if unknown:
+        raise ValueError(
+            f"select a {kind} without unmapped attributes: {', '.join(sorted(unknown))}"
+        )
     for key, neutral in neutral_attributes.items():
         if attributes.get(key, neutral) != neutral:
             raise ValueError(f"reset {kind} attribute {key} before lifting")
