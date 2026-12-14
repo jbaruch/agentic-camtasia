@@ -226,7 +226,11 @@ projects remain unchanged during staging; no native preset is distributed.
 
 Use `set-display` with a schema-version-1 spec containing
 `definition.dynamic-caption-block-transition-name` to edit an existing bare
-name directly. See the `set-display` and `copy-block-transition` command
+name directly. On Camtasia Mac 2027.0.2 the name is `""` (None) or any entry
+in Camtasia's transition registry, which `native_lua.py inventory` lists and
+`captions.TRANSITION_NAMES` records. Distinct names render distinct block
+entries. Camtasia keeps an unknown name but renders it as Fade, so it is
+refused: [native record](https://github.com/jbaruch/agentic-camtasia/pull/181#issuecomment-7715988686). See the `set-display` and `copy-block-transition` command
 contracts in `skills/camtasia-project/scripts/captions.py` for direct choices
 and same-build specimen copying.
 
