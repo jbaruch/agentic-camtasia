@@ -221,7 +221,7 @@ Select a top-level parent with scalar 1 and zero in-point. Remove parent
 effects, behaviors, animation, transitions and non-neutral rendering
 parameters first. Ungroup requires automatic Group sizing and refuses unmapped
 Group attributes. Unstitch refuses unmapped stitched-parent attributes,
-such as a hotspot. Both commands refuse unmapped parent keys.
+such as a hotspot. Both refuse non-neutral parent metadata, such as an applied theme. Both commands refuse unmapped parent keys.
 Nested Groups and stitches, empty Groups and conflicting linked clocks are
 refused. Ungroup also refuses non-default controls or metadata and
 unknown keys on child lanes. The same lane restrictions apply to the root lane

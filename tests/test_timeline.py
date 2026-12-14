@@ -470,8 +470,11 @@ class TimelineTests(unittest.TestCase):
                 ({"effects": [{"_type": "GenericBehaviorEffect"}]}, "effects, behaviors"),
                 ({"animationTracks": {"opacity": {}}}, "animations"),
                 ({"parameters": {"opacity": 0.5}}, "reset"),
-                ({"parameters": []}, "parameters and attributes must be objects"),
-                ({"attributes": None}, "parameters and attributes must be objects"),
+                ({"parameters": []}, "parameters, attributes and metadata must be objects"),
+                ({"attributes": None}, "parameters, attributes and metadata must be objects"),
+                ({"metadata": "x"}, "parameters, attributes and metadata must be objects"),
+                ({"metadata": {"AppliedThemeId": "t"}}, "unmapped metadata: AppliedThemeId"),
+                ({"metadata": {"effectApplied": "fade"}}, "unmapped metadata: effectApplied"),
                 ({"opaqueParentState": {"value": 1}}, "unmapped parent keys: opaqueParentState"),
             ):
                 with self.subTest(command=command, fields=patch_fields):

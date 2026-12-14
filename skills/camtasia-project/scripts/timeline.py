@@ -641,6 +641,15 @@ def sync(
     return doc, report
 
 
+# Metadata values native Camtasia 2027.0.2 saves on unedited clips; anything else is refused.
+LIFT_NEUTRAL_METADATA: dict[str, Any] = {
+    "audiateLinkedSession": "",
+    "clipSpeedAttribute": {"type": "bool", "value": False},
+    "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+    "effectApplied": "none",
+}
+
+
 def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Fraction]:
     structural_keys = {
         "_type",
@@ -666,8 +675,12 @@ def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Frac
         )
     parameters = parent.get("parameters", {})
     attributes = parent.get("attributes", {})
-    if not isinstance(parameters, dict) or not isinstance(attributes, dict):
-        raise ValueError(f"{kind} parameters and attributes must be objects")
+    metadata = parent.get("metadata", {})
+    if not all(isinstance(fields, dict) for fields in (parameters, attributes, metadata)):
+        raise ValueError(f"{kind} parameters, attributes and metadata must be objects")
+    for key, value in metadata.items():
+        if LIFT_NEUTRAL_METADATA.get(key, object()) != value:
+            raise ValueError(f"select a {kind} without unmapped metadata: {key}")
 
     start, duration = (project.number(parent[key]) for key in ("start", "duration"))
     if (
