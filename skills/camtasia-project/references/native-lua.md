@@ -310,8 +310,14 @@ a clip-relative offset and applies the media in-point when choosing the frame.
 Success reports `savedHold` with the saved type (`IMFile`), start, duration
 and `mediaStart` in project ticks. Render the candidate to check the picture
 and audio. The native probe verified clip-relative timing for an unstretched
-`VMFile` with a nonzero source in-point. Stretched clips are supported pending native
-verification. Linked A/V render verification is tracked in the completion plan.
+`VMFile` with a nonzero source in-point. Stretched clips were verified on
+Camtasia Mac 2027.0.2 (build 2027.147) with scalars 1/2 and 2. The saved hold's
+`mediaStart` equals the clip's `mediaStart` plus the clip-relative offset
+divided by the scalar: 3.0 s for 1/2 and 1.5 s for 2 in the probes. Roundtrip
+and export passed, and the held frame matched the mapped source frame (PSNR
+28.4 dB for 1/2 and 28.5 dB for 2, against at most 17.6 dB and 19.1 dB for the
+adjacent frames). Record: [PR #152 verification](https://github.com/jbaruch/agentic-camtasia/pull/152#issuecomment-7684081668).
+Linked A/V render verification is tracked in the completion plan.
 
 ## Audio range edits
 
