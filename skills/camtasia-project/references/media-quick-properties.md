@@ -66,6 +66,15 @@ indicates insertion.
 
 ## Clear, restore, remove and re-add
 
+On Camtasia Mac 2027.0.2, clearing needs no UI. Bind the media with
+`quick_properties.py bindings`, which accepts a Group whose empty
+`assetProperties` array Camtasia omitted. Create the template with
+`native_lua.py donor --callout cleared-media`, then run `media_replacement.py
+clear` with that donor as `--template-project`. Native roundtrip and export
+confirmed a black frame in the cleared span:
+[native record](https://github.com/jbaruch/agentic-camtasia/pull/179#issuecomment-7714758509). The paragraphs below record the earlier editor behavior
+that this route reproduces.
+
 The thumbnail's X clears the media. It replaces the AV wrapper with a **Callout**
 at the same bound child ID, not `PlaceholderMedia`. The native definition is a
 Bold `shape-rectangle` with transparent black fill, zero stroke, dimensions

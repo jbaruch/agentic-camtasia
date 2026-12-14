@@ -86,7 +86,8 @@ def group(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
 
 def properties(owner: dict[str, Any]) -> list[dict[str, Any]]:
     attrs = owner.get("attributes")
-    rows = attrs.get("assetProperties") if isinstance(attrs, dict) else None
+    # Camtasia Mac 2027.0.2 omits an empty assetProperties array from a saved Group.
+    rows = attrs.get("assetProperties", []) if isinstance(attrs, dict) else None
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError("capture a native Group assetProperties array before editing")
     return rows

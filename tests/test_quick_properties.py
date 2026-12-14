@@ -236,6 +236,23 @@ class QuickPropertyTests(unittest.TestCase):
             [c["sourceEffect"]["parameters"]["Color000-green"] for c in children(split)], [0.5, 0.5]
         )
 
+    def test_bindings_start_from_a_2027_group_that_omits_empty_properties(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, request, output = (root / n for n in ("s.json", "r.json", "o.json"))
+            doc = media_fixture()
+            del group(doc)["attributes"]["assetProperties"]
+            source.write_bytes(project.encode_document(doc))
+            binding = dict(type=2, name="Footage", objects=[3])  # the AV wrapper
+            request.write_text(json.dumps(spec(expected=[], properties=[binding])))
+            with patch("sys.stdout", io.StringIO()):
+                code = quick.main(
+                    ["bindings", str(source), "--group-id", "30", "--spec", str(request),
+                     "--output", str(output)]
+                )  # fmt: skip
+            self.assertEqual(code, 0)
+            self.assertEqual(rows(project.load(output)[0]), [binding])
+
     def test_bindings_cli_json_errors_exclusive_staging_and_malformed_shapes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

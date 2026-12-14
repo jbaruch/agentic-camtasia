@@ -1879,6 +1879,32 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(raised.exception.code, 2)
             session.assert_not_called()
 
+    def test_cleared_media_donor_builds_the_transparent_rectangle_without_a_bundle_file(
+        self,
+    ) -> None:
+        script = native_lua.donor_body("callout", native_lua.CLEARED_MEDIA, self.root)
+        definition = json.dumps(native_lua.CLEARED_MEDIA_DEFINITION)
+        self.assertIn(
+            f"P:createCalloutFromJsonWithDuration({native_lua.lua_string(definition)}", script
+        )
+        # The native clear Callout: transparent solid Bold rectangle, no stroke or stroke colour.
+        self.assertEqual(
+            {
+                k: v
+                for k, v in native_lua.CLEARED_MEDIA_DEFINITION.items()
+                if k not in ("width", "height")
+            },
+            {
+                "kind": "remix",
+                "shape": "shape-rectangle",
+                "style": "bold",
+                "fill-color": "00000000",
+                "fill-style": "solid",
+                "stroke-style": "solid",
+                "stroke-width": 0.0,
+            },
+        )
+
     def test_donor_refuses_an_unknown_or_path_based_callout_name(self) -> None:
         for name in ("missing", "../custom"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "bundled callout"):
