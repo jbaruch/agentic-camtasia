@@ -413,6 +413,7 @@ class TimelineTests(unittest.TestCase):
             ("kind", "unsupported child kind"),
             ("callout", "unsupported child kind Callout"),
             ("trimmed", "untrimmed, unity-speed Group"),
+            ("outside", "children inside its bounds"),
             ("source", "source ID"),
             ("crop", "valid crops"),
             ("precision", "cannot be written exactly"),
@@ -433,6 +434,9 @@ class TimelineTests(unittest.TestCase):
                     callout["_type"] = "Callout"
                 elif case == "trimmed":
                     group.update(mediaStart=RATE // 2, mediaDuration=RATE)
+                elif case == "outside":
+                    # Starts at the Group's end, so it never plays.
+                    callout["start"] = group["duration"]
                 elif case == "source":
                     doc["sourceBin"].clear()
                 elif case == "crop":

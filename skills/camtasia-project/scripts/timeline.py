@@ -947,6 +947,9 @@ def fit_group(doc: dict[str, Any], clip_id: int, *, visible: bool) -> dict[str, 
             for child in track["medias"]:
                 if child.get("_type") == "AMFile":
                     continue
+                local, span = (project.number(child[key]) for key in ("start", "duration"))
+                if local < 0 or span <= 0 or local + span > project.number(group["duration"]):
+                    raise ValueError("select a Group with all visual children inside its bounds")
                 geometry = static_geometry(child)
                 dimensions = child_dimensions(child, result)
                 children.append((child, geometry))
