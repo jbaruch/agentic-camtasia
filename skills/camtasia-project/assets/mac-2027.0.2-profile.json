@@ -12,6 +12,19 @@
   "upstreamSha256": "e8df2fab865f9a42b953985c01a47bfc898da3641b50dc7d0af80af53794f08a",
   "changes": [
     {
+      "operation": "add-property",
+      "path": [
+        "definitions",
+        "IMFile",
+        "properties"
+      ],
+      "name": "sourceEffect",
+      "schema": {
+        "type": "object"
+      },
+      "description": "Native Mac 2027.0.2 saves retain source effects on image clips, including stitched children."
+    },
+    {
       "operation": "replace-property",
       "path": [
         "definitions",
