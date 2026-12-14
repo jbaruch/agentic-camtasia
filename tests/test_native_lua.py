@@ -3104,6 +3104,33 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report["autosaveRetained"], [foreign])
         self.assertEqual(sorted(p.name for p in autosaves.iterdir()), [foreign])
 
+        # A verified-PID entry that is not a regular file is doubtful: keep it and fail.
+        target = self.root / "elsewhere.tscproj"
+        target.write_text(json.dumps(saved))
+        for name in (foreign, owned):
+            (autosaves / name).unlink(missing_ok=True)
+
+        def save_link(path, *_):
+            path.write_text(json.dumps(saved))
+            (autosaves / owned).symlink_to(target)
+            return dict(start=start, duration=duration, mediaStart=str(TICKS)), {"pid": 7}
+
+        output.unlink()
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "session", side_effect=save_link),
+            patch.object(native_lua, "applescript", return_value=True),
+        ):
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+        self.assertEqual(code, 1, report)
+        self.assertIn("not a regular file", report["error"])
+        self.assertEqual(report["autosaveRetained"], [owned])
+        self.assertTrue((autosaves / owned).is_symlink())
+        self.assertTrue(target.is_file())
+
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()
         witness = native_lua.top_clips(doc)[1]["media"]

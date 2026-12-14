@@ -1523,7 +1523,7 @@ def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) 
             for name in matching_pid:
                 snapshot = CAMTASIA_AUTOSAVE_DIR / name
                 if snapshot.is_symlink() or not snapshot.is_file():
-                    continue
+                    raise ValueError(f"Cannot verify ownership of {snapshot}: not a regular file")
                 try:
                     doc, _ = project.load(snapshot)
                     # Camtasia writes snapshot sources relative to either the AutoSave
