@@ -118,10 +118,8 @@ remains unverified (Q8).
 
 ## Create and export an editable asset
 
-From the repository root, run:
-
 ```bash
-python3 skills/camtasia-project/scripts/bundles.py asset PROJECT --expected-sha256 HASH --name NAME --output DIR.asset
+python3 -B "{camtasia_skill_root}/scripts/bundles.py" asset PROJECT --expected-sha256 HASH --name NAME --output DIR.asset
 ```
 
 Use a closed Camtasia Mac 2027.0.2 `.cmproj` and its inspected project SHA-256.
@@ -131,7 +129,9 @@ The command uses the saved timeline and copies local source-bin files beside
 and occupied outputs. Stdout JSON reports `asset`, `assetproj` and `sources`
 with source IDs, relative paths and SHA-256 hashes. Use the reported
 `assetproj` with [`native_lua.py library-insert`](native-lua.md#library-insertion).
-The asset covers source-bin files only.
+The asset covers source-bin files only. It contains the whole saved
+timeline; to make an asset from part of a project, prepare a closed project
+holding only that part first.
 
 The original test selected timeline clips and used
 **Edit → Add Selection To Library**, recording the asset name, destination

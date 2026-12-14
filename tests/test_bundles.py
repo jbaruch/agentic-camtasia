@@ -213,6 +213,16 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(list(output.iterdir()), [output / "keep"])
         self.assertEqual((output / "keep").read_bytes(), b"keep")
 
+    def test_asset_refuses_output_inside_installed_library(self):
+        library = self.root / "Library"
+        output = library / "User Libraries" / "Default" / "Editable.asset"
+        output.parent.mkdir(parents=True)
+        with patch.object(bundles, "CAMTASIA_LIBRARY_ROOT", library):
+            code, stdout, stderr = self.run_asset(output)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("installed Library", json.loads(stderr)["error"])
+        self.assertEqual(list(output.parent.iterdir()), [])
+
     def test_asset_cleans_up_after_copy_failure(self):
         output = self.root / "refused.asset"
         before = set(self.root.iterdir())

@@ -70,6 +70,9 @@ import lottie_images
 import project
 import svg_images
 
+# Camtasia scans this tree for installed Libraries; assets are staged outside it.
+CAMTASIA_LIBRARY_ROOT = Path.home() / "Library/Application Support/TechSmith/Camtasia/Library"
+
 FONT_SUFFIXES = frozenset({".ttf", ".otf", ".ttc", ".dfont", ".woff", ".woff2"})
 
 
@@ -397,6 +400,8 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
         raise ValueError("output already exists; choose a new .asset path")
     if any(os.path.samefile(source, ancestor) for ancestor in output.parents):
         raise ValueError("choose an output outside the input bundle")
+    if output.is_relative_to(CAMTASIA_LIBRARY_ROOT.resolve()):
+        raise ValueError("choose an output outside Camtasia's installed Library")
     project.ensure_closed(target)
     doc, raw = project.load(target, for_write=True)
     if project.digest(raw) != expected:
