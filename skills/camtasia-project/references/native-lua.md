@@ -206,7 +206,8 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 
 ### Native timing target scope
 
-1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range` and `hold` in `native_lua.py`
+1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range`,
+   `hold`, `stitch` and `group` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
@@ -230,6 +231,12 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    verified natively on PR #136: [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692)
    and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
    Refuse `Group`, `StitchedMedia` and other containers at the selected time.
+
+6. For `stitch` and `group`, require a single scene.
+7. For `stitch` and `group`, bind only top-level non-container targets.
+8. For `group`, require every selected clip's span from `mediaStart` through
+   `mediaStart + duration` to fit the selected source stream's range after
+   conversion from the stream's `editRate` to project ticks.
 
 ### Native timing evidence
 
@@ -407,6 +414,90 @@ with `saveReopen` and no readback mismatches. At 4 s the headless MP4 showed the
 placeholder card and nothing for the Group.
 [Native verification record](https://github.com/jbaruch/agentic-camtasia/pull/135#issuecomment-7680261944)
 
+## Stitch adjacent clips
+
+`stitch` joins two existing top-level clips on a single-scene lane without
+deleting time. Give their exact start times in either order. The clips must be
+touching, unity-speed VMFile or AMFile spans on the same source stream, with the
+first source out-point equal to the second source in-point. Clips with lane
+transitions are outside this route.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" stitch "<project.tscproj>" --track 1 --first-at 0 --second-at 2 --output "<stitch.tscproj>"
+```
+
+The report's `savedEntry` gives the saved StitchedMedia timing and both
+children's stored timing and source offsets in project ticks. If the final
+child's stored duration extends beyond the parent end, `effectiveDuration`
+gives its playable duration. Check frames on both sides of the join after
+headless export.
+
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The source was a 640×360, 30 fps, 8 s
+take placed as four VMFile spans. Stitch joined the first two into a 4 s
+StitchedMedia, with child source starts of 0 s and 2 s. Schema save/reopen
+reported no mismatches. All 240 exported frames matched the unedited control.
+
+## Group existing clips
+
+Select a nonempty half-open interval on an existing single-scene lane. The
+Group occupies the entire interval, including any gaps. Each child starts at
+its original timeline offset from the Group start. Partial overlaps are
+refused. Use plain unity-speed VMFile, IMFile or AMFile clips on source track
+zero. Image and audio clips need single-stream sources. The selected stream
+must cover the full clip span. A still-image hold can exceed its source
+stream's range and be refused. Linked A/V clips, containers, transitions,
+and clips with effects, animations or edited geometry are outside this route.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" group "<project.tscproj>" --track 1 --start 1 --duration 4 --output "<group.tscproj>"
+```
+
+The native edit recreates the source ranges on one Group lane and removes the
+original entries. The Group uses the canvas dimensions by default. Pass both
+`--width` and `--height` to set explicit bounds. The report confirms the saved
+dimensions, relative child clocks, source in-points and ID-insensitive
+comparison. Export the input and candidate to check visible equivalence at
+the default size.
+
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The source was the same 640×360, 30 fps, 8 s
+take as in the stitch test. The 4 s Group preserved both selected VMFile
+clips' absolute starts at 5 s and 7 s. Schema save/reopen reported no
+mismatches. All 240 exported frames matched the unedited control.
+
+## Import and place media
+
+Use a local media file on a clear single-scene lane. Camtasia checks
+`canLoadSource` before constructing the media. Supply `--duration` for
+still images such as SVG. With no override, moving media such as Lottie
+uses its native duration. An override for moving media must fit within its
+native duration. Both the placement and duration must land on whole project
+frames. When the native duration is needed to check for overlap or frame
+alignment, Lua checks it before adding the clip to the lane.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" import "<project.tscproj>" --media "<graphic.svg>" --track 1 --at 0 --duration 3 --output "<svg.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" import "<project.tscproj>" --media "<animation.json>" --track 1 --at 0 --output "<lottie.tscproj>"
+```
+
+As with `timeline.py add-source`, keep the source file in place. The sibling
+candidate references it from its current location and the report confirms
+that the saved source resolves to the requested file. Use self-contained
+SVG or Lottie files or retain their dependencies alongside them. Run a
+schema roundtrip and headless export to check the imported artwork.
+
+In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7682798212), Camtasia Mac 2027.0.2 (build 2027.147)
+on macOS 27.2 saved format 10.0. The self-contained SVG reopened as a 3 s
+IMFile and the Lottie JSON as a 2 s VMFile. Both passed schema save/reopen
+with no mismatches after AutoSave recovery snapshots were moved aside.
+Headless MP4 exports of the same candidates rendered the SVG rectangle in
+solid red at 8–11 s and the Lottie fill in green at 8–10 s. The decoded
+samples at 7.5 s matched the original take.
+[PR #150 headless export record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7683683170)
+
+See [AutoSave cleanup](#autosave-cleanup) for imported media.
+
 ## Library insertion
 
 ```bash
@@ -434,9 +525,17 @@ relative to the target bundle. On failure, the command retains the staged
 media with any candidate it keeps for recovery. If the command leaves no
 candidate of its own, it removes its copies and reports the rollback. The
 [timing edit exit codes](#timing-edits) and candidate retention rules apply.
+See [AutoSave cleanup](#autosave-cleanup) for media-backed insertions.
+Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
+headless export to verify the Group and any source-backed child. See
+[staged asset requirements](library.md#insert-a-staged-asset-by-path).
+
+## AutoSave cleanup
+
 Camtasia 2027.0.2 writes a crash-recovery snapshot to
-`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when an inserted
-asset carries media. The snapshot survives save and close. Cleanup requires a
+`~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when
+`import` places new media or `library-insert` inserts a media-backed asset.
+The snapshot survives save and close. Cleanup requires a
 confirmed save and close with no documents open.
 See the [operator-designated AutoSave owner contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope).
 The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name
@@ -445,13 +544,10 @@ has a PID field equal to the verified editor PID and whose sorted
 `autosaveRemoved` and `autosaveRetained` list removed and retained new file
 names. A malformed snapshot with the verified editor PID stops cleanup before
 any removals and is reported with the reason. A cleanup failure returns
-`ok: false` and exit 1, keeps the candidate and staged media, and reports
+`ok: false` and exit 1, keeps the candidate and any staged media, and reports
 retained snapshot paths in `error` and `autosaveError`. If the directory
 cannot be listed, the error names the directory. A failed unlink stops
 further removals and the report lists any removals already completed.
-Run a [schema roundtrip](native-verification.md#native-adapter-procedure) and
-headless export to verify the Group and any source-backed child. See
-[staged asset requirements](library.md#insert-a-staged-asset-by-path).
 
 ## Editor behavior
 

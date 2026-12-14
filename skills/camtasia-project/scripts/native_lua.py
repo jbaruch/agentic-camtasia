@@ -18,6 +18,11 @@ native_lua.py hold PROJECT --track N --at SECONDS --duration SECONDS --hold-trac
 native_lua.py audio-split PROJECT --track N --at SECONDS --mode separate|remove --output CANDIDATE
 native_lua.py place PROJECT --kind placeholder|group --track N --at SECONDS
     --duration SECONDS --output CANDIDATE
+native_lua.py stitch PROJECT --track N --first-at SECONDS --second-at SECONDS --output CANDIDATE
+native_lua.py group PROJECT --track N --start SECONDS --duration SECONDS
+    [--width W --height H] --output CANDIDATE
+native_lua.py import PROJECT --media PATH --track N --at SECONDS [--duration SECONDS]
+    --output CANDIDATE
 native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
@@ -92,6 +97,7 @@ from typing import IO, Any
 import native_health
 import native_roundtrip
 import project
+import transitions
 
 OWNER = "camtasia-native-lua"
 SENTINEL = "AGENTIC_CAMTASIA_LUA_RESULT:"
@@ -110,6 +116,7 @@ CONSTRUCTORS = {
     "effect": ("effectLibrary.visualEffectNames", "Effect"),
     "behavior": ("behaviorLibrary.behaviorNames", "BehaviorEffect"),
 }
+STILL_IMAGE_SUFFIXES = {".bmp", ".heic", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff"}
 PLACE_TYPES = {"placeholder": "PlaceholderMedia", "group": "Group"}
 DONOR_KINDS = (*CONSTRUCTORS, "transition", "callout")
 DONOR_ANCHOR = "32-basic-speech-bubble"
@@ -987,6 +994,398 @@ finish({{before = before, after = after}})
     )
 
 
+def structural_ticks(doc: dict[str, Any], value: str, label: str) -> int:
+    seconds = rational(value)
+    rate = project.number(doc.get("editRate"))
+    if rate <= 0:
+        raise ValueError("structural edits need a positive project edit rate")
+    require_cut_frame(doc, None, seconds, label)
+    return whole_ticks(seconds, rate, label)
+
+
+def lane_rows(doc: dict[str, Any], args: argparse.Namespace) -> list[dict[str, Any]]:
+    track = insertion_lane(doc, args)
+    if track.get("magnetic"):
+        raise ValueError("use a nonmagnetic lane for structural edits")
+    return [row for row in top_clips(doc) if row["lane"] == args.track]
+
+
+def structural_binding(row: dict[str, Any], target: str) -> str:
+    item = row["media"]
+    start, duration = (clip_ticks(item, key) for key in ("start", "duration"))
+    return f"{target} = clip({row['lane']}, {row['position']}, {start}, {duration})\n"
+
+
+def clip_ticks(media: dict[str, Any], field: str) -> int:
+    value = project.number(media.get(field))
+    if value < 0 or value.denominator != 1:
+        raise ValueError(f"clip {media.get('id')} needs nonnegative, whole-tick {field}")
+    return int(value)
+
+
+def refuse_transitions(
+    doc: dict[str, Any], args: argparse.Namespace, rows: list[dict[str, Any]]
+) -> None:
+    ids = {row["id"] for row in rows}
+    for transition in transitions.transition_list(insertion_lane(doc, args)):
+        if ids.intersection((transition.get("leftMedia"), transition.get("rightMedia"))):
+            raise ValueError(f"{args.command} cannot replace clips with lane transitions")
+
+
+def stitch_selection(doc: dict[str, Any], args: argparse.Namespace) -> list[dict[str, Any]]:
+    rows = lane_rows(doc, args)
+    rate = project.number(doc.get("editRate"))
+    if rate <= 0:
+        raise ValueError("stitch needs a positive project edit rate")
+    starts = sorted(
+        (
+            whole_ticks(rational(args.first_at), rate, "--first-at"),
+            whole_ticks(rational(args.second_at), rate, "--second-at"),
+        )
+    )
+    pairs = [
+        (left, right)
+        for left, right in zip(rows, rows[1:])
+        if [project.number(row["media"]["start"]) for row in (left, right)] == starts
+    ]
+    if len(pairs) != 1:
+        raise ValueError("stitch needs two adjacent top-level clip starts on the selected lane")
+    first, second = pairs[0]
+    refuse_transitions(doc, args, [first, second])
+    left, right = first["media"], second["media"]
+    if starts[0] + clip_ticks(left, "duration") != starts[1]:
+        raise ValueError("stitch needs touching timeline spans")
+    if (
+        first["type"] not in ("VMFile", "AMFile")
+        or first["type"] != second["type"]
+        or left.get("src") != right.get("src")
+        or left.get("trackNumber", 0) != right.get("trackNumber", 0)
+    ):
+        raise ValueError("stitch needs two VMFile or AMFile clips sharing the same source stream")
+    for item in (left, right):
+        if project.number(item.get("scalar")) != 1 or clip_ticks(
+            item, "mediaDuration"
+        ) != clip_ticks(item, "duration"):
+            raise ValueError("stitch needs unity-speed source spans")
+    if clip_ticks(left, "mediaStart") + clip_ticks(left, "duration") != clip_ticks(
+        right, "mediaStart"
+    ):
+        raise ValueError("stitch needs contiguous source spans")
+    return [first, second]
+
+
+def stitch(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    first, second = stitch_selection(doc, args)
+    left, right = first["media"], second["media"]
+    start = clip_ticks(left, "start")
+    duration = clip_ticks(left, "duration") + clip_ticks(right, "duration")
+    return (
+        CUT_TIMING
+        + insertion_binding(args.track, len(lane_rows(doc, args)))
+        + structural_binding(first, "local left")
+        + structural_binding(second, "local right")
+        + f"""\
+track:stitchMedia(left, right)
+if #list(track.mediaVector) ~= before - 1 then
+  error("Camtasia did not replace the two clips with one stitch", 0)
+end
+local item = clip({args.track}, {first["position"]}, {start}, {duration})
+finish({{before = before, after = timing(item)}})
+"""
+    )
+
+
+def group_window(doc: dict[str, Any], args: argparse.Namespace) -> tuple[int, int]:
+    start = structural_ticks(doc, args.start, "--start")
+    duration = structural_ticks(doc, args.duration, "--duration")
+    if duration == 0:
+        raise ValueError("group needs a positive --duration")
+    if (args.width is None) != (args.height is None) or (
+        args.width is not None and (args.width <= 0 or args.height <= 0)
+    ):
+        raise ValueError("group size requires both positive --width and --height")
+    return start, duration
+
+
+def plain_group_child(media: dict[str, Any]) -> None:
+    defaults = project.CLIP_GEOMETRY_DEFAULTS | {"volume": 1}
+    parameters = media.get("parameters", {})
+    attributes = media.get("attributes", {})
+    metadata = media.get("metadata", {})
+    if not all(isinstance(fields, dict) for fields in (parameters, attributes, metadata)):
+        raise ValueError(
+            f"group needs valid parameter and attribute objects on clip {media.get('id')}"
+        )
+    neutral_metadata = {
+        "audiateLinkedSession": "",
+        "clipSpeedAttribute": {"type": "bool", "value": False},
+        "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+        "effectApplied": "none",
+    }
+    for key, parameter in parameters.items():
+        value = parameter
+        if isinstance(parameter, dict):
+            value = parameter.get("defaultValue")
+            if parameter.get("keyframes"):
+                value = None
+        if key not in defaults or value != defaults[key]:
+            raise ValueError(f"group cannot recreate clip {media.get('id')}'s edited parameters")
+    if (
+        any(media.get(key) for key in ("effects", "animationTracks", "sourceEffect"))
+        or any(key != "ident" for key in attributes)
+        or any(value != neutral_metadata.get(key) for key, value in metadata.items())
+        or any(
+            key
+            not in {
+                "_type",
+                "id",
+                "src",
+                "trackNumber",
+                "start",
+                "duration",
+                "mediaStart",
+                "mediaDuration",
+                "scalar",
+                "parameters",
+                "attributes",
+                "metadata",
+                "effects",
+                "animationTracks",
+                "effectApplied",
+                "trimStartSum",
+                "sourceEffect",
+            }
+            for key in media
+        )
+        or media.get("effectApplied", "none") != "none"
+    ):
+        raise ValueError(
+            f"group cannot recreate clip {media.get('id')}'s edited attributes or effects"
+        )
+
+
+def group_selection(doc: dict[str, Any], args: argparse.Namespace) -> list[dict[str, Any]]:
+    start, duration = group_window(doc, args)
+    end = start + duration
+    selected = []
+    for row in lane_rows(doc, args):
+        item = row["media"]
+        left = project.number(item["start"])
+        right = left + project.number(item["duration"])
+        if right <= start or left >= end:
+            continue
+        if left < start or right > end:
+            raise ValueError("group range partially overlaps a clip on the selected lane")
+        if row["type"] not in ("VMFile", "IMFile", "AMFile"):
+            raise ValueError("group supports top-level VMFile, IMFile and AMFile clips")
+        clip_ticks(item, "start")
+        length = clip_ticks(item, "duration")
+        offset = clip_ticks(item, "mediaStart")
+        source_duration = clip_ticks(item, "mediaDuration")
+        # Camtasia 2027.0.2 saves plain images with trimStartSum set to 1.
+        image_trim = item.get("trimStartSum", 0)
+        if (
+            project.number(item.get("scalar")) != 1
+            or (
+                row["type"] == "IMFile"
+                and (offset != 0 or image_trim is True or image_trim not in (0, 1))
+            )
+            or (row["type"] != "IMFile" and source_duration != length)
+            or item.get("trackNumber", 0) != 0
+        ):
+            raise ValueError("group needs unity-speed, recreatable file clips on source track 0")
+        plain_group_child(item)
+        selected.append(row)
+    if not selected:
+        raise ValueError("group needs at least one clip inside the selected range")
+    refuse_transitions(doc, args, selected)
+    return selected
+
+
+def local_source(root: Path, stored: str) -> Path:
+    if "://" in stored or PureWindowsPath(stored).drive or "\\" in stored:
+        raise ValueError(f"{stored}: use a local file source")
+    return (root / stored).resolve()
+
+
+def group_size(doc: dict[str, Any], args: argparse.Namespace) -> tuple[int, int]:
+    if args.width is not None:
+        return args.width, args.height
+    size: list[int] = []
+    # Native 2027.0.2 saves integral canvas sizes as floats, for example 1920.0.
+    for value in (doc.get("width"), doc.get("height")):
+        if type(value) is int:
+            number = value
+        elif type(value) is float and value.is_integer():
+            number = int(value)
+        else:
+            number = 0
+        if number <= 0:
+            raise ValueError("group needs positive integer canvas dimensions or an explicit size")
+        size.append(number)
+    return size[0], size[1]
+
+
+def group(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    start, duration = group_window(doc, args)
+    selected = group_selection(doc, args)
+    width, height = group_size(doc, args)
+    root = project.project_file(args.project).resolve().parent
+    sources = {source["id"]: source for source in doc["sourceBin"]}
+    originals, children = [], []
+    for index, row in enumerate(selected, 1):
+        item = row["media"]
+        entry = sources[item["src"]]
+        streams = entry.get("sourceTracks")
+        expected_kind = {"VMFile": 0, "IMFile": 1, "AMFile": 2}[row["type"]]
+        if (
+            not isinstance(streams, list)
+            or not streams
+            or not isinstance(streams[0], dict)
+            or streams[0].get("type") != expected_kind
+            or (expected_kind != 0 and len(streams) != 1)
+        ):
+            raise ValueError(
+                "group needs a matching selected stream and single-stream images or audio"
+            )
+        stream = streams[0]
+        span = stream.get("range")
+        stream_rate = project.number(stream.get("editRate"))
+        if not isinstance(span, list) or len(span) != 2 or stream_rate <= 0:
+            raise ValueError("group needs a selected source stream range and positive edit rate")
+        offset = clip_ticks(item, "mediaStart")
+        length = clip_ticks(item, "duration")
+        capacity = (project.number(span[1]) - project.number(span[0])) * (
+            project.number(doc["editRate"]) / stream_rate
+        )
+        if not 0 <= offset < offset + length <= capacity:
+            raise ValueError(
+                f"clip {item['id']} exceeds its selected source stream range; "
+                "trim it to the source bounds before grouping"
+            )
+        path = local_source(root, entry["src"])
+        if not path.is_file():
+            raise ValueError(f"{path}: restore the selected clip's source file before grouping")
+        source = lua_string(str(path))
+        relative = clip_ticks(item, "start") - start
+        originals.append(structural_binding(row, f"originals[{index}]"))
+        if row["type"] == "VMFile":
+            constructor = f"P:createVMFileSourceRange({source}, {offset}, {length})"
+        else:
+            constructor = f"P:createMedia({source})"
+        trim = f"  child:trimStart({offset})\n" if row["type"] == "AMFile" and offset else ""
+        resize = "" if row["type"] == "VMFile" else f"  child.duration = {length}\n"
+        children.append(
+            f"""\
+do
+  local child = {constructor}
+  if not child then error("Camtasia could not recreate a group child", 0) end
+{trim}{resize}  childTrack:addMediaAtTime({relative}, child)
+  local placed = timing(child)
+  if placed.start ~= {relative} or placed.duration ~= {length} then
+    error("Camtasia did not recreate the group child at its relative timing", 0)
+  end
+end
+"""
+        )
+    return (
+        CUT_TIMING
+        + insertion_binding(args.track, len(lane_rows(doc, args)))
+        + "local originals = {}\n"
+        + "".join(originals)
+        + f"""\
+local item = P:createGroup(Camtasia.TimeRange({start}, {duration}))
+if not item then error("Camtasia could not construct the requested Group", 0) end
+item:createNewTrack()
+local childTrack = item.tracks[1]
+"""
+        + "".join(children)
+        + f"""\
+for _, original in ipairs(originals) do original:removeFromTrack() end
+track:addMediaAtTime({start}, item)
+item:setGroupWidthAndHeight({width}, {height})
+local after = timing(item)
+if #list(track.mediaVector) ~= before - #originals + 1
+    or after.start ~= {start} or after.duration ~= {duration} then
+  error("Camtasia did not replace the selected clips with the requested Group", 0)
+end
+finish({{before = before, after = after}})
+"""
+    )
+
+
+def import_timing(doc: dict[str, Any], args: argparse.Namespace) -> tuple[int, int | None]:
+    start = structural_ticks(doc, args.at, "--at")
+    duration = None if args.duration is None else structural_ticks(doc, args.duration, "--duration")
+    if duration == 0:
+        raise ValueError("import needs a positive --duration")
+    return start, duration
+
+
+def import_media(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    rows = lane_rows(doc, args)
+    start, duration = import_timing(doc, args)
+    path = args.media.expanduser().resolve()
+    if not path.is_file():
+        raise ValueError(f"{path}: supply an existing media file")
+    if duration is None and path.suffix.lower() in STILL_IMAGE_SUFFIXES:
+        raise ValueError("import needs --duration for still images")
+    next_start = None
+    for row in rows:
+        item = row["media"]
+        left = project.number(item["start"])
+        right = left + project.number(item["duration"])
+        if left < start + (duration or 1) and start < right:
+            raise ValueError(
+                f"import overlaps a clip on track {args.track}; choose a clear interval"
+            )
+        if left > start:
+            next_start = left if next_start is None else min(next_start, left)
+    frame_ticks = project.number(doc["editRate"]) / project.number(doc["videoFormatFrameRate"])
+    source = lua_string(str(path))
+    set_duration = (
+        """\
+if natural == 1 then error("import needs --duration for still images", 0) end
+"""
+        if duration is None
+        else f"""\
+if natural ~= 1 and {duration} > natural then
+  error("import duration exceeds the native media duration", 0)
+end
+item.duration = {duration}
+"""
+    )
+    check_end = ""
+    if next_start is not None:
+        # The proposed end is always integral even when an existing clip starts on a fractional tick.
+        end_limit = next_start.numerator // next_start.denominator
+        check_end = f"""\
+if {start} + length > {end_limit} then
+  error("import overlaps the next clip on the selected lane", 0)
+end
+"""
+    return (
+        CUT_TIMING
+        + insertion_binding(args.track, len(rows))
+        + f"""\
+if not P:canLoadSource({source}) then error("Camtasia cannot load the supplied media", 0) end
+local item = P:createMedia({source})
+if not item then error("Camtasia could not create media from the supplied file", 0) end
+local natural = item.duration
+{set_duration}local length = item.duration
+if length <= 0 or (length * {frame_ticks.denominator}) % {frame_ticks.numerator} ~= 0 then
+  error("import duration must be positive and land on a whole project frame", 0)
+end
+{check_end}track:addMediaAtTime({start}, item)
+local after = timing(item)
+if #list(track.mediaVector) ~= before + 1 or after.start ~= {start} or after.duration ~= length then
+  error("Camtasia did not place the imported media at the requested timing", 0)
+end
+finish({{before = before, after = after}})
+"""
+    )
+
+
 def library_insert(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     track = insertion_lane(doc, args)
     lane = args.track
@@ -1075,7 +1474,7 @@ finish({{before = before, after = after}})
     fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
     fields.update(autosaveRemoved=[], autosaveRetained=[])
     if has_media:
-        fields |= retire_library_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
+        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     return fields
 
 
@@ -1104,9 +1503,7 @@ def snapshot_sources(doc: dict[str, Any]) -> list[str]:
     return sorted(sources)
 
 
-def retire_library_autosaves(
-    before: set[str], candidate: Path, editor: dict[str, Any]
-) -> dict[str, Any]:
+def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) -> dict[str, Any]:
     """After confirmed save and close, remove new snapshots with the editor PID
     in the filename's PID field and sorted sourceBin[].src equal to the candidate's.
     """
@@ -1763,6 +2160,162 @@ finish({
 """
 
 
+def verify_structure(
+    before: dict[str, Any],
+    saved: dict[str, Any],
+    result: Any,
+    candidate: Path,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    try:
+        return saved_structure(before, saved, result, candidate.parent, args)
+    except ValueError as exc:
+        raise ValueError(
+            f"Preserve {candidate}. Saved {args.command} verification failed: {exc}"
+        ) from exc
+
+
+def saved_structure(
+    before: dict[str, Any],
+    saved: dict[str, Any],
+    result: Any,
+    root: Path,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    selected: list[dict[str, Any]] = []
+    if args.command == "stitch":
+        selected = [row["media"] for row in stitch_selection(before, args)]
+        start = clip_ticks(selected[0], "start")
+        duration = sum(clip_ticks(item, "duration") for item in selected)
+        kinds = ("StitchedMedia",)
+    elif args.command == "group":
+        selected = [row["media"] for row in group_selection(before, args)]
+        start, duration = group_window(before, args)
+        kinds = ("Group",)
+    else:
+        start, duration = import_timing(before, args)
+        kinds = ("VMFile", "IMFile", "AMFile", "UnifiedMedia")
+    after = result.get("after") if isinstance(result, dict) else None
+    if not isinstance(after, dict) or after.get("start") != start:
+        raise ValueError("the live start differs from the requested start")
+    length = clip_ticks(after, "duration")
+    if length == 0 or (duration is not None and length != duration):
+        raise ValueError("the live duration differs from the expected duration")
+    if args.command != "stitch":
+        rate = project.number(before["editRate"])
+        require_cut_frame(before, None, Fraction(length) / rate, "saved duration")
+    rows = lane_rows(saved, args)
+    matches = [
+        row["media"]
+        for row in rows
+        if project.number(row["media"]["start"]) == start
+        and project.number(row["media"]["duration"]) == length
+        and row["type"] in kinds
+    ]
+    if len(matches) != 1:
+        raise ValueError("expected one saved entry with the requested type and timing")
+    entry = matches[0]
+
+    # Remove the expected edit from each view and compare every other top-level clip.
+    def unchanged(doc: dict[str, Any], omit: list[dict[str, Any]]) -> dict[str, Any]:
+        tracks = [
+            track | {"medias": [clip for clip in track.get("medias", []) if clip not in omit]}
+            if lane == args.track
+            else track
+            for lane, track in enumerate(lanes(doc), 1)
+        ]
+        return doc | {"timeline": {"sceneTrack": {"scenes": [{"csml": {"tracks": tracks}}]}}}
+
+    if len(lanes(before)) != len(lanes(saved)) or next(
+        project.clip_differences(
+            unchanged(before, selected), unchanged(saved, [entry]), root, root
+        ),
+        None,
+    ):
+        raise ValueError("other timeline clips changed during the edit")
+
+    report = {"type": entry["_type"], "start": start, "duration": length}
+    new_sources = project.clip_sources(saved, root)
+    if args.command == "import":
+        streams = (entry["video"], entry["audio"]) if entry["_type"] == "UnifiedMedia" else (entry,)
+        path = args.media.expanduser().resolve()
+        for stream in streams:
+            source = new_sources.get(stream.get("src"))
+            if source is None or local_source(root, source[0]) != path:
+                raise ValueError("the saved entry does not reference the requested file")
+        if entry["_type"] == "IMFile" and args.duration is None:
+            raise ValueError("import needs --duration for still images")
+        report["source"] = str(path)
+        return report
+
+    if args.command == "group":
+        tracks = entry.get("tracks", [])
+        if (
+            len(tracks) != 1
+            or not isinstance(tracks[0], dict)
+            or clip_ticks(entry, "mediaStart") != 0
+        ):
+            raise ValueError("expected one saved Group lane and a zero Group in-point")
+        children = tracks[0].get("medias", [])
+        attributes = entry.get("attributes", {})
+        width, height = group_size(before, args)
+        if not isinstance(attributes, dict) or (
+            attributes.get("widthAttr"),
+            attributes.get("heightAttr"),
+        ) != (width, height):
+            raise ValueError("the saved Group has different dimensions")
+        report.update(width=width, height=height)
+    else:
+        children = entry.get("medias", [])
+        report["mediaStart"] = clip_ticks(entry, "mediaStart")
+
+    if (
+        not isinstance(children, list)
+        or len(children) != len(selected)
+        or project.number(entry.get("scalar")) != 1
+    ):
+        raise ValueError("the saved container has a different child count or playback speed")
+    old_sources = project.clip_sources(before, root)
+    report["children"] = []
+    for original, child in zip(selected, children, strict=True):
+        relative = clip_ticks(original, "start") - start
+        child_start = clip_ticks(child, "start")
+        child_duration = clip_ticks(child, "duration")
+        offset = clip_ticks(child, "mediaStart")
+        expected = project.clip_signature(original | {"start": relative}, "original", old_sources)
+        effective = (
+            min(child_duration, length - child_start)
+            if args.command == "stitch"
+            else child_duration
+        )
+        actual = project.clip_signature(child | {"duration": effective}, "saved child", new_sources)
+        old_source = expected["identity"]["sources"].pop("clip")
+        new_source = actual["identity"]["sources"].pop("clip")
+        if (
+            expected != actual
+            or old_source is None
+            or new_source is None
+            or local_source(root, old_source[0]) != local_source(root, new_source[0])
+            or offset != clip_ticks(original, "mediaStart")
+            or child.get("trackNumber", 0) != original.get("trackNumber", 0)
+            or project.number(child.get("scalar")) != 1
+        ):
+            raise ValueError("a saved child differs in source, timing, playback or geometry")
+        if args.command == "group":
+            plain_group_child(child)
+            if clip_ticks(child, "mediaDuration") != clip_ticks(
+                original, "mediaDuration"
+            ) or child.get("attributes", {}) != original.get("attributes", {}):
+                raise ValueError("the saved Group child differs in source duration or attributes")
+        row = dict(
+            type=child["_type"], start=child_start, duration=child_duration, mediaStart=offset
+        )
+        if effective != child_duration:
+            row["effectiveDuration"] = effective
+        report["children"].append(row)
+    return report
+
+
 def edit(
     path: Path, body: str, args: argparse.Namespace, before: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -1813,6 +2366,9 @@ def edit_candidate(
             fields["diffIgnoreIds"] = dict(
                 count=len(changes), changes=changes[:limit], truncated=len(changes) > limit
             )
+    if args.command in STRUCTURAL_OPS:
+        assert before is not None
+        fields["savedEntry"] = verify_structure(before, saved, result, candidate, args)
     if args.command == "place":
         assert before is not None
         planned = placement_timing(before, args)
@@ -1941,7 +2497,9 @@ def frame(path: Path, doc: dict[str, Any], args: argparse.Namespace) -> dict[str
 
 
 CUT_OPS = {"split": split, "trim": trim, "stretch": stretch, "ripple": ripple}
+STRUCTURAL_OPS = {"stitch": stitch, "group": group, "import": import_media}
 EDIT_OPS = {
+    **STRUCTURAL_OPS,
     "effect": partial(add_effect, "effect"),
     "behavior": partial(add_effect, "behavior"),
     "transition": transition,
@@ -1972,12 +2530,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         fields = library_insert(path, doc, args)
     elif name in EDIT_OPS:
         require_valid_project(doc, target.parent)
+        body = EDIT_OPS[name](doc, args)
+        autosaves = autosave_names() if name == "import" else None
         fields = edit(
             path,
-            EDIT_OPS[name](doc, args),
+            body,
             args,
-            doc if name in (*CUT_OPS, "audio-range", "audio-split", "place", "hold") else None,
+            doc
+            if name in (*CUT_OPS, *STRUCTURAL_OPS, "audio-range", "audio-split", "place", "hold")
+            else None,
         )
+        if autosaves is not None:
+            fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     else:
         fields = READ_OPS[name](path, doc, args)
     if name != "library-insert":
@@ -2001,6 +2565,7 @@ def main(argv: list[str] | None = None) -> int:
         "donor",
         "captions",
         *CUT_OPS,
+        *STRUCTURAL_OPS,
         "audio-range",
         "audio-split",
         "hold",
@@ -2028,6 +2593,20 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--style", choices=CAPTION_STYLES)
         if name in ("split", "library-insert", "audio-split", "place", "hold"):
             command.add_argument("--at", required=True)
+        if name in STRUCTURAL_OPS:
+            command.add_argument("--track", type=int, required=True)
+        if name == "stitch":
+            command.add_argument("--first-at", required=True)
+            command.add_argument("--second-at", required=True)
+        if name == "group":
+            command.add_argument("--start", required=True)
+            command.add_argument("--duration", required=True)
+            command.add_argument("--width", type=int)
+            command.add_argument("--height", type=int)
+        if name == "import":
+            command.add_argument("--media", type=Path, required=True)
+            command.add_argument("--at", required=True)
+            command.add_argument("--duration")
         if name == "library-insert":
             command.add_argument("--asset", type=Path, required=True)
             command.add_argument("--track", type=int, required=True)

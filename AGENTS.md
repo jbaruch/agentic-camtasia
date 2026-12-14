@@ -41,9 +41,10 @@
   captions run. Agents never answer that modal. Only the operator gives consent.
   If `captions` times out, check for the modal through the native recovery
   procedure and ask the operator.
-- On 2026-12-13 the operator authorized `native_lua.py library-insert` to remove
-  the AutoSave crash-recovery snapshot its own session creates when an inserted
-  asset carries media. Camtasia 2027.0.2 writes the snapshot and leaves it after
+- On 2026-12-13 the operator authorized `native_lua.py library-insert` and
+  `native_lua.py import` to remove the AutoSave crash-recovery snapshot their
+  own sessions create when inserting a media-backed asset or importing media.
+  Camtasia 2027.0.2 writes the snapshot and leaves it after
   save and close. Remove only files in Camtasia's AutoSave directory that are
   new since the session started, have a filename PID field equal to the
   verified editor PID, and match the saved candidate's sources in their JSON.
