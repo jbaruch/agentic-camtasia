@@ -400,7 +400,10 @@ def build_asset(source: Path, output: Path, expected: str, name: str) -> dict[st
         raise ValueError("output already exists; choose a new .asset path")
     if any(os.path.samefile(source, ancestor) for ancestor in output.parents):
         raise ValueError("choose an output outside the input bundle")
-    if output.is_relative_to(CAMTASIA_LIBRARY_ROOT.resolve()):
+    # Filesystem identity, not path text: macOS paths are usually case-insensitive.
+    if CAMTASIA_LIBRARY_ROOT.exists() and any(
+        os.path.samefile(CAMTASIA_LIBRARY_ROOT, ancestor) for ancestor in output.parents
+    ):
         raise ValueError("choose an output outside Camtasia's installed Library")
     project.ensure_closed(target)
     doc, raw = project.load(target, for_write=True)
