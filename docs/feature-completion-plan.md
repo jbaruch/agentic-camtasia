@@ -26,7 +26,6 @@ original IDs and the verified parts of mixed operations.
 
 | Residual | Inventory IDs | Smallest non-UI probe |
 | --- | --- | --- |
-| Blocking document prompts | 3, 14 | Withhold one scratch source or stage one disposable recovery snapshot. Compare AppleScript `check`, timed Lua `readback` and headless export with a healthy control. Use one unknown effect to check whether loaded state or the render reveals a silent loss. [Prompt procedure](../skills/camtasia-project/references/native-verification.md#blocking-document-prompts) |
 | Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
 | Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
@@ -85,7 +84,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 1 | Asset from a timeline selection | 50 | Reusing part of a project is common. | Done: `bundles.py asset --clip-id`. |
 | 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | Done: `media_replacement.py to-placeholder` and `replace`. |
 | 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Done: `timeline.py fit-group`. |
-| 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Stage one disposable recovery snapshot and compare `check`, `readback` and export. |
+| 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Done: `native_health.py` reports blocking dialogs; recovery is documented. |
 | 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Implement only if a specimen is unavailable for a real project. |
 | 7 | Caption file intake | 34 | `captions.py set-cues` with parsed SRT cues already covers it. | None unless Camtasia exposes an importer. |
