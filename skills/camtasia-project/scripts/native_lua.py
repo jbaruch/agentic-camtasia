@@ -1509,7 +1509,8 @@ def snapshot_sources(doc: dict[str, Any], directory: Path) -> list[str]:
 
 def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) -> dict[str, Any]:
     """After confirmed save and close, remove new snapshots with the editor PID
-    in the filename's PID field and resolved source paths equal to the candidate's.
+    in the filename's PID field and source paths that, resolved from the AutoSave
+    directory or from the candidate's directory, equal the candidate's.
     """
     new: list[str] = []
     removed: list[str] = []
@@ -1538,7 +1539,10 @@ def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) 
                     continue
                 try:
                     doc, _ = project.load(snapshot)
-                    if snapshot_sources(doc, CAMTASIA_AUTOSAVE_DIR) == expected:
+                    # Camtasia writes snapshot sources relative to either the AutoSave
+                    # directory or the saved document; accept a match from either base.
+                    bases = (CAMTASIA_AUTOSAVE_DIR, candidate.parent)
+                    if any(snapshot_sources(doc, base) == expected for base in bases):
                         matches.append(snapshot)
                 except (OSError, ValueError, RecursionError) as exc:
                     raise ValueError(f"Cannot verify ownership of {snapshot}: {exc}") from exc
