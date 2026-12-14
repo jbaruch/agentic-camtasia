@@ -317,6 +317,151 @@ class TimelineTests(unittest.TestCase):
         track["medias"] = [parent]
         return doc, parent
 
+    def fit_fixture(self) -> tuple[dict, dict, dict, dict]:
+        doc = empty()
+        doc["sourceBin"] = [
+            {
+                "id": 2,
+                "src": "./qr.png",
+                "rect": [0, 0, 100, 60],
+                "sourceTracks": [{"type": 1, "trackRect": [0, 0, 100, 60]}],
+            },
+            {
+                "id": 7,
+                "src": "./badge.png",
+                "rect": [0, 0, 41, 20],
+                "sourceTracks": [{"type": 1, "trackRect": [0, 0, 41, 20]}],
+            },
+        ]
+        image = timeline.new_clip(
+            3,
+            dict(stream="image", duration=1, scale=[1.5, 0.5], crop=[10, 6, 20, 8]),
+            doc["sourceBin"][0],
+            RATE,
+        )
+        image["parameters"].update(
+            translation0={"type": "double", "defaultValue": "121/4", "interp": "eioe"},
+            translation1=-5.5,
+        )
+        # A second image with a 20.5x10 footprint; callouts are refused for visible fitting.
+        callout = timeline.new_clip(
+            4, dict(stream="image", duration=1, scale=[0.5, 0.5]), doc["sourceBin"][1], RATE
+        )
+        callout["parameters"].update(translation0=-40, translation1=30)
+        audio = dict(_type="AMFile", id=6, start=0, duration=RATE, parameters={"volume": 0.5})
+        group = dict(
+            _type="Group",
+            id=5,
+            start=0,
+            duration=RATE,
+            attributes=dict(widthAttr=0, heightAttr=0, ident="fit"),
+            parameters=dict(translation0=9, translation1=4, scale0=2, scale1=0.5),
+            tracks=[dict(medias=[image]), dict(medias=[callout]), dict(medias=[audio])],
+        )
+        project.scene_tracks(doc)[0].append(dict(medias=[group]))
+        return doc, group, image, callout
+
+    def test_fit_group_visible_sizes_and_preserves_positions(self) -> None:
+        doc, original, _, _ = self.fit_fixture()
+        previous = copy.deepcopy(doc)
+        result = timeline.fit_group(doc, 5, visible=True)
+        group = project.scene_tracks(result)[0][0]["medias"][0]
+        image, callout, audio = (track["medias"][0] for track in group["tracks"])
+        self.assertEqual(group["attributes"], dict(widthAttr=125.5, heightAttr=51.5, ident="fit"))
+        parent = group["parameters"]
+        self.assertEqual((parent["translation0"], parent["translation1"]), (34, 8.625))
+        image_x = image["parameters"]["translation0"]
+        self.assertEqual(image_x, {"type": "double", "defaultValue": 17.75, "interp": "eioe"})
+        self.assertEqual(parent["translation0"] + 2 * image_x["defaultValue"], 69.5)
+        self.assertEqual(parent["translation1"] + 0.5 * image["parameters"]["translation1"], 1.25)
+        self.assertEqual(parent["translation0"] + 2 * callout["parameters"]["translation0"], -71)
+        self.assertEqual(parent["translation1"] + 0.5 * callout["parameters"]["translation1"], 19)
+        self.assertEqual(audio, original["tracks"][2]["medias"][0])
+        self.assertEqual(doc, previous)
+        self.assertEqual(timeline.fit_group(result, 5, visible=True), result)
+
+    def test_fit_group_canvas_stages_only_group_dimensions(self) -> None:
+        doc, group, image, _ = self.fit_fixture()
+        image["parameters"]["rotation2"] = 30
+        self.destination.write_bytes(project.encode_document(doc))
+        before = self.destination.read_bytes()
+        output = self.root / "candidate.tscproj"
+        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+            code = timeline.main(
+                [
+                    "fit-group",
+                    str(self.destination),
+                    "--clip-id",
+                    "5",
+                    "--canvas",
+                    "--output",
+                    str(output),
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["clipIds"], [5])
+        self.assertEqual(self.destination.read_bytes(), before)
+        group["attributes"].update(widthAttr=1920, heightAttr=1080)
+        self.assertEqual(project.load(output)[0], doc)
+
+    def test_fit_group_visible_refuses_unknown_or_dynamic_bounds(self) -> None:
+        output = self.root / "candidate.tscproj"
+        for case, message in (
+            ("rotation", "reset rotation"),
+            ("keyframes", "remove effects, behaviors and animation"),
+            ("animationTracks", "remove effects, behaviors and animation"),
+            ("kind", "unsupported child kind"),
+            ("callout", "unsupported child kind Callout"),
+            ("trimmed", "untrimmed, unity-speed Group"),
+            ("outside", "children inside its bounds"),
+            ("source", "source ID"),
+            ("crop", "valid crops"),
+            ("precision", "cannot be written exactly"),
+            ("empty", "visible visual children"),
+        ):
+            with self.subTest(case=case):
+                doc, group, image, callout = self.fit_fixture()
+                if case == "rotation":
+                    image["parameters"]["rotation2"] = 30
+                elif case == "keyframes":
+                    image["parameters"]["translation0"]["keyframes"] = [{"time": 0, "value": 10}]
+                elif case == "animationTracks":
+                    group["animationTracks"] = {"visual": [{"start": 0}]}
+                elif case == "kind":
+                    callout["_type"] = "Group"
+                    callout["parameters"]["opacity"] = 0
+                elif case == "callout":
+                    callout["_type"] = "Callout"
+                elif case == "trimmed":
+                    group.update(mediaStart=RATE // 2, mediaDuration=RATE)
+                elif case == "outside":
+                    # Starts at the Group's end, so it never plays.
+                    callout["start"] = group["duration"]
+                elif case == "source":
+                    doc["sourceBin"].clear()
+                elif case == "crop":
+                    image["parameters"]["geometryCrop2"] = 100
+                elif case == "precision":
+                    callout["parameters"]["translation0"] = "-119/3"
+                elif case == "empty":
+                    group["tracks"] = group["tracks"][2:]
+                self.destination.write_bytes(project.encode_document(doc))
+                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    code = timeline.main(
+                        [
+                            "fit-group",
+                            str(self.destination),
+                            "--clip-id",
+                            "5",
+                            "--visible",
+                            "--output",
+                            str(output),
+                        ]
+                    )
+                self.assertEqual(code, 1)
+                self.assertIn(message, json.loads(stderr.getvalue())["error"])
+                self.assertFalse(output.exists())
+
     def test_ungroup_keeps_absolute_clocks_and_layer_order(self) -> None:
         doc, parent = self.container("Group")
         parent["attributes"] = {"ident": "Group 1", "widthAttr": 0.0, "heightAttr": 0.0}

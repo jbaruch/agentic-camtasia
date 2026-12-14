@@ -32,7 +32,6 @@ original IDs and the verified parts of mixed operations.
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
 | Template-free caption block transition | 31 | Set transition name, duration and reversal through Lua on one block caption. Compare its saved fields and boundary frames with the saved-transition route. |
 | Template-free bound-media clearing | 31 | Generate a transparent clear callout through Lua and use it with `media_replacement.py clear` on one bound child. Check the saved binding, blank frames and silence against the clear specimen. |
-| Automatic Group visible bounds | 32 | Use one scratch Group with a clipped caption background and known visible bounds. Look for a Lua bounds query, then compare the calculated size applied via `setGroupWidthAndHeight` with the unclipped reference. [Group sizing](../skills/camtasia-project/references/captions.md#dynamic-caption-outline-placement) |
 | First-host transcription consent | 33 | Run one timed `native_lua.py captions` with known staged words on a fresh host. If blocked, use native recovery to identify the consent state. Only the operator gives consent. [Operator decision](../AGENTS.md#release-scope) |
 | Native caption file intake | 34 | Inspect the Lua command surface for a caption importer. If exposed, try one disposable two-cue SRT and compare the saved timing and text. [Cue interchange](../skills/camtasia-project/references/captions.md#historical-vtt-interchange) |
 | Library archive export and intake | 51, 52, 57 | Build and unpack a one-asset `.libzip` in an isolated Library. Check IDs and companion hashes after restart. Repeat intake with a colliding outer label and distinct internal stem, and with one direct PNG asset. [Archive collisions](../skills/camtasia-project/references/library.md#archive-import-collisions-and-isolated-intake) |
@@ -85,7 +84,7 @@ Work proceeds in this order, one patch or minor release per item.
 | --- | --- | --- | --- | --- |
 | 1 | Asset from a timeline selection | 50 | Reusing part of a project is common. | Done: `bundles.py asset --clip-id`. |
 | 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | Done: `media_replacement.py to-placeholder` and `replace`. |
-| 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Compute bounds from child geometry in JSON and compare with an unclipped render. |
+| 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Done: `timeline.py fit-group`. |
 | 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Stage one disposable recovery snapshot and compare `check`, `readback` and export. |
 | 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Implement only if a specimen is unavailable for a real project. |

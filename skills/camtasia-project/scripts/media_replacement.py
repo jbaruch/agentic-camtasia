@@ -52,7 +52,6 @@ import effects
 import hotspots
 import project
 import quick_properties as quick
-from timeline import CLIP_METADATA
 
 REPLACEMENT_FIELDS = (
     "originalMediaWidth",
@@ -591,7 +590,7 @@ def edit_placeholder(doc: dict[str, Any], clip_id: int, donor_id: int | None) ->
             or (
                 saved_metadata != {}
                 and json.dumps(saved_metadata, sort_keys=True)
-                != json.dumps(CLIP_METADATA, sort_keys=True)
+                != json.dumps(project.CLIP_METADATA, sort_keys=True)
             )
             or project.number(node.get("mediaStart")) != 0
             or project.number(node.get("scalar")) != 1

@@ -38,6 +38,10 @@ into root lanes, preserving child lane order. unstitch PROJECT --clip-id STITCH
 Both require an untrimmed, unity-speed parent with neutral rendering settings.
 Lifted media retain their IDs, source clocks and local effects.
 
+fit-group PROJECT --clip-id GROUP (--canvas | --visible) --output CANDIDATE
+sets the Group to canvas dimensions or fits its static child rectangles,
+rebasing translations to preserve their positions.
+
 Edits write a new candidate (an identical existing file is a no-op) and
 never modify the project, donor or media. Validate, diff and apply it as
 usual, then use native_roundtrip.py to normalize measured fields.
@@ -61,6 +65,7 @@ import sys
 from typing import Any
 
 import hotspots
+import media_replacement
 import project
 
 IMAGE_CODECS = frozenset({"png", "mjpeg"})
@@ -68,12 +73,7 @@ IMAGE_FORMATS = frozenset({"png_pipe", "jpeg_pipe", "image2"})
 IMAGE_EDIT_RATE = 10000000
 UNMEASURED_LUFS = 100.0
 STREAMS = {"video": (0, "VMFile"), "audio": (2, "AMFile"), "image": (1, "IMFile")}
-CLIP_METADATA = {
-    "audiateLinkedSession": "",
-    "clipSpeedAttribute": {"type": "bool", "value": False},
-    "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
-    "effectApplied": "none",
-}
+CLIP_METADATA = project.CLIP_METADATA
 TRACK_ATTRIBUTES = {
     "ident": "",
     "audioMuted": False,
@@ -824,6 +824,159 @@ def lift(doc: dict[str, Any], clip_id: int, kind: str) -> tuple[dict[str, Any], 
     return result, lifted
 
 
+def geometry_number(value: Fraction) -> int | float:
+    if value.denominator == 1:
+        return value.numerator
+    try:
+        numeric = float(value)
+    except OverflowError as exc:
+        raise ValueError("fit geometry exceeds the native numeric range") from exc
+    if project.number(numeric) != value:
+        raise ValueError("fit geometry cannot be written exactly as native JSON numbers")
+    return numeric
+
+
+def static_geometry(clip: dict[str, Any]) -> dict[str, Fraction]:
+    label = f"{clip.get('_type')} {clip.get('id')}"
+    parameters = clip.get("parameters", {})
+    if not isinstance(parameters, dict):
+        raise ValueError(f"{label}: repair malformed parameters")
+    if (
+        any(
+            clip.get(key)
+            for key in ("effects", "behaviors", "animationTracks", "leftEdgeMods", "rightEdgeMods")
+        )
+        or "sourceEffect" in clip
+        or any(node.get("keyframes") for _, node in project.objects(parameters))
+    ):
+        raise ValueError(f"{label}: remove effects, behaviors and animation before visible fitting")
+    shear = ("shear0", "shear1", "shear2")
+    unknown = (
+        parameters.keys()
+        - project.CLIP_GEOMETRY_DEFAULTS.keys()
+        - {*shear, "volume", "smoothCursorAcrossEditDuration"}
+    )
+    if unknown:
+        raise ValueError(f"{label}: reset unsupported parameters {', '.join(sorted(unknown))}")
+    geometry = {
+        key: media_replacement.static(parameters.get(key, default))
+        for key, default in project.CLIP_GEOMETRY_DEFAULTS.items()
+    }
+    if any(geometry[key] for key in ("rotation0", "rotation1", "rotation2", "translation2")):
+        raise ValueError(f"{label}: reset rotation and depth before visible fitting")
+    if any(media_replacement.static(parameters.get(key, 0)) for key in shear):
+        raise ValueError(f"{label}: reset shear before visible fitting")
+    if min(geometry["scale0"], geometry["scale1"]) <= 0:
+        raise ValueError(f"{label}: use positive scales before visible fitting")
+    return geometry
+
+
+def child_dimensions(clip: dict[str, Any], doc: dict[str, Any]) -> tuple[Fraction, Fraction]:
+    kind = clip.get("_type")
+    # Callout ink (outlines, shadows) can extend past def.width/height; only media rectangles are verified.
+    if kind not in {"VMFile", "IMFile"}:
+        raise ValueError(
+            f"child {clip.get('id')}: select a Group without unsupported child kind {kind}"
+        )
+    stream_kind = STREAMS["video" if kind == "VMFile" else "image"][0]
+    source, track = media_replacement.source_stream(doc, clip, stream_kind)
+    rect = track.get("trackRect", source.get("rect"))
+    if not isinstance(rect, list) or len(rect) != 4 or any(project.number(v) for v in rect[:2]):
+        raise ValueError(f"child {clip.get('id')}: restore a zero-origin source rectangle")
+    return project.number(rect[2]), project.number(rect[3])
+
+
+def child_bounds(
+    clip: dict[str, Any], dimensions: tuple[Fraction, Fraction], geometry: dict[str, Fraction]
+) -> tuple[Fraction, Fraction, Fraction, Fraction]:
+    width, height = dimensions
+    left, top, right, bottom = (geometry[f"geometryCrop{i}"] for i in range(4))
+    if min(left, top, right, bottom) < 0 or width <= left + right or height <= top + bottom:
+        raise ValueError(
+            f"child {clip.get('id')}: supply positive visible dimensions and valid crops"
+        )
+    x, y = geometry["translation0"], geometry["translation1"]
+    sx, sy = geometry["scale0"], geometry["scale1"]
+    return (
+        x + (left - width / 2) * sx,
+        y + (bottom - height / 2) * sy,
+        x + (width / 2 - right) * sx,
+        y + (height / 2 - top) * sy,
+    )
+
+
+def shift_xy(
+    clip: dict[str, Any], geometry: dict[str, Fraction], dx: Fraction, dy: Fraction
+) -> None:
+    for key, delta in (("translation0", dx), ("translation1", dy)):
+        if delta:
+            parameters = clip.setdefault("parameters", {})
+            value = geometry_number(geometry[key] + delta)
+            existing = parameters.get(key)
+            if isinstance(existing, dict):
+                existing["defaultValue"] = value
+            else:
+                parameters[key] = value
+
+
+def fit_group(doc: dict[str, Any], clip_id: int, *, visible: bool) -> dict[str, Any]:
+    require_native(doc)
+    result = copy.deepcopy(doc)
+    _, group = hotspots.visual_target(result, clip_id, visual_types=frozenset({"Group"}))
+    if visible:
+        if (
+            project.number(group.get("mediaStart", 0)) != 0
+            or project.number(group.get("scalar", 1)) != 1
+            or project.number(group.get("mediaDuration", group["duration"]))
+            != project.number(group["duration"])
+        ):
+            raise ValueError("select an untrimmed, unity-speed Group for visible fitting")
+        parent = static_geometry(group)
+        if any(parent[f"geometryCrop{i}"] for i in range(4)):
+            raise ValueError("reset Group crop before visible fitting")
+        children = []
+        rectangles = []
+        for track in group["tracks"]:
+            if any(
+                track.get(key)
+                for key in ("transitions", "videoHidden", "matte", "solo", "parameters")
+            ):
+                raise ValueError(
+                    "use default visual child lanes without transitions for visible fitting"
+                )
+            for child in track["medias"]:
+                if child.get("_type") == "AMFile":
+                    continue
+                local, span = (project.number(child[key]) for key in ("start", "duration"))
+                if local < 0 or span <= 0 or local + span > project.number(group["duration"]):
+                    raise ValueError("select a Group with all visual children inside its bounds")
+                geometry = static_geometry(child)
+                dimensions = child_dimensions(child, result)
+                children.append((child, geometry))
+                if geometry["opacity"] > 0:
+                    rectangles.append(child_bounds(child, dimensions, geometry))
+        if not rectangles:
+            raise ValueError("select a Group with visible visual children")
+        left = min(bounds[0] for bounds in rectangles)
+        bottom = min(bounds[1] for bounds in rectangles)
+        right = max(bounds[2] for bounds in rectangles)
+        top = max(bounds[3] for bounds in rectangles)
+        width, height = right - left, top - bottom
+        dx, dy = (left + right) / 2, (bottom + top) / 2
+        shift_xy(group, parent, dx * parent["scale0"], dy * parent["scale1"])
+        for child, geometry in children:
+            shift_xy(child, geometry, -dx, -dy)
+    else:
+        width, height = (project.number(result[key]) for key in ("width", "height"))
+        if min(width, height) <= 0:
+            raise ValueError("set positive project canvas dimensions before fitting")
+    attributes = group.setdefault("attributes", {})
+    if not isinstance(attributes, dict):
+        raise ValueError("repair Group attributes before fitting")
+    attributes.update(widthAttr=geometry_number(width), heightAttr=geometry_number(height))
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -852,6 +1005,13 @@ def main(argv: list[str] | None = None) -> int:
         lifter.add_argument("project", type=Path)
         lifter.add_argument("--clip-id", type=int, required=True)
         lifter.add_argument("--output", type=Path, required=True)
+    fitter = commands.add_parser("fit-group")
+    fitter.add_argument("project", type=Path)
+    fitter.add_argument("--clip-id", type=int, required=True)
+    mode = fitter.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--canvas", action="store_true")
+    mode.add_argument("--visible", action="store_true")
+    fitter.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "sync" and args.apply != (args.output is not None):
         parser.error("sync requires --apply and --output together")
@@ -878,6 +1038,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "sync":
             candidate, alignment = sync(doc, target, args)
             report.update(alignment)
+        elif args.command == "fit-group":
+            candidate = fit_group(doc, args.clip_id, visible=args.visible)
+            report["clipIds"] = [args.clip_id]
         else:
             kind = "Group" if args.command == "ungroup" else "StitchedMedia"
             candidate, clip_ids = lift(doc, args.clip_id, kind)

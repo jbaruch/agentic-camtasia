@@ -1477,10 +1477,18 @@ Changing only the child's placement/weight to outside/8 retains those parent
 bounds and clips the rounded block background. **Edit → Resize Group → To Visible
 Size** changes the parent bounds to 616×176, plus UI bookkeeping, and restores
 complete root-equivalent output. Child payload, parent translation, source clocks
-and audio remain unchanged. For explicit sizing, stage Group `widthAttr` and `heightAttr` in the
-candidate JSON and verify the save and render. Automatic visible-size
-calculation is a residual. Probe `setGroupWidthAndHeight` on one scratch
-Group and compare the saved bounds with the 616×176 reference.
+and audio remain unchanged.
+
+Use `timeline.py fit-group PROJECT --clip-id GROUP (--canvas | --visible)
+--output CANDIDATE` to stage explicit Group bounds. `--canvas` changes only the
+two size attributes. `--visible` fits static child rectangles and preserves their
+positions, so previously clipped edges may become visible. It accepts an
+untrimmed, unity-speed Group whose visual children are source-backed video or
+images; audio contributes no bounds. Callouts are refused because their ink can
+extend past the definition box. Visible fitting also refuses unsupported
+geometry, animation and effects. Apply the candidate through the normal project
+workflow and verify the save and render. Images verified natively on Camtasia
+Mac 2027.0.2. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/163#issuecomment-7687120389)
 
 Fourteen four-second exports verify 1,680 active-word frames and eight complete
 decoded RGB/PCM pairs across native UI/helper parity, root/Group inside parity,

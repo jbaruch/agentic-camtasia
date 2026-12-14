@@ -53,6 +53,14 @@ LIMITS = [
 ]
 PREVIEW_CHARS = 180
 DEFAULT_DIFF_LIMIT = 200
+# Neutral metadata Camtasia 2027.0.2 saves on an unedited clip.
+CLIP_METADATA = {
+    "audiateLinkedSession": "",
+    "clipSpeedAttribute": {"type": "bool", "value": False},
+    "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+    "effectApplied": "none",
+}
+
 CLIP_GEOMETRY_DEFAULTS = {
     "translation0": 0,
     "translation1": 0,
