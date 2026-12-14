@@ -1159,6 +1159,324 @@ class CommandTests(unittest.TestCase):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
 
+    def structural_source(self, name: str, ident: int, kind: int) -> dict:
+        path = self.root / name
+        path.write_bytes(b"fixture source")
+        return {
+            "id": ident,
+            "src": "./" + name,
+            "rect": [0, 0, 320, 180],
+            "sourceTracks": [{"type": kind, "range": [0, 20], "editRate": 2}],
+        }
+
+    def structural_edit(self, before: dict, after: dict, *flags: str) -> tuple[int, dict]:
+        self.project.write_text(json.dumps(before))
+        output = self.root / "candidate.tscproj"
+        entry = native_lua.lanes(after)[0]["medias"][0]
+
+        def save(candidate, _body, _save, _app, _timeout):
+            candidate.write_text(json.dumps(after))
+            return {"after": {key: entry[key] for key in ("start", "duration")}}, {"pid": 42}
+
+        with patch.object(native_lua, "session", side_effect=save) as session:
+            code, report = self.run_main(
+                flags[0], str(self.project), "--track", "1", *flags[1:], "--output", str(output)
+            )
+        session.assert_called_once()
+        self.assertEqual(json.loads(self.project.read_text()), before)
+        self.assertEqual(json.loads(output.read_text()), after)
+        output.unlink()
+        return code, report
+
+    def test_stitch_reports_saved_child_source_clocks_and_effective_end(self) -> None:
+        take = self.structural_source("take.mov", 1, 0)
+        first = saved_media(2, 0, 2 * TICKS, _type="VMFile", src=1)
+        second = saved_media(3, 2 * TICKS, 2 * TICKS, _type="VMFile", src=1) | {
+            "mediaStart": 2 * TICKS
+        }
+        before = document([first, second]) | {"sourceBin": [take]}
+        children = [
+            first | {"id": 91, "src": 90},
+            second | {"id": 92, "src": 90, "duration": 4 * TICKS, "mediaDuration": 4 * TICKS},
+        ]
+        entry = saved_media(80, 0, 4 * TICKS, _type="StitchedMedia", medias=children)
+        after = document([entry]) | {"sourceBin": [take | {"id": 90}]}
+        args = ("stitch", "--first-at", "2", "--second-at", "0")
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(
+            report["savedEntry"]["children"][1],
+            dict(
+                type="VMFile",
+                start=2 * TICKS,
+                duration=4 * TICKS,
+                effectiveDuration=2 * TICKS,
+                mediaStart=2 * TICKS,
+            ),
+        )
+        children[1]["mediaStart"] = TICKS
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved child differs", report["error"])
+
+    def test_group_verifies_relative_clocks_and_renumbered_sources(self) -> None:
+        sources = [
+            self.structural_source("take.mov", 1, 0),
+            self.structural_source("art.svg", 2, 1),
+            self.structural_source("audio.wav", 3, 2),
+        ]
+        clips = [
+            saved_media(i + 4, (2 * i + 2) * TICKS, TICKS, _type=kind, src=i + 1)
+            for i, kind in enumerate(("VMFile", "IMFile", "AMFile"))
+        ]
+        sources[0]["sourceTracks"][0].update(range=[48000, 240000], editRate=48000)
+        # Native Camtasia 2027.0.2 clips carry this neutral metadata, including effectApplied.
+        clips[0]["metadata"] = {
+            "audiateLinkedSession": "",
+            "clipSpeedAttribute": {"type": "bool", "value": False},
+            "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+            "effectApplied": "none",
+        }
+        clips[1].update(mediaDuration=1, trimStartSum=1)
+        clips[2]["mediaStart"] = 2 * TICKS
+        outside = saved_media(7, 7 * TICKS, TICKS)
+        before = document([*clips, outside]) | {"sourceBin": sources}
+        children = [
+            item | {"id": item["id"] + 50, "src": item["src"] + 20, "start": item["start"] - TICKS}
+            for item in clips
+        ]
+        parent = saved_media(
+            30,
+            TICKS,
+            6 * TICKS,
+            _type="Group",
+            tracks=[{"medias": children}],
+            attributes={"widthAttr": 320.0, "heightAttr": 180.0},
+        )
+        after = document([parent, outside | {"id": 90}]) | {
+            "sourceBin": [source | {"id": source["id"] + 20} for source in sources]
+        }
+        args = ("group", "--start", "1", "--duration", "6", "--width", "320", "--height", "180")
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["savedEntry"]["width"], 320)
+        self.assertEqual(
+            [item["start"] for item in report["savedEntry"]["children"]],
+            [TICKS, 3 * TICKS, 5 * TICKS],
+        )
+        children[1]["start"] += 1
+        code, report = self.structural_edit(before, after, *args)
+        self.assertEqual(code, 1, report)
+        self.assertIn("saved child differs", report["error"])
+
+    def test_group_refuses_non_neutral_image_trim_before_session(self) -> None:
+        source = self.structural_source("art.svg", 1, 1)
+        clip = saved_media(2, 0, TICKS, _type="IMFile", src=1) | {"mediaDuration": 1}
+        output = self.root / "candidate.tscproj"
+        for trim, offset in ((2, 0), (-1, 0), (True, 0), (1, TICKS)):
+            with self.subTest(trim=trim, offset=offset):
+                image = clip | {"trimStartSum": trim, "mediaStart": offset}
+                self.project.write_text(json.dumps(document([image]) | {"sourceBin": [source]}))
+                with patch.object(native_lua, "session") as session:
+                    code, report = self.run_main(
+                        "group",
+                        str(self.project),
+                        "--track",
+                        "1",
+                        "--start",
+                        "0",
+                        "--duration",
+                        "1",
+                        "--output",
+                        str(output),
+                    )
+                self.assertEqual(code, 1, report)
+                self.assertIn("recreatable file clips", report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
+
+    def test_group_uses_a_native_float_canvas_size(self) -> None:
+        doc = document([]) | {"width": 1920.0, "height": 1080.0}
+        size = native_lua.group_size(doc, argparse.Namespace(width=None, height=None))
+        self.assertEqual(size, (1920, 1080))
+        for bad in (1920.5, float("inf"), 0.0, True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    native_lua.group_size(
+                        document([]) | {"width": bad, "height": 1080.0},
+                        argparse.Namespace(width=None, height=None),
+                    )
+
+    def test_import_reports_svg_and_lottie_using_native_saved_sources(self) -> None:
+        for name, kind, length, flags in (
+            ("art.svg", "IMFile", 3, ("--duration", "3")),
+            ("animation.json", "VMFile", 2, ()),
+        ):
+            with self.subTest(name=name):
+                source = self.structural_source(name, 1, int(kind == "IMFile"))
+                placed = saved_media(2, TICKS, length * TICKS, _type=kind, src=1)
+                code, report = self.structural_edit(
+                    document([]),
+                    document([placed]) | {"sourceBin": [source]},
+                    "import",
+                    "--media",
+                    str(self.root / name),
+                    "--at",
+                    "1",
+                    *flags,
+                )
+                self.assertEqual(code, 0, report)
+                self.assertEqual(
+                    report["savedEntry"],
+                    dict(
+                        type=kind,
+                        start=TICKS,
+                        duration=length * TICKS,
+                        source=str(self.root / name),
+                    ),
+                )
+
+    def test_import_autosave_cleanup_scopes_removal_and_preserves_failed_candidates(self) -> None:
+        take = self.structural_source("take.mov", 1, 0)
+        art = self.structural_source("art.svg", 2, 1)
+        original = saved_media(3, 0, TICKS, _type="VMFile", src=1)
+        placed = saved_media(4, TICKS, 3 * TICKS, _type="IMFile", src=2)
+        before = document([original]) | {"sourceBin": [take]}
+        saved = document([original, placed]) | {"sourceBin": [take, art]}
+        self.project.write_text(json.dumps(before))
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        old, owned, other_sources, other_pid, bad_name = (
+            f"{uuid}-{suffix}.tscproj"
+            for suffix in ("7-0000", "7-0001", "7-0002", "70-0003", "8-7-0004")
+        )
+        for case, error in (
+            ("success", ""),
+            ("close", "did not confirm that all documents are closed"),
+            ("pid", "editor PID is unverified"),
+            ("ownership", "Cannot verify ownership"),
+            ("listing", "Directory unreadable"),
+            ("unlink", "Unlink refused"),
+            ("save", "Save failed"),
+        ):
+            with self.subTest(case=case):
+                autosaves = self.root / case
+                autosaves.mkdir()
+                output = self.root / f"{case}.tscproj"
+                (autosaves / old).write_text(json.dumps(saved))
+                retained = sorted([other_sources, other_pid, bad_name])
+                iterdir = Path.iterdir
+                unlink = Path.unlink
+
+                def save(candidate, _body, _save, _app, _timeout):
+                    candidate.write_text(json.dumps(saved))
+                    (autosaves / owned).write_text(json.dumps(saved | {"sourceBin": [art, take]}))
+                    (autosaves / other_sources).write_text(
+                        "{bad json" if case == "ownership" else json.dumps(before)
+                    )
+                    (autosaves / other_pid).write_text(json.dumps(saved))
+                    (autosaves / bad_name).write_text(json.dumps(saved))
+                    if case == "save":
+                        raise ValueError(error)
+                    return {"after": {"start": TICKS, "duration": 3 * TICKS}}, {
+                        "pid": None if case == "pid" else 7
+                    }
+
+                def list_directory(path):
+                    if path == autosaves and output.exists() and case == "listing":
+                        raise PermissionError(error)
+                    return iterdir(path)
+
+                def unlink_snapshot(path, *args, **kwargs):
+                    if path == autosaves / owned and case == "unlink":
+                        raise PermissionError(error)
+                    return unlink(path, *args, **kwargs)
+
+                with (
+                    patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+                    patch.object(native_lua, "session", side_effect=save),
+                    patch.object(native_lua, "applescript", return_value=case != "close") as state,
+                    patch.object(Path, "iterdir", list_directory),
+                    patch.object(Path, "unlink", unlink_snapshot),
+                ):
+                    code, report = self.run_main(
+                        "import",
+                        str(self.project),
+                        "--track",
+                        "1",
+                        "--at",
+                        "1",
+                        "--duration",
+                        "3",
+                        "--media",
+                        str(self.root / "art.svg"),
+                        "--output",
+                        str(output),
+                    )
+                self.assertEqual(json.loads(output.read_text()), saved)
+                remaining = {old, *retained}
+                if case == "success":
+                    self.assertEqual(code, 0, report)
+                    state.assert_called_once_with("empty", output, {"pid": 7})
+                    self.assertEqual(report["autosaveRemoved"], [owned])
+                    self.assertEqual(report["autosaveRetained"], retained)
+                else:
+                    remaining.add(owned)
+                    self.assertEqual(code, 1, report)
+                    self.assertFalse(report["ok"])
+                    self.assertIn(error, report["error"])
+                    if case == "save":
+                        state.assert_not_called()
+                    else:
+                        self.assertEqual(report["candidate"], str(output))
+                        self.assertEqual(report["autosaveError"], report["error"])
+                        self.assertEqual(report["autosaveRemoved"], [])
+                        self.assertEqual(
+                            report["autosaveRetained"],
+                            [] if case == "listing" else sorted([owned, *retained]),
+                        )
+                self.assertEqual({path.name for path in autosaves.iterdir()}, remaining)
+
+    def test_structural_input_refusals_leave_no_candidate_or_session(self) -> None:
+        source = self.structural_source("art.svg", 1, 1)
+        take = self.structural_source("take.mov", 2, 0)
+        take["sourceTracks"][0].update(range=[48000, 240000], editRate=48000)
+        second_take = self.structural_source("other.mov", 3, 0)
+        left = saved_media(4, 0, TICKS, _type="VMFile", src=2)
+        right = saved_media(5, TICKS, TICKS, _type="VMFile", src=2)
+        output = self.root / "candidate.tscproj"
+        stitch = ("stitch", "--first-at", "0", "--second-at", "1")
+        group = ("group", "--start", "0", "--duration", "1")
+        import_args = ("import", "--media", str(self.root / "art.svg"), "--at")
+        cases = (
+            ([left, right], stitch, "contiguous source"),
+            ([left, right | {"src": 3}], stitch, "same source"),
+            ([left, right | {"start": 2 * TICKS}], (*stitch[:-1], "2"), "touching timeline"),
+            ([left], ("group", "--start", "1/2", "--duration", "1"), "partially overlaps"),
+            ([saved_media(4, 0, TICKS)], group, "supports top-level"),
+            ([left | {"parameters": {"translation0": 40}}], group, "edited parameters"),
+            ([left], (*group, "--width", "320"), "both positive"),
+            (
+                [left | {"mediaStart": 3 * TICKS + 1}],
+                group,
+                "exceeds its selected source stream range",
+            ),
+            ([left], (*import_args, "1"), "duration for still"),
+            ([left], (*import_args, "1/31", "--duration", "1"), "whole project frame"),
+            ([left], (*import_args, "0", "--duration", "1"), "overlaps"),
+        )
+        for clips, (command, *flags), message in cases:
+            with self.subTest(message=message), patch.object(native_lua, "session") as session:
+                self.project.write_text(
+                    json.dumps(document(clips) | {"sourceBin": [source, take, second_take]})
+                )
+                code, report = self.run_main(
+                    command, str(self.project), "--track", "1", *flags, "--output", str(output)
+                )
+                self.assertEqual(code, 1, report)
+                self.assertIn(message, report["error"])
+                self.assertFalse(output.exists())
+                session.assert_not_called()
+
     def test_edits_report_missing_top_level_clip_start_before_session(self) -> None:
         del project.scene_tracks(self.doc)[0][0]["medias"][0]["start"]
         self.project.write_text(json.dumps(self.doc))
@@ -1208,6 +1526,9 @@ class CommandTests(unittest.TestCase):
             "trim": ("trim", "--clip-id", "4", "--end", "1/2"),
             "stretch": ("stretch", "--clip-id", "4", "--factor", "2"),
             "ripple": ("ripple", "--start", "0", "--duration", "1"),
+            "stitch": ("stitch", "--track", "1", "--first-at", "0", "--second-at", "1"),
+            "group": ("group", "--track", "1", "--start", "0", "--duration", "1"),
+            "import": ("import", "--track", "1", "--at", "0", "--media", "test.svg"),
         }
         self.assertEqual(cases.keys(), native_lua.EDIT_OPS.keys())
         for op, (command, *flags) in cases.items():
