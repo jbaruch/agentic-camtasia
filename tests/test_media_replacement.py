@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+from typing import Any
 import unittest
 
 from test_captions import fixture, R
@@ -142,6 +143,80 @@ class PlaceholderTests(unittest.TestCase):
         placeholder, saved_group = project.scene_tracks(saved)[0][0]["medias"]
         self.assertEqual(saved_group, group)
         self.assertEqual(placeholder["mediaDuration"], R)
+
+    def test_refill_native_saved_placeholder(self):
+        doc, lane, _, donor = placeholder_fixture()
+        geometry = dict(
+            geometryCrop0=0.0,
+            geometryCrop1=0.0,
+            geometryCrop2=0.0,
+            geometryCrop3=0.0,
+            translation0=-480.0,
+        )
+        placeholder: dict[str, Any] = dict(
+            id=4,
+            _type="PlaceholderMedia",
+            attributes=dict(
+                ident="",
+                width=doc["width"],
+                height=doc["height"],
+                gain=1.0,
+                mixToMono=False,
+                loudnessNormalization=True,
+                note="",
+                sourceFileOffset=0,
+            ),
+            start=0,
+            duration=2 * R,
+            mediaStart=0,
+            mediaDuration=2 * R,
+            scalar=1,
+            parameters=dict(
+                geometry,
+                volume=1.0,
+                cursorOpacity=1.0,
+                cursorScale=2.25,
+                cursorTrackLevel=10000.0,
+                smoothCursorAcrossEditDuration=0,
+            ),
+            effects=[],
+            animationTracks={},
+            metadata={
+                "audiateLinkedSession": "",
+                "clipSpeedAttribute": {"type": "bool", "value": False},
+                "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+                "effectApplied": "none",
+            },
+        )
+        lane["medias"][0] = placeholder
+        self.original.write_bytes(project.encode_document(doc))
+        status, report = self.run_command("replace", None, None, "--source-clip-id", "20")
+        self.assertEqual(status, 0, report)
+        filled, _ = project.load(self.output)
+        self.assertEqual(
+            project.scene_tracks(filled)[0][0]["medias"],
+            [dict(donor, id=4, start=0, duration=2 * R, parameters=geometry), donor],
+        )
+
+        unused = self.root / "unused.tscproj"
+        for field, key, value, error in (
+            ("attributes", "gain", 0.5, "plain canvas-sized placeholder"),
+            ("attributes", "mixToMono", 0, "plain canvas-sized placeholder"),
+            ("metadata", "audiateLinkedSession", "session", "plain canvas-sized placeholder"),
+            ("parameters", "volume", 0.5, "geometry"),
+            ("parameters", "cursorScale", 3.0, "geometry"),
+        ):
+            with self.subTest(field=field, key=key):
+                saved_value = placeholder[field][key]
+                placeholder[field][key] = value
+                original = project.encode_document(doc)
+                placeholder[field][key] = saved_value
+                self.original.write_bytes(original)
+                status, report = self.run_command("replace", None, unused, "--source-clip-id", "20")
+                self.assertEqual(status, 1, report)
+                self.assertIn(error, report["error"])
+                self.assertFalse(unused.exists())
+                self.assertEqual(self.original.read_bytes(), original)
 
     def test_refill_video_starts_at_zero_and_requires_full_coverage(self):
         doc, lane, clip, donor = placeholder_fixture()

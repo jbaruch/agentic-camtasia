@@ -52,6 +52,7 @@ import effects
 import hotspots
 import project
 import quick_properties as quick
+from timeline import CLIP_METADATA
 
 REPLACEMENT_FIELDS = (
     "originalMediaWidth",
@@ -77,6 +78,20 @@ GEOMETRY = frozenset(
         "geometryCrop3",
     }
 )
+SAVED_PLACEHOLDER_ATTRIBUTES = {
+    "gain": 1,
+    "mixToMono": False,
+    "loudnessNormalization": True,
+    "note": "",
+    "sourceFileOffset": 0,
+}
+SAVED_PLACEHOLDER_PARAMETERS = {
+    "volume": 1,
+    "cursorOpacity": 1,
+    "cursorScale": 2.25,
+    "cursorTrackLevel": 10000,
+    "smoothCursorAcrossEditDuration": 0,
+}
 COMMON_FIELDS = frozenset(
     {
         "id",
@@ -466,8 +481,18 @@ def scene_zero_clip(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
     return node
 
 
-def placeholder_geometry(node: dict[str, Any]) -> dict[str, Any]:
+def placeholder_geometry(
+    node: dict[str, Any], *, allow_save_defaults: bool = False
+) -> dict[str, Any]:
     params = node.get("parameters", {})
+    if allow_save_defaults and isinstance(params, dict):
+        params = {
+            key: value
+            for key, value in params.items()
+            if key not in SAVED_PLACEHOLDER_PARAMETERS
+            or type(value) not in (int, float)
+            or value != SAVED_PLACEHOLDER_PARAMETERS[key]
+        }
     if not isinstance(params, dict) or params.keys() - GEOMETRY:
         raise ValueError("select a clip with only static geometry and opacity parameters")
     for value in params.values():
@@ -534,23 +559,40 @@ def edit_placeholder(doc: dict[str, Any], clip_id: int, donor_id: int | None) ->
         raise ValueError("select a clip with nonnegative start and positive duration")
     captions.require_frame_grid(result, timing)
     canvas = {key: result[key] for key in ("width", "height")}
-    params = placeholder_geometry(node)
+    params = placeholder_geometry(node, allow_save_defaults=donor_id is not None)
+    attrs = dict(ident="", **canvas)
     if donor_id is None:
         source, _ = plain_file(result, node)
         replacement = dict(
             _type="PlaceholderMedia",
-            attributes=dict(ident="", **canvas),
+            attributes=attrs,
             mediaDuration=timing["duration"],
             effects=[],
             animationTracks={},
             metadata={},
         )
     else:
+        saved_attrs = node.get("attributes")
+        saved_metadata = node.get("metadata", {})
         if (
             node.get("_type") != "PlaceholderMedia"
             or node.keys() - COMMON_FIELDS
-            or node.get("attributes") != dict(ident="", **canvas)
-            or node.get("metadata", {}) != {}
+            or not isinstance(saved_attrs, dict)
+            or (
+                saved_attrs != attrs
+                and (
+                    saved_attrs != attrs | SAVED_PLACEHOLDER_ATTRIBUTES
+                    or any(
+                        isinstance(saved_attrs[key], bool) != isinstance(value, bool)
+                        for key, value in SAVED_PLACEHOLDER_ATTRIBUTES.items()
+                    )
+                )
+            )
+            or (
+                saved_metadata != {}
+                and json.dumps(saved_metadata, sort_keys=True)
+                != json.dumps(CLIP_METADATA, sort_keys=True)
+            )
             or project.number(node.get("mediaStart")) != 0
             or project.number(node.get("scalar")) != 1
             or project.number(node.get("mediaDuration")) != project.number(timing["duration"])

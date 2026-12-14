@@ -113,6 +113,8 @@ donor clip already in scene 0. The donor stays on its lane, and the refill uses
 source start and the placeholder's timing and transform values. Use a video
 donor long enough to cover the entire placeholder. Matching source dimensions
 preserve framing when the placeholder carries pixel crop values.
+Saving in Camtasia can renumber clip IDs. Re-inspect the saved project for
+the current placeholder and donor IDs before running `replace`.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/media_replacement.py" to-placeholder "<project.tscproj>" --clip-id 4 --output "<placeholder.tscproj>"
