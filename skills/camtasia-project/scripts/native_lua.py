@@ -1490,7 +1490,7 @@ def autosave_names() -> set[str]:
         ) from exc
 
 
-def snapshot_sources(doc: dict[str, Any]) -> list[str]:
+def snapshot_sources(doc: dict[str, Any], directory: Path) -> list[str]:
     source_bin = doc.get("sourceBin")
     if not isinstance(source_bin, list):
         raise ValueError("expected a sourceBin array")
@@ -1499,13 +1499,16 @@ def snapshot_sources(doc: dict[str, Any]) -> list[str]:
         src = entry.get("src") if isinstance(entry, dict) else None
         if not isinstance(src, str) or not src:
             raise ValueError("expected a nonempty sourceBin entry src")
-        sources.append(src)
+        try:
+            sources.append(str(Path(os.path.abspath(directory / src)).resolve()))
+        except RuntimeError as exc:  # Python 3.11 reports symlink loops as RuntimeError.
+            raise ValueError(f"Cannot resolve source {src} from {directory}: {exc}") from exc
     return sorted(sources)
 
 
 def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) -> dict[str, Any]:
     """After confirmed save and close, remove new snapshots with the editor PID
-    in the filename's PID field and sorted sourceBin[].src equal to the candidate's.
+    in the filename's PID field and resolved source paths equal to the candidate's.
     """
     new: list[str] = []
     removed: list[str] = []
@@ -1527,14 +1530,14 @@ def retire_autosaves(before: set[str], candidate: Path, editor: dict[str, Any]) 
             if applescript("empty", candidate, editor) is not True:
                 raise ValueError("Camtasia did not confirm that all documents are closed")
             saved, _ = project.load(candidate)
-            expected = snapshot_sources(saved)
+            expected = snapshot_sources(saved, candidate.parent)
             for name in matching_pid:
                 snapshot = CAMTASIA_AUTOSAVE_DIR / name
                 if snapshot.is_symlink() or not snapshot.is_file():
                     continue
                 try:
                     doc, _ = project.load(snapshot)
-                    if snapshot_sources(doc) == expected:
+                    if snapshot_sources(doc, CAMTASIA_AUTOSAVE_DIR) == expected:
                         matches.append(snapshot)
                 except (OSError, ValueError, RecursionError) as exc:
                     raise ValueError(f"Cannot verify ownership of {snapshot}: {exc}") from exc
