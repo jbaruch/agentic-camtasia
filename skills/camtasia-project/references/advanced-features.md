@@ -1462,3 +1462,7 @@ The action saves a separate editable bundle, closes the staged document
 without saving it and prints the output path. Follow the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability)
 if it times out.
+
+Camtasia Mac 2027.0.2 evidence: two installed Windows-authored templates (one
+directory, one 30-source `.camtemplate` ZIP) adopted, reopened and exported;
+the templates stayed unchanged. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/156#issuecomment-7684753421)
