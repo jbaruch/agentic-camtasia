@@ -706,16 +706,38 @@ def transition(doc: dict[str, Any], args: argparse.Namespace) -> str:
     return target + transition_insert(args.transition, args.side.capitalize(), ticks)
 
 
+# The transparent zero-stroke Bold rectangle Camtasia leaves when a media Quick Property
+# is cleared; media_replacement.py clear resizes it to the cleared media.
+CLEARED_MEDIA = "cleared-media"
+CLEARED_MEDIA_DEFINITION = {
+    "kind": "remix",
+    "shape": "shape-rectangle",
+    "style": "bold",
+    "width": 640,
+    "height": 360,
+    "fill-color": "00000000",
+    "fill-style": "solid",
+    "stroke-style": "solid",
+    "stroke-width": 0.0,
+}
+
+
 def donor_body(kind: str, name: str, app: Path) -> str:
     resources = app / "Contents/Resources/AnnotationsBin/Callout"
     stem = name if kind == "callout" else DONOR_ANCHOR
     definition = resources / f"{stem}.json"
-    if not stem or Path(stem).name != stem or not definition.is_file():
-        raise ValueError(f"select a bundled callout by filename stem in {resources}")
+    if kind == "callout" and name == CLEARED_MEDIA:
+        text = json.dumps(CLEARED_MEDIA_DEFINITION)
+    elif not stem or Path(stem).name != stem or not definition.is_file():
+        raise ValueError(
+            f"select a bundled callout by filename stem in {resources} or {CLEARED_MEDIA}"
+        )
+    else:
+        text = definition.read_text(encoding="utf-8")
     body = (
         "local t = P:createNewTrack()\n"
         f"t:addMediaAtTime(0, P:createCalloutFromJsonWithDuration("
-        f"{lua_string(definition.read_text(encoding='utf-8'))}, 2 * P.editFPS))\n"
+        f"{lua_string(text)}, 2 * P.editFPS))\n"
         "local m = t.mediaVector[1]\n"
         "if not m then error('Camtasia did not insert the donor callout', 0) end\n"
     )
