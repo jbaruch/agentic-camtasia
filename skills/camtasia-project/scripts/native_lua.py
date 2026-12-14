@@ -1781,6 +1781,7 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
     if (row["type"], kind) not in {
         ("VMFile", "VMFile"),
         ("UnifiedMedia", "VMFile"),
+        ("UnifiedMedia", "ScreenVMFile"),
         ("ScreenVMFile", "ScreenVMFile"),
     }:
         raise ValueError(
