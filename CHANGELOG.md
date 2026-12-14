@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.0 — 2026-12-14
+
+- feat(captions): import cues from SRT or WebVTT (#167)
+
 ## 0.83.0 — 2026-12-14
 
 - docs(plan): record Lua probes, refactoring status and backlog triage (#160)
