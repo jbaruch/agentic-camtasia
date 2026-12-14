@@ -84,7 +84,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | Done: `media_replacement.py to-placeholder` and `replace`. |
 | 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Done: `timeline.py fit-group`. |
 | 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Done: `native_health.py` reports blocking dialogs; recovery is documented. |
-| 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
+| 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Operator ordered it implemented now on 2026-12-13; feasible owners and curves are in [#170](https://github.com/jbaruch/agentic-camtasia/pull/170). |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Deferred after a 2026-12-13 simplicity assessment: no native clear specimen exists to ship, and a Lua donor cannot establish caption block-transition names. If a project lacks a specimen, add a short verified name list to `set-display` and a built-in clear Callout. |
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
 | 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. Operator accepted these as UI-only on 2026-12-13. | Build or unpack `.libzip` only on request. |
