@@ -337,11 +337,12 @@ one-second timeline offset; both the native VTT export and inspected frames
 confirm cues at 1–2 and 2–4 seconds. Historical (non-executable): in the UI probe, caption export reset the format
 menu to SRT, selecting VTT explicitly and inspecting the file contents was
 needed, and typing `.vtt` alone produced a `.vtt.srt` containing SRT.
-For SRT/VTT cue authoring, translate the parsed cue times and text to the
-[caption JSON helper input](helper.md#caption-json-editing) and compare the
-saved cues with the source. A native sidecar importer remains a residual.
-Its smallest probe is to check the Lua inventory for an import entry point
-and try one disposable two-cue SRT if a matching operation is exposed.
+Use [`set-cues --cues`](helper.md#caption-json-editing) to stage plain SRT or
+WebVTT cues and compare the candidate cues with the source. On audio without
+closed captions it first adds the empty native caption owner that Camtasia's
+Add Captions creates. Camtasia Mac 2027.0.2 saved, reopened and rendered cues
+imported this way, and `sidecar` reproduced the input SRT. Camtasia's Lua API
+has no caption importer.
 
 ## Export explicit closed captions
 

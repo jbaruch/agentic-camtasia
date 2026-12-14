@@ -91,7 +91,7 @@ Points use the native zero-duration shape and set transcriptionSet. Existing
 transcription refuses unless replace is true. No %GAP markers are added. The
 helper never runs recognition; check word onsets against the speech.
 
-set-cues PROJECT --clip-id ID --spec SPEC replaces unstyled closed cue points.
+set-cues PROJECT --clip-id ID (--spec SPEC | --cues FILE) replaces unstyled closed cue points.
 Spec schema_version 1 has clock media|timeline and cues [{start,end,text}], in
 rational seconds. Nonoverlapping cues compile to native hold/clear points,
 including a final clear. Existing opaque per-point data or RTF/styled values
@@ -99,6 +99,8 @@ refuse replacement; use set-text for preserving point fields. Parameter, clip,
 source and global style payload survive; the existing caption enabled flag turns on.
 Group-contained cues support media or global timeline seconds. Timeline cues must
 fit entirely inside the clip's visible interval, at root and through every ancestor Group.
+Use --cues with a UTF-8 .srt or .vtt file of plain cues in timeline seconds.
+Plain audio without closed captions first gets Camtasia's empty caption owner.
 
 retime PROJECT --clip-id ID --spec SPEC changes a clean Caption/audio/linked
 AV or stitched-parent clock. Supply schema_version 1, start, duration, media_start (rational seconds)
@@ -1299,12 +1301,28 @@ def set_style(doc: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def add_closed_owner(doc: dict[str, Any], clip_id: int) -> None:
+    """Give plain audio without closed captions the empty native owner Add Captions creates.
+
+    Camtasia Mac 2027.0.2 saved, reopened and rendered cues authored on this owner (PR #167).
+    """
+    _, owner = selected(doc, clip_id)
+    if owner.get("_type") == "UnifiedMedia":
+        owner = owner.get("audio")
+    if not isinstance(owner, dict) or owner.get("_type") != "AMFile":
+        return
+    parameters = owner.setdefault("parameters", {})
+    if isinstance(parameters, dict) and "captions" not in parameters:
+        parameters["captions"] = {"type": "caption", "keyframes": []}
+
+
 def set_cues(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict[str, Any]:
     require_native(doc)
     spec_keys(spec, {"clock", "cues"}, {"clock", "cues"})
     if spec["clock"] not in ("media", "timeline") or not isinstance(spec["cues"], list):
         raise ValueError("supply cue arrays and an explicit media or timeline clock")
     result = copy.deepcopy(doc)
+    add_closed_owner(result, clip_id)
     physical, _, parameter = closed_target(result, clip_id)
     for frame in point_frames(parameter, "caption"):
         plain(frame["value"])
@@ -1877,6 +1895,69 @@ def sidecar_timestamp(milliseconds: int, separator: str) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{ms:03d}"
 
 
+def parse_sidecar_timestamp(timestamp: str, *, srt: bool) -> Fraction:
+    hours = r"([0-9]{2,}):" if srt else r"(?:([0-9]{2,}):)?"
+    separator = "," if srt else r"\."
+    match = re.fullmatch(
+        hours + r"([0-5][0-9]):([0-5][0-9])" + separator + r"([0-9]{3})", timestamp
+    )
+    if match is None:
+        raise ValueError("use valid millisecond timestamps without cue settings")
+    hour, minute, second, millisecond = match.groups()
+    return (
+        int(hour or "0") * 3600 + int(minute) * 60 + int(second) + Fraction(int(millisecond), 1000)
+    )
+
+
+def load_sidecar_cues(path: Path) -> dict[str, Any]:
+    path = path.expanduser()
+    suffix = path.suffix.lower()
+    if suffix not in (".srt", ".vtt"):
+        raise ValueError(f"{path}: choose a .srt or .vtt cue file")
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: save the cue file as UTF-8") from exc
+    srt = suffix == ".srt"
+    blocks = re.split(r"\n[ \t]*\n(?:[ \t]*\n)*", content.rstrip("\n"))
+    if not srt:
+        header = blocks.pop(0)
+        if not re.fullmatch(r"WEBVTT(?:[ \t][^\n]*)?", header) or "-->" in header:
+            raise ValueError(f"{path}: use a WEBVTT header followed by a blank line before cues")
+
+    cues = []
+    for block in blocks:
+        if not block.strip():
+            continue
+        first, *lines = block.split("\n")
+        label = f"{path}: cue {len(cues) + 1}"
+        if not srt and re.match(r"^(?:NOTE|STYLE|REGION)(?:[ \t]|$)", first):
+            raise ValueError(f"{label}: remove WebVTT NOTE, STYLE, and REGION blocks")
+        if srt and not re.fullmatch(r"[0-9]+", first.strip()):
+            raise ValueError(f"{label}: start each SRT cue with a numeric index")
+        if not srt and "-->" in first:
+            lines.insert(0, first)
+        if not lines or len(times := re.split(r"[ \t]+-->[ \t]+", lines[0].strip())) != 2:
+            raise ValueError(f"{label}: separate the start and end timestamps with ' --> '")
+        try:
+            begin, end = (parse_sidecar_timestamp(time, srt=srt) for time in times)
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+        text = "\n".join(lines[1:])
+        # WebVTT cue text cannot contain "-->"; SRT text can, since its timing line is separate.
+        if (srt and re.search(r"<[^>\n]*>|\{\\", text)) or (
+            not srt and ("<" in text or "-->" in text)
+        ):
+            raise ValueError(f"{label}: remove caption tags and positioning or styling overrides")
+        text = re.sub(
+            r"&(?:amp|lt|gt|nbsp|lrm|rlm|#123|#125);", lambda match: html.unescape(match[0]), text
+        )
+        if not text.strip() or "\x00" in text:
+            raise ValueError(f"{label}: supply nonempty plain cue text without NUL characters")
+        cues.append(dict(start=exact(begin), end=exact(end), text=text))
+    return dict(schema_version=1, clock="timeline", cues=cues)
+
+
 def export_sidecar(
     doc: dict[str, Any], output: Path, format_name: str, start: Fraction, duration: Fraction | None
 ) -> dict[str, Any]:
@@ -1994,6 +2075,10 @@ def main(argv: list[str] | None = None) -> int:
             if name == "copy-block-transition":
                 command.add_argument("--template-project", type=Path, required=True)
                 command.add_argument("--template-clip-id", type=int, required=True)
+            elif name == "set-cues":
+                cue_input = command.add_mutually_exclusive_group(required=True)
+                cue_input.add_argument("--spec", type=Path)
+                cue_input.add_argument("--cues", type=Path)
             else:
                 command.add_argument("--spec", type=Path, required=True)
             command.add_argument("--output", type=Path, required=True)
@@ -2033,7 +2118,11 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 report["templateSha256"] = project.digest(template_raw)
             else:
-                spec = project.load(args.spec)[0]
+                spec = (
+                    load_sidecar_cues(args.cues)
+                    if args.command == "set-cues" and args.cues is not None
+                    else project.load(args.spec)[0]
+                )
                 if args.command == "correct-words":
                     candidate = correct_words(doc, args.source_id, args.source_track, spec)
                 elif args.command == "set-transcription":
