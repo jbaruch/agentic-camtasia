@@ -73,12 +73,7 @@ IMAGE_FORMATS = frozenset({"png_pipe", "jpeg_pipe", "image2"})
 IMAGE_EDIT_RATE = 10000000
 UNMEASURED_LUFS = 100.0
 STREAMS = {"video": (0, "VMFile"), "audio": (2, "AMFile"), "image": (1, "IMFile")}
-CLIP_METADATA = {
-    "audiateLinkedSession": "",
-    "clipSpeedAttribute": {"type": "bool", "value": False},
-    "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
-    "effectApplied": "none",
-}
+CLIP_METADATA = project.CLIP_METADATA
 TRACK_ATTRIBUTES = {
     "ident": "",
     "audioMuted": False,
