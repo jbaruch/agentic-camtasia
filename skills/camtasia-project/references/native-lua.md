@@ -82,6 +82,13 @@ before retrying. Use
 `open -a "<absolute-editor-app-path>" "<absolute-project-path>"` to open a
 project for direct Lua or AppleScript work.
 
+For an owned leftover project, `discard-path` takes the same arguments and
+closes the matching open document without saving, even when other documents
+are open. It resolves symlinks when matching paths. Success prints the supplied
+project path and exits 0. A missing match reports the requested path and exits
+nonzero. Follow the [health checks and ownership procedure](native-verification.md#native-adapter-procedure)
+before using this action.
+
 ## Native donor projects
 
 Run `native_lua.py donor --output NEW.cmproj` with exactly one of `--effect NAME`,
