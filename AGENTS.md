@@ -60,9 +60,12 @@
   Camtasia AutoSave snapshots and declines Stateful Artifacts findings against
   this scoped cleanup.
 - On 2026-12-14 the operator extended that AutoSave cleanup, with the same
-  conditions, to every `native_lua.py` command that saves an edited candidate.
+  conditions, to every successful `native_lua.py` edit that saves a candidate.
   `split`, `stitch` and `hold` on media-backed projects also leave owned
-  snapshots that later raise a "Project Recovered" dialog.
+  snapshots that later raise a "Project Recovered" dialog. An edit that fails,
+  including after its save, leaves snapshots untouched. It keeps the candidate
+  and directs the agent to the native recovery procedure, which moves the
+  owned snapshot aside.
 - On 2026-12-13 the operator accepted the installed Library and template lists
   (inventory rows 51, 52, 55–57 and 59's installation half) as UI-only
   residuals: agents reuse assets and templates by path. The operator also

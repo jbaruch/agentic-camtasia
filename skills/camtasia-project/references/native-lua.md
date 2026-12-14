@@ -570,9 +570,10 @@ Camtasia 2027.0.2 writes a crash-recovery snapshot to
 `~/Library/Application Support/TechSmith/Camtasia/AutoSave/` when a native
 edit changes a media-backed project, for example `import`, `library-insert`,
 `split`, `stitch` or `hold`. The snapshot survives save and close, and a later
-open of the project raises "Project Recovered". Every `native_lua.py` command
-that saves an edited candidate runs this cleanup, except `library-insert` of an
-asset without media sources. Cleanup requires a
+open of the project raises "Project Recovered". Every successful
+`native_lua.py` edit that saves a candidate runs this cleanup. A failed edit,
+including one whose saved candidate fails verification, leaves snapshots alone.
+It keeps the candidate and points to the native recovery procedure. Cleanup requires a
 confirmed save and close with no documents open.
 See the [operator-designated AutoSave owner contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope).
 The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name

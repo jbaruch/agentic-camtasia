@@ -1456,13 +1456,9 @@ end
 finish({{before = before, after = after}})
 """
     )
-    has_media = bool(sources["sources"])
-    autosaves = autosave_names() if has_media else set()
+    autosaves = autosave_names()
     fields = edit_with_staged_media(path, body, args, doc, sources["sources"])
-    fields.update(autosaveRemoved=[], autosaveRetained=[])
-    if has_media:
-        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
-    return fields
+    return fields | retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
 
 
 def autosave_names() -> set[str]:

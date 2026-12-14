@@ -2319,6 +2319,39 @@ class CommandTests(unittest.TestCase):
             {preexisting, *expected_retained},
         )
 
+    def test_library_insert_of_a_source_free_asset_cleans_a_media_project(self) -> None:
+        asset = self.staged_library_asset()
+        autosaves = self.root / "AutoSave"
+        autosaves.mkdir()
+        (self.root / "existing.png").write_bytes(b"existing image")
+        sources = [{"id": 30, "src": "existing.png"}]
+        doc = document([saved_media(4, 0, TICKS)]) | {"sourceBin": sources}
+        self.project.write_text(json.dumps(doc))
+        timing = {"start": TICKS, "duration": 2 * TICKS}
+        owned = "01234567-89AB-CDEF-0123-456789ABCDEF-7-0001.tscproj"
+
+        def fake_save(path, *_):
+            saved, _ = project.load(path)
+            staged, _ = project.load(asset)
+            children = project.scene_tracks(staged)[0]
+            project.scene_tracks(saved)[0][0]["medias"].append(
+                saved_media(9, _type="Group", tracks=children, **timing)
+            )
+            path.write_text(json.dumps(saved))
+            snapshot = dict(document([]), sourceBin=[{"id": 30, "src": "../existing.png"}])
+            (autosaves / owned).write_text(json.dumps(snapshot))
+            return {"before": 1, "after": timing}, {"app": "Camtasia", "pid": 7}
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "applescript", return_value=True),
+            patch.object(native_lua, "session", side_effect=fake_save),
+        ):
+            code, report = self.insert_library(asset, self.root / "candidate.tscproj")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["autosaveRemoved"], [owned])
+        self.assertEqual(list(autosaves.iterdir()), [])
+
     def test_library_insert_reports_autosave_cleanup_failures_and_keeps_candidate(self) -> None:
         asset = self.staged_library_asset("./picture.png")
         (asset.parent / "picture.png").write_bytes(b"staged image")
