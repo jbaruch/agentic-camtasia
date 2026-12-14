@@ -2322,15 +2322,34 @@ def edit_candidate(
     except PreflightError:
         candidate.unlink(missing_ok=True)
         raise
+    # Camtasia has saved and closed: any later failure leaves its AutoSave snapshot for recovery.
+    try:
+        return saved_candidate(candidate, args, before, result, editor)
+    except ValueError as exc:
+        raise ValueError(f"{exc} {SAVED_FAILURE_PROCEDURE}") from exc
+
+
+SAVED_FAILURE_PROCEDURE = (
+    "Do not retry or write again from unknown state. Follow the failure procedure in the "
+    "'Serialized native work and stability' section of references/native-verification.md, "
+    "then restage from the original project."
+)
+
+
+def saved_candidate(
+    candidate: Path,
+    args: argparse.Namespace,
+    before: dict[str, Any] | None,
+    result: Any,
+    editor: dict[str, Any],
+) -> dict[str, Any]:
     try:
         saved, raw = project.load(candidate)
         validation = project.validate(saved, candidate.parent)
     except (OSError, ValueError) as exc:
         raise ValueError(
             f"Camtasia saved a candidate that cannot be loaded or validated: {exc}. "
-            f"Preserve {candidate}. Do not retry or write again from unknown state. "
-            "Follow the failure procedure in the 'Serialized native work and stability' "
-            "section of references/native-verification.md, then restage from the original project."
+            f"Preserve {candidate}."
         ) from exc
     if not validation["ok"]:
         raise ValueError(

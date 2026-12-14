@@ -3076,6 +3076,9 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(code, expected_code, report)
                 if code:
                     self.assertIn("saved hold does not match", report["error"])
+                    # Camtasia already saved: the error points to native recovery.
+                    self.assertIn("references/native-verification.md", report["error"])
+                    self.assertTrue(output.is_file())
                 else:
                     self.assertEqual(
                         report["savedHold"],
