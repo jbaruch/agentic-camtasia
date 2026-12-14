@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.88.0 — 2026-12-14
+
+- feat(native): hold linked screen recordings (#177)
+- feat(native): retire owned AutoSave snapshots after every native edit (#176)
+
 ## 0.87.0 — 2026-12-14
 
 - feat(native): accept silent screen recordings in import, hold and stitch (#174)
