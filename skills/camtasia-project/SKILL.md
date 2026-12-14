@@ -49,6 +49,9 @@ Proceed immediately to Step 3.
 
 ## Step 3 — Stage the candidate
 
+For a saved template, run the [template and adopt route](references/advanced-features.md#create-a-project-from-a-template).
+Proceed immediately to Step 5 with the adopted output bundle.
+
 Use an existing candidate helper from [the helper contract](references/helper.md)
 when its verified scope covers the change. For new sources, canvas and file-clip
 placement, use the [timeline authoring](references/helper.md#timeline-authoring) route.

@@ -11,6 +11,7 @@ import stat
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 import zipfile
 
 from test_captions import fixture
@@ -33,14 +34,14 @@ class TemplateTests(unittest.TestCase):
         self.doc["authoringClientName"] = {"platform": "Windows", "version": "2026.0.0"}
         self.doc["sourceBin"][0]["src"] = r".\source.wav"
         other = copy.deepcopy(self.doc["sourceBin"][0])
-        other.update(id=9, src="./nested/support.bin")
+        other.update(id=9, src="./nested/SOURCE.wav")
         self.doc["sourceBin"].append(other)
         self.save()
         (self.template / "templateInfo.json").write_text('{"Id":"ID","Name":"Starter template"}')
         (self.template / "ID_Template_Preview.png").write_bytes(b"preview")
         (self.template / "source.wav").write_bytes(b"audio")
         (self.template / "nested").mkdir()
-        (self.template / "nested/support.bin").write_bytes(b"support")
+        (self.template / "nested/source.wav").write_bytes(b"support")
         (self.template / "extra.txt").write_bytes(b"unreferenced companion")
 
     def save(self):
@@ -69,7 +70,7 @@ class TemplateTests(unittest.TestCase):
         zip_bytes = archive.read_bytes()
         expected = copy.deepcopy(self.doc)
         expected["sourceBin"][0]["src"] = "./media/source.wav"
-        expected["sourceBin"][1]["src"] = "./media/support.bin"
+        expected["sourceBin"][1]["src"] = "./media/nested/source.wav"
         for index, source in enumerate((self.template, archive)):
             with self.subTest(source=source):
                 output = self.root / f"Project-{index}.cmproj"
@@ -93,16 +94,43 @@ class TemplateTests(unittest.TestCase):
                 self.assertEqual(candidate, expected)
                 self.assertTrue(project.validate(candidate, output)["ok"])
                 self.assertEqual(
-                    {file.name: file.read_bytes() for file in (output / "media").iterdir()},
+                    {
+                        file.relative_to(output / "media").as_posix(): file.read_bytes()
+                        for file in (output / "media").rglob("*")
+                        if file.is_file()
+                    },
                     {
                         "source.wav": b"audio",
-                        "support.bin": b"support",
+                        "nested/source.wav": b"support",
                         "extra.txt": b"unreferenced companion",
                     },
                 )
                 (output / "media/source.wav").write_bytes(b"changed copy")
         self.assertEqual(bundles.tree(self.template), before)
         self.assertEqual(archive.read_bytes(), zip_bytes)
+
+    def test_nested_svg_reference_resolves_in_staged_bundle(self):
+        vector = svg(b"../images/pic.png")
+        image = png()
+        (self.template / "nested/vector.svg").write_bytes(vector)
+        (self.template / "images").mkdir()
+        (self.template / "images/pic.png").write_bytes(image)
+        self.doc["sourceBin"][1]["src"] = "./nested/vector.svg"
+        self.save()
+
+        result, _, stderr = self.command()
+        self.assertEqual((result, stderr), (0, ""))
+        candidate, _ = project.load(self.output)
+        src = candidate["sourceBin"][1]["src"]
+        self.assertEqual(src, "./media/nested/vector.svg")
+        staged_svg = self.output / src
+        self.assertEqual(staged_svg.read_bytes(), vector)
+        element = ElementTree.fromstring(staged_svg.read_bytes()).find(
+            ".//{http://www.w3.org/2000/svg}image"
+        )
+        assert element is not None
+        href = element.attrib["{http://www.w3.org/1999/xlink}href"]
+        self.assertEqual((staged_svg.parent / href).read_bytes(), image)
 
     def assert_refusal(self, message, source=None):
         result, stdout, stderr = self.command(source)
@@ -123,7 +151,7 @@ class TemplateTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assert_refusal("unsafe template path", self.archive(name))
 
-    def test_invalid_or_ambiguous_sources_publish_nothing(self):
+    def test_invalid_sources_publish_nothing(self):
         for src, message in (
             ("https://example.invalid/source.wav", "unsafe template path"),
             ("file:/source.wav", "unsafe template path"),
@@ -131,7 +159,6 @@ class TemplateTests(unittest.TestCase):
             (r"C:\source.wav", "unsafe template path"),
             (r"\\server\share\source.wav", "unsafe template path"),
             ("./missing.wav", "missing template companion"),
-            ("./nested/SOURCE.wav", "duplicate template source basename"),
         ):
             with self.subTest(src=src):
                 self.doc["sourceBin"][1]["src"] = src
@@ -143,16 +170,17 @@ class TemplateTests(unittest.TestCase):
         self.save()
         self.assert_refusal("select a format 10.0 template")
 
+    def test_validation_errors_refuse_publication(self):
+        self.doc["sourceBin"][1]["id"] = self.doc["sourceBin"][0]["id"]
+        self.save()
+        self.assert_refusal("/sourceBin/1/id: missing, noninteger, or duplicate source ID")
+
     def test_source_does_not_match_a_companion_in_another_directory(self):
         self.doc["sourceBin"][0]["src"] = r".\missing\source.wav"
         self.save()
         self.assert_refusal("missing template companion 'missing/source.wav'")
 
-    def test_duplicate_companion_and_multiple_definitions_are_refused(self):
-        duplicate = self.template / "nested/SOURCE.wav"
-        duplicate.write_bytes(b"other source")
-        self.assert_refusal("duplicate template companion basename")
-        duplicate.unlink()
+    def test_multiple_definitions_are_refused(self):
         (self.template / "second.tsctemplate").write_bytes(self.definition.read_bytes())
         self.assert_refusal("exactly one")
 

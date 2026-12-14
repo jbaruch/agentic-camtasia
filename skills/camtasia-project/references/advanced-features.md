@@ -1451,12 +1451,13 @@ python3 -B "{camtasia_skill_root}/scripts/bundles.py" template "$TEMPLATE" --out
 osascript "{camtasia_skill_root}/scripts/native_lua.applescript" adopt "$STAGED" "$APP" "$OUTPUT"
 ```
 
-`template` copies the project and companions, rewrites local source paths
-under `media/`, and publishes the staged bundle atomically. It preserves
-the template's authoring identity. Success prints JSON with the output path
-and project hash. Unsafe archive paths, remote or absolute sources, missing
-companions, ambiguous basenames and destinations that are occupied or inside
-an existing `.cmproj` fail.
+`template` copies companions under `media/` at their template-relative paths,
+rewrites local source paths and preserves the template's authoring identity.
+It validates the staged project before publishing the bundle atomically.
+Success prints JSON with the output path and project hash. Unsafe archive paths,
+remote or absolute sources, missing companions, ambiguous companion paths,
+project validation errors and destinations that are occupied or inside an
+existing `.cmproj` fail.
 
 `adopt` makes a template-derived project from another authoring build
 editable under the [Project Safety rule](../../../rules/camtasia-project-safety.md#template-adoption).

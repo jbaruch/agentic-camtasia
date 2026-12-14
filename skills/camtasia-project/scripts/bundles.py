@@ -514,8 +514,8 @@ def rename_new_bundle(source: Path, output: Path) -> None:
         raise OSError(code, os.strerror(code), output)
 
 
-def basename_key(name: str) -> str:
-    return unicodedata.normalize("NFC", name).casefold()
+def template_path_key(path: PurePosixPath) -> str:
+    return unicodedata.normalize("NFC", path.as_posix()).casefold()
 
 
 def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
@@ -531,35 +531,27 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
     info = project.load(root / info_path)[0] if info_path in files else {}
     metadata = {template, info_path, f"{Path(template).stem}_Template_Preview.png"}
     companions = {}
-    companion_basenames = set()
     for name in files.keys() - metadata:
-        basename = Path(name).name
-        if template_path(basename).name != basename:
-            raise ValueError(f"unsafe template companion basename {basename!r}")
-        key = basename_key(basename)
-        if key in companion_basenames:
-            raise ValueError(f"duplicate template companion basename {basename!r}")
-        companion_basenames.add(key)
-        companions[basename_key(template_path(name).as_posix())] = name
+        path = template_path(name)
+        if path.as_posix() != name:
+            raise ValueError(f"unsafe template companion path {name!r}; use POSIX filenames")
+        key = template_path_key(path)
+        if key in companions:
+            raise ValueError(f"ambiguous template companion path {name!r}; rename one companion")
+        companions[key] = name
 
     entries = doc.get("sourceBin", [])
     if not isinstance(entries, list):
         raise ValueError("select a template with a sourceBin array")
-    seen = set()
     for index, entry in enumerate(entries):
         value = entry.get("src") if isinstance(entry, dict) else None
         if not isinstance(value, str):
             raise ValueError(f"/sourceBin/{index}/src must be a local relative path")
         path = template_path(value)
-        basename = path.name
-        key = basename_key(basename)
-        if key in seen:
-            raise ValueError(f"duplicate template source basename {basename!r}")
-        companion = companions.get(basename_key(path.as_posix()))
+        companion = companions.get(template_path_key(path))
         if companion is None:
             raise ValueError(f"missing template companion {str(path)!r}; restore it and retry")
-        seen.add(key)
-        entry["src"] = f"./media/{Path(companion).name}"
+        entry["src"] = f"./media/{companion}"
 
     encoded = project.encode_document(doc)
     sha256 = project.digest(encoded)
@@ -569,8 +561,14 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         media = temporary / "media"
         media.mkdir()
         for name in companions.values():
-            copy_snapshot(root / name, media / Path(name).name, files[name])
+            target = media / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            copy_snapshot(root / name, target, files[name])
         (temporary / "project.tscproj").write_bytes(encoded)
+        validation = project.validate(doc, temporary)
+        if not validation["ok"]:
+            errors = "\n".join(validation["errors"])
+            raise ValueError(f"repair template validation errors before staging:\n{errors}")
         (temporary / ".agentic-template.json").write_text(json.dumps(marker), encoding="utf-8")
         rename_new_bundle(temporary, output)
     return dict(
