@@ -3,7 +3,9 @@
 
 Refuses additional native work while a CLThumbnailer remains, multiple editors
 are running, or the system privacy service is unhealthy/has changed during a
-verification operation. Does not launch/kill apps or alter permissions.
+verification operation. Also reads (never sends clicks or keys) the windows of
+the running Camtasia process through System Events and reports any dialog or
+sheet as a blocking problem. Does not launch/kill apps or alter permissions.
 """
 
 from __future__ import annotations
@@ -99,6 +101,85 @@ def assess(processes: str, service: str, expected_tcc_pid: int | None = None) ->
     }
 
 
+WINDOW_SCRIPT = """tell application "System Events"
+	if not (exists process "Camtasia") then return ""
+	set report to ""
+	repeat with w in windows of process "Camtasia"
+		set sr to ""
+		try
+			set sr to subrole of w
+		end try
+		if sr is "AXDialog" or sr is "AXSheet" then
+			set wt to ""
+			try
+				set wt to name of w
+			end try
+			set txt to ""
+			try
+				repeat with s in (static texts of w)
+					try
+						set txt to txt & (value of s as text) & " | "
+				end try
+				end repeat
+			end try
+			set report to report & sr & tab & wt & tab & txt & linefeed
+		end if
+	end repeat
+	return report
+end tell"""
+
+
+def dialog_observation(text: str) -> tuple[list[dict[str, str]], list[str]]:
+    """Parse `subrole<TAB>title<TAB>text` rows; any malformed row fails closed."""
+    dialogs: list[dict[str, str]] = []
+    problems: list[str] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or parts[0] not in ("AXDialog", "AXSheet"):
+            raise ValueError("Cannot parse Camtasia window state; stop native work")
+        dialog = {"subrole": parts[0], "title": parts[1], "text": parts[2].strip()}
+        dialogs.append(dialog)
+        problems.append(
+            "blockingDialog: Camtasia shows a "
+            f"{dialog['subrole']} titled {dialog['title']!r} with text {dialog['text']!r}; "
+            "stop native work and follow the recovery procedure in native-verification.md. "
+            "Never answer the dialog"
+        )
+    return dialogs, problems
+
+
+def read_dialogs(editor_pids: list[int]) -> tuple[list[dict[str, str]], list[str]]:
+    """Read-only window check; access denial or a timeout is its own problem.
+
+    Skipped when no editor runs, so the preflight triggers no System Events request.
+    """
+    if not editor_pids:
+        return [], []
+    try:
+        result = subprocess.run(
+            ["osascript", "-e", WINDOW_SCRIPT],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except subprocess.TimeoutExpired:
+        return [], [
+            "systemEventsTimeout: System Events did not answer for Camtasia windows within 5s; "
+            "the editor may be blocked by a dialog. Stop native work and check for a dialog "
+            "without answering it"
+        ]
+    if result.returncode != 0:
+        return [], [
+            "systemEventsAccess: System Events could not read Camtasia windows "
+            f"({result.stderr.strip() or 'no diagnostic'}); window health is unknown, so stop "
+            "native work until automation access is granted to the host terminal"
+        ]
+    return dialog_observation(result.stdout)
+
+
 def require_healthy(expected_tcc_pid: int | None = None) -> dict[str, Any]:
     if sys.platform != "darwin":
         raise ValueError("Native health checks require macOS; continue portable inspection/staging")
@@ -117,6 +198,10 @@ def require_healthy(expected_tcc_pid: int | None = None) -> dict[str, Any]:
         timeout=5,
     )
     report = assess(processes.stdout, service.stdout, expected_tcc_pid)
+    dialogs, window_problems = read_dialogs(report["editorPids"])
+    report["dialogs"] = dialogs
+    report["problems"] = report["problems"] + window_problems
+    report["ok"] = not report["problems"]
     if not report["ok"]:
         raise ValueError("; ".join(report["problems"]))
     return report
