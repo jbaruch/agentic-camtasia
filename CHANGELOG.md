@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.82.0 — 2026-12-14
+
+### Added
+
+- `bundles.py asset` builds an editable Library asset from a closed project
+  and copies its local media. Assets from an in-project selection remain a
+  residual (#154).
+- `bundles.py template` stages an installed template or `.camtemplate`, and
+  `native_lua.applescript adopt` saves that staged copy as an editable
+  Camtasia Mac 2027.0.2 project. The operator-approved Project Safety
+  exception covers only staged copies (#156).
+
+### Fixed
+
+- AutoSave cleanup also accepts snapshot sources written relative to the saved
+  document, so a repeated `library-insert` no longer leaves its own snapshot
+  (#157).
+- The 2027.0.2 schema profile accepts the `sourceEffect` that Camtasia saves on
+  image clips (#158).
+
 ## 0.81.0 — 2026-12-13
 
 ### Added
