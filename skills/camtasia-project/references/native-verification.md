@@ -76,7 +76,8 @@ one JSON object to stdout with `ok` set to true, an empty `problems` list,
 `limits`. On preflight failure, exit 1 writes a `Native health:` diagnostic to
 stderr and a JSON object on stdout with only `ok` set to false and `error`
 containing the same diagnostic. Invalid arguments exit 2 with argparse output
-on stderr.
+on stderr. The success report also carries `dialogs`, the AXDialog and AXSheet
+windows of the running editor (`subrole`, `title`, `text`).
 
 Stop native work on a failed preflight. From a successful report, record the
 owned editor PID and the privacy-service PID. Pass the first healthy privacy PID with `--expected-tcc-pid` on later
@@ -103,9 +104,28 @@ Inspect that state before scheduling any additional editor work.
 
 ## Blocking document prompts
 
-Withhold one source from a disposable project. Check whether AppleScript
-document inspection and Lua readback return or time out. Compare with the
-headless export result. Preserve the backup and record any unresolved prompt.
+`native_health.py` reports blocking dialogs. While an editor runs, it reads the
+editor's AXDialog and AXSheet windows through System Events (read-only, no
+clicks or keys) and refuses with a `blockingDialog` problem that names the
+window title and text. A System Events access denial or a 5-second timeout
+is reported as its own problem (`systemEventsAccess`, `systemEventsTimeout`);
+a timeout can mean a modal is blocking the editor. Treat any of these as a
+stop. The check does not see dialogs of other apps or macOS consent prompts.
+Native 2027.0.2 evidence covers the Project Recovered dialog
+([record](https://github.com/jbaruch/agentic-camtasia/pull/165#issuecomment-7687609926));
+attached-sheet detection has no native specimen yet.
+
+Recovery, without answering the dialog:
+
+1. Stop the editor by its recorded PID.
+2. Move the task-owned AutoSave snapshot aside. Leave other AutoSave files alone.
+3. Relaunch the exact editor with `open -a "<absolute-editor-app-path>"`.
+4. Run `native_health.py` again and confirm no `blockingDialog` remains.
+
+Never click, type into or otherwise answer the dialog. Withhold one source
+from a disposable project. Check whether AppleScript document inspection and
+Lua readback return or time out. Compare with the headless export result.
+Preserve the backup and record any unresolved prompt.
 
 ## Native adapter procedure
 

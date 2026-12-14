@@ -113,6 +113,7 @@ class NativeHealthTests(unittest.TestCase):
         observations = [
             subprocess.CompletedProcess([], 0, PROCESSES, ""),
             subprocess.CompletedProcess([], 0, SERVICE, ""),
+            subprocess.CompletedProcess([], 0, "", ""),
         ]
         with (
             patch.object(native_health.sys, "platform", "darwin"),
@@ -123,9 +124,112 @@ class NativeHealthTests(unittest.TestCase):
         self.assertEqual(
             run.call_args_list[1].args[0], ["launchctl", "print", "system/com.apple.tccd.system"]
         )
-        for call in run.call_args_list:
+        for call in run.call_args_list[:2]:
             self.assertTrue(call.kwargs["check"])
             self.assertEqual(call.kwargs["timeout"], 5)
+        window_call = run.call_args_list[2]
+        self.assertEqual(window_call.args[0][:2], ["osascript", "-e"])
+        self.assertEqual(window_call.kwargs["timeout"], 5)
+        script = window_call.args[0][2]
+        # Safety contract: the check only reads window state.
+        for forbidden in ("click", "keystroke", "key code", "perform action", "set value"):
+            self.assertNotIn(forbidden, script)
+
+    def window_run(self, stdout: str = "", returncode: int = 0, stderr: str = ""):
+        return patch.object(
+            native_health.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess([], returncode, stdout, stderr),
+        )
+
+    def test_dialog_present_blocks_with_its_title_and_text(self) -> None:
+        dialog = (
+            "AXDialog\trec.tscproj - Project Recovered\t"
+            "Camtasia Editor found unsaved changes. Do you want to open or delete?\n"
+        )
+        with self.window_run(dialog) as run:
+            dialogs, problems = native_health.read_dialogs([731])
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(dialogs[0]["subrole"], "AXDialog")
+        self.assertEqual(dialogs[0]["title"], "rec.tscproj - Project Recovered")
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("blockingDialog:"))
+        self.assertIn("rec.tscproj - Project Recovered", problems[0])
+        self.assertIn("Never answer the dialog", problems[0])
+
+    def test_attached_sheet_on_a_regular_window_blocks_preflight(self) -> None:
+        # The regular window emits only its attached AXSheet row.
+        stdout = "AXSheet\t\tSave changes? | \n"
+        with self.window_run(stdout):
+            dialogs, problems = native_health.read_dialogs([731])
+        self.assertEqual(dialogs, [{"subrole": "AXSheet", "title": "", "text": "Save changes? |"}])
+        self.assertTrue(problems[0].startswith("blockingDialog:"))
+        self.assertIn("Save changes?", problems[0])
+
+    def test_unreadable_window_subrole_or_sheets_blocks_preflight(self) -> None:
+        for field in ("subrole", "sheets"):
+            stdout = f"windowStateUnreadable\t2\t{field} (-1728)\n"
+            observations = [
+                subprocess.CompletedProcess([], 0, PROCESSES, ""),
+                subprocess.CompletedProcess([], 0, SERVICE, ""),
+                subprocess.CompletedProcess([], 0, stdout, ""),
+            ]
+            with (
+                self.subTest(field=field),
+                patch.object(native_health.sys, "platform", "darwin"),
+                patch.object(native_health.subprocess, "run", side_effect=observations),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"windowStateUnreadable: Cannot read {field} .* for Camtasia window 2"
+                    r".*check System Events access",
+                ),
+            ):
+                native_health.require_healthy()
+
+    def test_absent_dialog_or_no_editor_adds_no_problem(self) -> None:
+        with self.window_run("") as run:
+            self.assertEqual(native_health.read_dialogs([731]), ([], []))
+        self.assertEqual(run.call_count, 1)
+        with self.window_run("AXDialog\tx\ty\n") as run:
+            self.assertEqual(native_health.read_dialogs([]), ([], []))
+        run.assert_not_called()
+
+    def test_system_events_denial_is_its_own_problem(self) -> None:
+        stderr = "execution error: Not authorized to send Apple events (-1743)"
+        with self.window_run(returncode=1, stderr=stderr):
+            dialogs, problems = native_health.read_dialogs([731])
+        self.assertEqual(dialogs, [])
+        self.assertTrue(problems[0].startswith("systemEventsAccess:"))
+        self.assertIn("-1743", problems[0])
+
+    def test_system_events_timeout_is_its_own_problem(self) -> None:
+        with patch.object(
+            native_health.subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired(["osascript"], 5),
+        ):
+            dialogs, problems = native_health.read_dialogs([731])
+        self.assertEqual(dialogs, [])
+        self.assertTrue(problems[0].startswith("systemEventsTimeout:"))
+
+    def test_malformed_window_state_fails_closed(self) -> None:
+        for stdout in ("AXDialog only-one-field\n", "AXWindow\tt\tx\n"):
+            with self.subTest(stdout=stdout), self.window_run(stdout):
+                with self.assertRaisesRegex(ValueError, "Cannot parse Camtasia window"):
+                    native_health.read_dialogs([731])
+
+    def test_require_healthy_refuses_on_a_blocking_dialog(self) -> None:
+        observations = [
+            subprocess.CompletedProcess([], 0, PROCESSES, ""),
+            subprocess.CompletedProcess([], 0, SERVICE, ""),
+            subprocess.CompletedProcess([], 0, "AXDialog\tProject Recovered\tDelete?\n", ""),
+        ]
+        with (
+            patch.object(native_health.sys, "platform", "darwin"),
+            patch.object(native_health.subprocess, "run", side_effect=observations),
+        ):
+            with self.assertRaisesRegex(ValueError, "blockingDialog"):
+                native_health.require_healthy()
 
     def test_other_platforms_never_invoke_native_commands(self) -> None:
         with (
