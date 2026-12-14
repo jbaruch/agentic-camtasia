@@ -491,7 +491,10 @@ In the [PR #150 native record](https://github.com/jbaruch/agentic-camtasia/pull/
 on macOS 27.2 saved format 10.0. The self-contained SVG reopened as a 3 s
 IMFile and the Lottie JSON as a 2 s VMFile. Both passed schema save/reopen
 with no mismatches after AutoSave recovery snapshots were moved aside.
-Playback and export were unverified in that run.
+Headless MP4 exports of the same candidates rendered the SVG rectangle in
+solid red at 8–11 s and the Lottie fill in green at 8–10 s. The decoded
+samples at 7.5 s matched the original take.
+[PR #150 headless export record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7683683170)
 
 See [AutoSave cleanup](#autosave-cleanup) for imported media.
 
