@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.85.0 — 2026-12-14
+
+- docs(scope): record residual decisions and recorder probe (#169)
+- feat(mattes): extend matte owners and curves (#170)
+
 ## 0.84.0 — 2026-12-14
 
 - feat(captions): import cues from SRT or WebVTT (#167)
