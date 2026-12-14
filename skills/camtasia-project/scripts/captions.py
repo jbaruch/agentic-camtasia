@@ -100,6 +100,7 @@ source and global style payload survive; the existing caption enabled flag turns
 Group-contained cues support media or global timeline seconds. Timeline cues must
 fit entirely inside the clip's visible interval, at root and through every ancestor Group.
 Use --cues with a UTF-8 .srt or .vtt file of plain cues in timeline seconds.
+Plain audio without closed captions first gets Camtasia's empty caption owner.
 
 retime PROJECT --clip-id ID --spec SPEC changes a clean Caption/audio/linked
 AV or stitched-parent clock. Supply schema_version 1, start, duration, media_start (rational seconds)
@@ -1300,12 +1301,28 @@ def set_style(doc: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def add_closed_owner(doc: dict[str, Any], clip_id: int) -> None:
+    """Give plain audio without closed captions the empty native owner Add Captions creates.
+
+    Camtasia Mac 2027.0.2 saved, reopened and rendered cues authored on this owner (PR #167).
+    """
+    _, owner = selected(doc, clip_id)
+    if owner.get("_type") == "UnifiedMedia":
+        owner = owner.get("audio")
+    if not isinstance(owner, dict) or owner.get("_type") != "AMFile":
+        return
+    parameters = owner.setdefault("parameters", {})
+    if isinstance(parameters, dict) and "captions" not in parameters:
+        parameters["captions"] = {"type": "caption", "keyframes": []}
+
+
 def set_cues(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict[str, Any]:
     require_native(doc)
     spec_keys(spec, {"clock", "cues"}, {"clock", "cues"})
     if spec["clock"] not in ("media", "timeline") or not isinstance(spec["cues"], list):
         raise ValueError("supply cue arrays and an explicit media or timeline clock")
     result = copy.deepcopy(doc)
+    add_closed_owner(result, clip_id)
     physical, _, parameter = closed_target(result, clip_id)
     for frame in point_frames(parameter, "caption"):
         plain(frame["value"])

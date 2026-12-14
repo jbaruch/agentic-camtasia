@@ -102,6 +102,21 @@ class CaptionSidecarTests(unittest.TestCase):
                 )
                 self.candidate.unlink()
 
+    def test_import_creates_the_native_owner_on_uncaptioned_audio(self):
+        doc = captions.retime(fixture(), 3, retime_spec())
+        del audio(doc)["parameters"]["captions"]
+        self.document.write_bytes(project.encode_document(doc))
+        sidecar = self.output.with_suffix(".srt")
+        sidecar.write_bytes(b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        report = self.run_import("--cues", str(sidecar))
+        self.assertTrue(report["written"])
+        actual, _ = project.load(self.candidate)
+        self.assertEqual(closed(actual)["type"], "caption")
+        self.assertEqual(
+            [frame["value"]["text"] for frame in closed(actual)["keyframes"]], ["", "Hello", ""]
+        )
+        self.assertTrue(actual["timeline"]["captionAttributes"]["enabled"])
+
     def test_import_round_trips_sidecar_output(self):
         doc = captions.retime(fixture(), 3, retime_spec())
         for cues in (
