@@ -7,6 +7,8 @@ use scripting additions
 -- and close it or close it unsaved. new returns the scratch window and project IDs.
 -- discard-path: close the matching PROJECT unsaved even with other documents open.
 -- save-new and discard-new require those IDs as the fourth and fifth arguments.
+-- adopt PROJECT EDITOR OUTPUT: open an agent-created template copy in the
+-- empty editor, save a separate editable copy, and discard the original.
 -- Opening goes through LaunchServices because
 -- AppleScript `open` can leave Camtasia's Opening window stalled.
 on run argv
@@ -14,7 +16,10 @@ on run argv
   set action to item 1 of argv
   set requestedPath to item 2 of argv
   set editorPath to item 3 of argv
-  if action is "save-new" or action is "discard-new" then
+  if action is "adopt" then
+    if (count argv) is not 4 then error "Pass the template-derived project, exact editor app path and new output path"
+    return my adoptProject(requestedPath, editorPath, item 4 of argv)
+  else if action is "save-new" or action is "discard-new" then
     if (count argv) is not 5 then error "Pass the donor window and project IDs"
     set scratchWindowID to item 4 of argv as integer
     set scratchProjectID to item 5 of argv as integer
@@ -53,16 +58,7 @@ on run argv
         end if
         if documentCount is 0 and action is "check" then error "still loading" number 3
         if action is "discard-path" then
-          repeat with openPath in (get path of every document)
-            set documentURL to contents of openPath
-            considering case
-              if my resolvedDocumentPath(documentURL) is expectedPath then
-                close (first document whose path is documentURL) saving no
-                return requestedPath
-              end if
-            end considering
-          end repeat
-          error "No open Camtasia document matches " & requestedPath & ". Verify the project path and open documents"
+          return my discardPath(requestedPath, expectedPath, editorPath)
         end if
         if action is "save-new" or action is "discard-new" then
           if documentCount is not 1 then error ownershipError
@@ -109,6 +105,83 @@ on run argv
   end using terms from
   return requestedPath
 end run
+
+on adoptProject(requestedPath, editorPath, outputPath)
+  set recovery to "Follow Serialized native work and stability in references/native-verification.md before retrying"
+  my requireNewOutput(outputPath)
+  set expectedURL to current application's NSURL's fileURLWithPath:requestedPath
+  set expectedPath to (expectedURL's URLByResolvingSymlinksInPath()'s |path|()) as text
+  try
+    using terms from application "Camtasia"
+      with timeout of 60 seconds
+        tell application editorPath
+          if (count documents) is not 0 then error "Other Camtasia documents are open. Start adopt with an empty editor"
+        end tell
+        do shell script "/usr/bin/open -a " & quoted form of editorPath & " " & quoted form of expectedPath
+        set deadline to (current date) + 30
+        repeat
+          set documentURL to my adoptionDocument(expectedPath, editorPath)
+          if documentURL is not missing value then exit repeat
+          if (current date) is greater than or equal to deadline then error "Timed out opening the template-derived project. " & recovery
+          delay 1
+        end repeat
+        -- Give Camtasia time to analyze the template media before Save As.
+        delay 8
+        set documentURL to my adoptionDocument(expectedPath, editorPath)
+        if documentURL is missing value then error "The template-derived project is no longer open. " & recovery
+        my requireNewOutput(outputPath)
+        tell application editorPath
+          save (first document whose path is documentURL) in (POSIX file outputPath)
+        end tell
+        my discardPath(requestedPath, expectedPath, editorPath)
+      end timeout
+    end using terms from
+  on error errorText number errorNumber
+    if errorNumber is -1712 then error ("Camtasia adopt timed out. " & recovery) number errorNumber
+    error errorText number errorNumber
+  end try
+  return outputPath
+end adoptProject
+
+on adoptionDocument(expectedPath, editorPath)
+  using terms from application "Camtasia"
+    tell application editorPath
+      set openPaths to get path of every document
+    end tell
+  end using terms from
+  if (count openPaths) is 0 then return missing value
+  if (count openPaths) is not 1 then error "Expected only the template-derived project to be open"
+  set documentURL to item 1 of openPaths
+  set actualPath to my resolvedDocumentPath(documentURL)
+  if actualPath is missing value then return missing value
+  considering case
+    if actualPath is not expectedPath then error "Camtasia opened a different project. Verify the exact editor and project paths"
+  end considering
+  return documentURL
+end adoptionDocument
+
+on requireNewOutput(outputPath)
+  set quotedPath to quoted form of outputPath
+  do shell script "if [ -e " & quotedPath & " ] || [ -L " & quotedPath & " ]; then echo occupied; fi"
+  if result is "occupied" then error "Adopt output already exists. Choose a new .cmproj path"
+end requireNewOutput
+
+on discardPath(requestedPath, expectedPath, editorPath)
+  using terms from application "Camtasia"
+    tell application editorPath
+      repeat with openPath in (get path of every document)
+        set documentURL to contents of openPath
+        considering case
+          if my resolvedDocumentPath(documentURL) is expectedPath then
+            close (first document whose path is documentURL) saving no
+            return requestedPath
+          end if
+        end considering
+      end repeat
+    end tell
+  end using terms from
+  error "No open Camtasia document matches " & requestedPath & ". Verify the project path and open documents"
+end discardPath
 
 on resolvedDocumentPath(documentURL)
   if documentURL is missing value or documentURL is "" then return missing value

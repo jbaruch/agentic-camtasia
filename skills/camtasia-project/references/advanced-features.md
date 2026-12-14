@@ -1419,7 +1419,7 @@ and inspect new output before delivering a graded project.
 ## Template package roundtrip
 
 The UI-based package probe is non-executable historical evidence. Template
-package operations remain a residual. Give one owned `.camtemplate` to
+installation and native package export remain residuals. Give one owned `.camtemplate` to
 LaunchServices and inspect the resulting document state or template files.
 The recorded specimen used Camtasia Mac 2026.2.4, format 10.
 
@@ -1437,3 +1437,28 @@ new project retained its 70% video framing and rendered successfully. The probe 
 standalone save and the final render. A JSON document renamed
 `.camtemplate` does not establish this package contract. The probe used local
 generated inputs; no native template package or bundled asset is distributed.
+
+### Create a project from a template
+
+Use an installed template directory containing one top-level `.tsctemplate`
+or an exported `.camtemplate` ZIP with that layout. Use absolute paths and
+choose two unused `.cmproj` paths.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/bundles.py" template "$TEMPLATE" --output "$STAGED"
+osascript "{camtasia_skill_root}/scripts/native_lua.applescript" adopt "$STAGED" "$APP" "$OUTPUT"
+```
+
+`template` copies the project and companions, rewrites local source paths
+under `media/`, and publishes the staged bundle atomically. It preserves
+the template's authoring identity. Success prints JSON with the output path
+and project hash. Unsafe archive paths, remote or absolute sources, missing
+companions, ambiguous basenames and occupied destinations fail.
+
+`adopt` is the step that makes a template-derived project from another
+authoring build editable. Run it only on agent-created copies, never on user
+projects. Use the exact Camtasia Mac 2027.0.2 app with no documents open.
+The action saves a separate editable bundle, closes the staged document
+without saving it and prints the output path. Follow the
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability)
+if it times out.

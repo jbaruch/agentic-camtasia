@@ -149,6 +149,11 @@ and with matching export settings.
    document state. Follow the [document command failure contract](native-lua.md#document-commands)
    before retrying. Pass when the exact 2027 editor completes these operations
    via commands alone.
+
+   For `adopt`, use the [template commands](advanced-features.md#create-a-project-from-a-template)
+   on a disposable agent-created bundle. Require the new output path on
+   stdout, an empty editor and unchanged staged project JSON. Verify that
+   the output passes the native roundtrip below as a Mac 2027.0.2 save.
 2. Validate `native_roundtrip.applescript` through the backed-up save/reopen adapter.
 
    ```bash
