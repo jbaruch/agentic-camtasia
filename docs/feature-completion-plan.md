@@ -29,7 +29,6 @@ original IDs and the verified parts of mixed operations.
 | Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
 | Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
-| Template-free caption block transition | 31 | Set transition name, duration and reversal through Lua on one block caption. Compare its saved fields and boundary frames with the saved-transition route. |
 | Template-free bound-media clearing | 31 | Generate a transparent clear callout through Lua and use it with `media_replacement.py clear` on one bound child. Check the saved binding, blank frames and silence against the clear specimen. |
 | First-host transcription consent | 33 | Run one timed `native_lua.py captions` with known staged words on a fresh host. If blocked, use native recovery to identify the consent state. Only the operator gives consent. [Operator decision](../AGENTS.md#release-scope) |
 | Library archive export and intake | 51, 52, 57 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
@@ -86,7 +85,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Done: `timeline.py fit-group`. |
 | 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Done: `native_health.py` reports blocking dialogs; recovery is documented. |
 | 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Operator ordered it implemented now on 2026-12-13; feasible owners and curves are in [#170](https://github.com/jbaruch/agentic-camtasia/pull/170). |
-| 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Deferred after a 2026-12-13 simplicity assessment: no native clear specimen exists to ship, and a Lua donor cannot establish caption block-transition names. If a project lacks a specimen, add a short verified name list to `set-display` and a built-in clear Callout. |
+| 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Block transitions done: `set-display` sets SlideLeft or None. Media clear stays deferred: no native clear specimen exists to ship, and building one needs a bound media Quick Property. |
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
 | 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. Operator accepted these as UI-only on 2026-12-13. | Build or unpack `.libzip` only on request. |
 | 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. Operator accepted this as UI-only on 2026-12-13. | None. |
