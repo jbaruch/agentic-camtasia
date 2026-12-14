@@ -106,6 +106,27 @@ consumer project still requires native output checks.
 
 ## Placeholder replacement
 
+Convert an unprocessed, untrimmed top-level video or image in scene 0 into a
+canvas-sized placeholder. The candidate keeps the lane, clip ID, timing, and
+static transforms. Refill with `replace` using a standalone image or video
+donor clip already in scene 0. The donor stays on its lane, and the refill uses
+source start and the placeholder's timing and transform values. Use a video
+donor long enough to cover the entire placeholder. Matching source dimensions
+preserve framing when the placeholder carries pixel crop values.
+Saving in Camtasia can renumber clip IDs. Re-inspect the saved project for
+the current placeholder and donor IDs before running `replace`.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/media_replacement.py" to-placeholder "<project.tscproj>" --clip-id 4 --output "<placeholder.tscproj>"
+python3 -B "{camtasia_skill_root}/scripts/media_replacement.py" replace "<placeholder.tscproj>" --clip-id 4 --source-clip-id 20 --output "<refilled.tscproj>"
+```
+
+Write candidates beside the project document so relative media paths resolve.
+Success reports the clip ID, candidate hash, and write outcome in JSON. An
+unsupported clip or failed validation exits 1 with JSON on stderr. The
+candidate uses the [shape saved by native placement](native-lua.md#place-a-placeholder-or-empty-group).
+Verify save/reopen and headless MP4 output before delivery.
+
 Converting ordinary media through the editor creates `PlaceholderMedia` with
 `attributes.ident`, `width`, `height`, and `note`, plus timing, parameters,
 effects, animation tracks, and metadata. The observed native metadata includes

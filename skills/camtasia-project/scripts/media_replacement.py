@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Stage native Quick Property AV/image replacement and clearing.
+"""Stage placeholder conversion/refill and native Quick Property replacement.
+
+to-placeholder PROJECT --clip-id ID --output OUT stages a source-free
+placeholder for an unprocessed, untrimmed scene-0 visual clip.
+replace PROJECT --clip-id ID --source-clip-id ID --output OUT refills it from
+source start using a saved standalone image or video donor in the same project.
 
 replace PROJECT --group-id ID --index N --source-clip-id ID --spec SPEC --output
 OUT uses an ordinary saved IMFile or linked VMFile/AMFile donor in the same
@@ -47,6 +52,7 @@ import effects
 import hotspots
 import project
 import quick_properties as quick
+from timeline import CLIP_METADATA
 
 REPLACEMENT_FIELDS = (
     "originalMediaWidth",
@@ -72,6 +78,20 @@ GEOMETRY = frozenset(
         "geometryCrop3",
     }
 )
+SAVED_PLACEHOLDER_ATTRIBUTES = {
+    "gain": 1,
+    "mixToMono": False,
+    "loudnessNormalization": True,
+    "note": "",
+    "sourceFileOffset": 0,
+}
+SAVED_PLACEHOLDER_PARAMETERS = {
+    "volume": 1,
+    "cursorOpacity": 1,
+    "cursorScale": 2.25,
+    "cursorTrackLevel": 10000,
+    "smoothCursorAcrossEditDuration": 0,
+}
 COMMON_FIELDS = frozenset(
     {
         "id",
@@ -303,22 +323,25 @@ def remembered(doc: dict[str, Any], owner: dict[str, Any]) -> tuple[Fraction, Fr
     )
 
 
+def stream_duration(doc: dict[str, Any], stream: dict[str, Any]) -> Fraction:
+    extent = stream.get("range")
+    rate = project.number(stream.get("editRate"))
+    if (
+        not isinstance(extent, list)
+        or len(extent) != 2
+        or project.number(extent[0]) != 0
+        or rate <= 0
+        or project.number(extent[1]) <= 0
+    ):
+        raise ValueError("use finite origin-zero native stream ranges and positive clocks")
+    return project.number(extent[1]) / rate * project.number(doc.get("editRate"))
+
+
 def finite_duration(doc: dict[str, Any], owner: dict[str, Any]) -> Fraction:
-    limits = []
-    for node, kind in ((owner["video"], 0), (owner["audio"], 2)):
-        _, stream = source_stream(doc, node, kind)
-        extent = stream.get("range")
-        rate = project.number(stream.get("editRate"))
-        if (
-            not isinstance(extent, list)
-            or len(extent) != 2
-            or project.number(extent[0]) != 0
-            or rate <= 0
-            or project.number(extent[1]) <= 0
-        ):
-            raise ValueError("use finite origin-zero native stream ranges and positive clocks")
-        limits.append(project.number(extent[1]) / rate * project.number(doc.get("editRate")))
-    return min(limits)
+    return min(
+        stream_duration(doc, source_stream(doc, owner[key], kind)[1])
+        for key, kind in (("video", 0), ("audio", 2))
+    )
 
 
 def replace_child(
@@ -450,25 +473,193 @@ def edit_media(
     return result
 
 
+def scene_zero_clip(doc: dict[str, Any], clip_id: int) -> dict[str, Any]:
+    node = quick.selected(doc, clip_id)
+    scenes = project.scene_tracks(doc)
+    if not scenes or not any(item is node for lane in scenes[0] for item in lane.get("medias", [])):
+        raise ValueError("select a top-level clip in scene 0")
+    return node
+
+
+def placeholder_geometry(
+    node: dict[str, Any], *, allow_save_defaults: bool = False
+) -> dict[str, Any]:
+    params = node.get("parameters", {})
+    if allow_save_defaults and isinstance(params, dict):
+        params = {
+            key: value
+            for key, value in params.items()
+            if key not in SAVED_PLACEHOLDER_PARAMETERS
+            or type(value) not in (int, float)
+            or value != SAVED_PLACEHOLDER_PARAMETERS[key]
+        }
+    if not isinstance(params, dict) or params.keys() - GEOMETRY:
+        raise ValueError("select a clip with only static geometry and opacity parameters")
+    for value in params.values():
+        static(value)
+    if (
+        node.get("effects", []) != []
+        or node.get("animationTracks", {}) != {}
+        or node.get("effectApplied", "none") != "none"
+    ):
+        raise ValueError("select a clip without effects, behaviors or animation tracks")
+    return params
+
+
+def plain_file(doc: dict[str, Any], node: dict[str, Any]) -> tuple[dict[str, Any], Fraction]:
+    kind = node.get("_type")
+    if kind not in ("VMFile", "IMFile"):
+        raise ValueError("select a standalone VMFile or IMFile without linked audio")
+    if node.keys() - (COMMON_FIELDS | {"src", "trackNumber", "trimStartSum", "effectApplied"}):
+        raise ValueError("select an ordinary file clip without additional features or links")
+    attrs = node.get("attributes", {})
+    metadata = node.get("metadata", {})
+    neutral_metadata = {
+        "audiateLinkedSession": "",
+        "clipSpeedAttribute": {"type": "bool", "value": False},
+        "colorAttribute": {"type": "color", "value": [0, 0, 0, 0]},
+        "effectApplied": "none",
+    }
+    if (
+        not isinstance(attrs, dict)
+        or attrs.keys() - {"ident"}
+        or not isinstance(metadata, dict)
+        or any(
+            key not in neutral_metadata or value != neutral_metadata[key]
+            for key, value in metadata.items()
+        )
+    ):
+        raise ValueError("select a clip without additional attributes or metadata")
+    placeholder_geometry(node)
+    image = kind == "IMFile"
+    source, stream = source_stream(doc, node, 1 if image else 0)
+    available = Fraction(1) if image else stream_duration(doc, stream)
+    duration = project.number(node.get("duration"))
+    trim = project.number(node.get("trimStartSum", 0))
+    if (
+        project.number(node.get("scalar")) != 1
+        or project.number(node.get("mediaStart")) != 0
+        or project.number(node.get("mediaDuration")) != (1 if image else duration)
+        or trim not in ((0, 1) if image else (0,))
+        or (not image and duration != available)
+    ):
+        raise ValueError("select an untrimmed, unity-speed file clip")
+    return source, available
+
+
+def edit_placeholder(doc: dict[str, Any], clip_id: int, donor_id: int | None) -> dict[str, Any]:
+    annotations.require_native(doc)
+    result = copy.deepcopy(doc)
+    node = scene_zero_clip(result, clip_id)
+    for _, item in project.objects(result.get("timeline", {})):
+        if clip_id in (item.get("leftMedia"), item.get("rightMedia")):
+            raise ValueError("remove lane transitions from the selected clip before editing it")
+    timing = {key: node[key] for key in ("start", "duration") if key in node}
+    if project.number(timing.get("start")) < 0 or project.number(timing.get("duration")) <= 0:
+        raise ValueError("select a clip with nonnegative start and positive duration")
+    captions.require_frame_grid(result, timing)
+    canvas = {key: result[key] for key in ("width", "height")}
+    params = placeholder_geometry(node, allow_save_defaults=donor_id is not None)
+    attrs = dict(ident="", **canvas)
+    if donor_id is None:
+        source, _ = plain_file(result, node)
+        replacement = dict(
+            _type="PlaceholderMedia",
+            attributes=attrs,
+            mediaDuration=timing["duration"],
+            effects=[],
+            animationTracks={},
+            metadata={},
+        )
+    else:
+        saved_attrs = node.get("attributes")
+        saved_metadata = node.get("metadata", {})
+        if (
+            node.get("_type") != "PlaceholderMedia"
+            or node.keys() - COMMON_FIELDS
+            or not isinstance(saved_attrs, dict)
+            or (
+                saved_attrs != attrs
+                and (
+                    saved_attrs != attrs | SAVED_PLACEHOLDER_ATTRIBUTES
+                    or any(
+                        isinstance(saved_attrs[key], bool) != isinstance(value, bool)
+                        for key, value in SAVED_PLACEHOLDER_ATTRIBUTES.items()
+                    )
+                )
+            )
+            or (
+                saved_metadata != {}
+                and json.dumps(saved_metadata, sort_keys=True)
+                != json.dumps(CLIP_METADATA, sort_keys=True)
+            )
+            or project.number(node.get("mediaStart")) != 0
+            or project.number(node.get("scalar")) != 1
+            or project.number(node.get("mediaDuration")) != project.number(timing["duration"])
+        ):
+            raise ValueError("select a plain canvas-sized placeholder created by to-placeholder")
+        donor = scene_zero_clip(result, donor_id)
+        _, available = plain_file(result, donor)
+        still = donor["_type"] == "IMFile"
+        if not still and available < project.number(timing["duration"]):
+            raise ValueError("select a video donor that covers the placeholder duration")
+        replacement = dict(donor, mediaDuration=1 if still else timing["duration"])
+    node.clear()
+    node.update(replacement | timing | dict(id=clip_id, mediaStart=0, scalar=1, parameters=params))
+    if donor_id is None:
+        source_id = source["id"]
+        if not any(
+            source_id in (item.get("src"), item.get("sourceId"))
+            for _, item in project.objects(result)
+        ):
+            result["sourceBin"].remove(source)
+    return result
+
+
+def require_valid(doc: dict[str, Any], root: Path, label: str) -> None:
+    validation = project.validate(doc, root)
+    if not validation["ok"]:
+        raise ValueError(f"{label} failed project validation: " + "; ".join(validation["errors"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = annotations.JsonArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    convert = commands.add_parser("to-placeholder")
+    convert.add_argument("project", type=Path)
+    convert.add_argument("--clip-id", type=int, required=True)
+    convert.add_argument("--output", type=Path, required=True)
     for name in ("replace", "clear"):
         command = commands.add_parser(name)
         command.add_argument("project", type=Path)
-        command.add_argument("--group-id", type=int, required=True)
-        command.add_argument("--index", type=int, required=True)
-        command.add_argument("--spec", type=Path, required=True)
+        property_required = name == "clear"
+        command.add_argument("--group-id", type=int, required=property_required)
+        command.add_argument("--index", type=int, required=property_required)
+        command.add_argument("--spec", type=Path, required=property_required)
         command.add_argument("--output", type=Path, required=True)
         if name == "replace":
+            command.add_argument("--clip-id", type=int)
             command.add_argument("--source-clip-id", type=int, required=True)
         else:
             command.add_argument("--template-project", type=Path, required=True)
             command.add_argument("--template-clip-id", type=int, required=True)
     args = parser.parse_args(argv)
+    placeholder = getattr(args, "clip_id", None) is not None
+    if args.command == "replace":
+        group_args = (args.group_id, args.index, args.spec)
+        if (placeholder and any(arg is not None for arg in group_args)) or (
+            not placeholder and any(arg is None for arg in group_args)
+        ):
+            parser.error("choose --clip-id or all of --group-id, --index and --spec")
     try:
         doc, raw = project.load(args.project)
-        if args.command == "replace":
+        if placeholder:
+            require_valid(doc, project.project_file(args.project).parent, "Input")
+            candidate = edit_placeholder(
+                doc, args.clip_id, args.source_clip_id if args.command == "replace" else None
+            )
+            require_valid(candidate, args.output.parent, "Candidate")
+        elif args.command == "replace":
             donor = quick.selected(doc, args.source_clip_id)
             if donor.get("_type") not in {"UnifiedMedia", "IMFile"}:
                 raise ValueError(
@@ -479,7 +670,13 @@ def main(argv: list[str] | None = None) -> int:
             annotations.require_native(template)
             donor = quick.selected(template, args.template_clip_id)
             cleared(donor)
-        candidate = edit_media(doc, args.group_id, args.index, project.load(args.spec)[0], donor)
+        if not placeholder:
+            candidate = edit_media(
+                doc, args.group_id, args.index, project.load(args.spec)[0], donor
+            )
+        details = (
+            {"clipId": args.clip_id} if placeholder else {"groups": quick.inventory(candidate)}
+        )
         report = dict(
             schema_version=1,
             owner="camtasia-media-replacement",
@@ -489,8 +686,8 @@ def main(argv: list[str] | None = None) -> int:
             changed=candidate != doc,
             written=hotspots.stage(args.project, args.output, candidate),
             output=str(args.output),
-            groups=quick.inventory(candidate),
             nativeVerified=False,
+            **details,
         )
         print(json.dumps(report, ensure_ascii=False))
         return 0
