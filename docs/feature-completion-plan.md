@@ -63,6 +63,40 @@ The operator approved SRT and WebVTT sidecars for local MP4 delivery on
 2026-12-13. [Caption sidecar export](../skills/camtasia-project/references/captions.md#export-explicit-closed-captions)
 uses explicit saved cues. Transcript segmentation remains separate.
 
+## Refactoring status (2026-12-13)
+
+The UI-elimination refactoring of existing code and instructions is complete
+for every operation with a verified non-UI route. Instructions no longer ask an
+agent or the operator to click, drag or type in Camtasia. Native work uses
+`native_lua.py` (Camtasia's Lua API), AppleScript document actions in
+`native_lua.applescript` (`check`, `empty`, `discard-path`, `adopt`),
+`native_roundtrip.py`, and headless `export.py` (CLExporter). Everything else is
+JSON through the helpers. The [route inventory](ui-route-inventory.md) is the
+record of each formerly UI-driven operation and its replacement.
+
+The 2027.0.2 Lua surface has no Library, archive, template, caption importer,
+media clear/replace, placeholder conversion or Group bounds API; the inventory
+rows record the probes.
+
+## Backlog triage (2026-12-13)
+
+Ranked by usefulness to an agent producing a local MP4, most useful first.
+Work proceeds in this order, one patch or minor release per item.
+
+| Rank | Item | IDs | Why this rank | Next step |
+| --- | --- | --- | --- | --- |
+| 1 | Asset from a timeline selection | 50 | Reusing part of a project is common; whole-project assets already ship. | `bundles.py asset --clip-id` keeping only selected top-level clips, then native insert and render. |
+| 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | JSON conversion from a Lua-created placeholder specimen, then `media_replacement.py replace` and native render. |
+| 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Compute bounds from child geometry in JSON and compare with an unclipped render. |
+| 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Stage one disposable recovery snapshot and compare `check`, `readback` and export. |
+| 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
+| 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Implement only if a specimen is unavailable for a real project. |
+| 7 | Caption file intake | 34 | `captions.py set-cues` with parsed SRT cues already covers it. | None unless Camtasia exposes an importer. |
+| 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. | Build or unpack `.libzip` only on request. |
+| 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. | None. |
+| 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Operator or host actions outside agent work. | None. |
+| 11 | Transcription consent | 33 | Operator-only by policy; given on this host. | None. |
+
 ## Out of scope
 
 The operator excluded these on 2026-12-12. They do not block 1.0, and no probe
