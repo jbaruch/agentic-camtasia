@@ -36,7 +36,7 @@ class TemplateTests(unittest.TestCase):
         other.update(id=9, src="./nested/support.bin")
         self.doc["sourceBin"].append(other)
         self.save()
-        (self.template / "templateInfo.json").write_text('{"Id":"ID"}')
+        (self.template / "templateInfo.json").write_text('{"Id":"ID","Name":"Starter template"}')
         (self.template / "ID_Template_Preview.png").write_bytes(b"preview")
         (self.template / "source.wav").write_bytes(b"audio")
         (self.template / "nested").mkdir()
@@ -81,6 +81,15 @@ class TemplateTests(unittest.TestCase):
                 self.assertFalse(report["nativeVerified"])
                 self.assertEqual(report["output"], str(output))
                 self.assertEqual(report["candidateSha256"], project.digest(raw))
+                self.assertEqual(
+                    json.loads((output / ".agentic-template.json").read_text()),
+                    {
+                        "schema_version": 1,
+                        "Id": "ID",
+                        "Name": "Starter template",
+                        "projectSha256": project.digest(raw),
+                    },
+                )
                 self.assertEqual(candidate, expected)
                 self.assertTrue(project.validate(candidate, output)["ok"])
                 self.assertEqual(
@@ -145,6 +154,21 @@ class TemplateTests(unittest.TestCase):
         self.assertIn("output already exists", json.loads(stderr)["error"])
         self.assertEqual(self.output.stat().st_ino, inode)
         self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_zip_output_inside_an_existing_project_bundle_is_refused(self):
+        project_bundle = self.root / "Existing.CMPROJ"
+        nested = project_bundle / "media"
+        nested.mkdir(parents=True)
+        alias = self.root / "alias"
+        alias.symlink_to(nested, target_is_directory=True)
+        archive = self.archive()
+        before = bundles.tree(project_bundle)
+        for parent in (project_bundle, nested, alias):
+            with self.subTest(parent=parent):
+                result, stdout, stderr = self.command(archive, parent / self.output.name)
+                self.assertEqual((result, stdout), (1, ""))
+                self.assertIn("outside existing .cmproj bundles", json.loads(stderr)["error"])
+                self.assertEqual(bundles.tree(project_bundle), before)
 
     def test_output_created_during_staging_is_preserved(self):
         copy_file = bundles.copy_snapshot

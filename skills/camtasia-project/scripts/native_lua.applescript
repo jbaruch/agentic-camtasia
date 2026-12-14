@@ -7,8 +7,9 @@ use scripting additions
 -- and close it or close it unsaved. new returns the scratch window and project IDs.
 -- discard-path: close the matching PROJECT unsaved even with other documents open.
 -- save-new and discard-new require those IDs as the fourth and fifth arguments.
--- adopt PROJECT EDITOR OUTPUT: open an agent-created template copy in the
--- empty editor, save a separate editable copy, and discard the original.
+-- adopt PROJECT EDITOR OUTPUT: verify the staged template marker and exact
+-- editor build, open the staged copy in the empty editor, save a separate
+-- editable copy, and discard the original.
 -- Opening goes through LaunchServices because
 -- AppleScript `open` can leave Camtasia's Opening window stalled.
 on run argv
@@ -111,6 +112,7 @@ on adoptProject(requestedPath, editorPath, outputPath)
   my requireNewOutput(outputPath)
   set expectedURL to current application's NSURL's fileURLWithPath:requestedPath
   set expectedPath to (expectedURL's URLByResolvingSymlinksInPath()'s |path|()) as text
+  my preflightAdoption(expectedPath, editorPath)
   try
     using terms from application "Camtasia"
       with timeout of 60 seconds
@@ -142,6 +144,38 @@ on adoptProject(requestedPath, editorPath, outputPath)
   end try
   return outputPath
 end adoptProject
+
+on preflightAdoption(projectPath, editorPath)
+  set stageError to "Adopt requires an intact staged .cmproj. Run bundles.py template and pass its output"
+  if projectPath does not end with ".cmproj" then error stageError
+  set markerPath to quoted form of (projectPath & "/.agentic-template.json")
+  set documentPath to quoted form of (projectPath & "/project.tscproj")
+  try
+    do shell script "test -f " & markerPath & " && test ! -L " & markerPath & " && test -f " & documentPath & " && test ! -L " & documentPath
+    set schemaVersion to do shell script "/usr/bin/plutil -extract schema_version raw -expect integer -o - " & markerPath
+    set expectedHash to do shell script "/usr/bin/plutil -extract projectSha256 raw -expect string -o - " & markerPath
+    set checksum to do shell script "/usr/bin/shasum -a 256 < " & documentPath
+  on error
+    error stageError
+  end try
+  considering case
+    if schemaVersion is not "1" then error stageError
+    if expectedHash is not text 1 thru 64 of checksum then error "Staged project.tscproj SHA-256 changed. Run bundles.py template to restage it"
+  end considering
+
+  set buildError to "Adopt requires Camtasia Mac 2027.0.2 (build 2027.147). Pass the verified editor app path"
+  set infoPath to editorPath & "/Contents/Info.plist"
+  set info to current application's NSDictionary's dictionaryWithContentsOfFile:infoPath
+  if info is missing value then error buildError
+  considering case
+    repeat with requiredField in {{"CFBundleIdentifier", "com.techsmith.camtasia"}, {"CFBundleExecutable", "Camtasia"}, {"CFBundleShortVersionString", "2027.0.2"}, {"CFBundleVersion", "2027.147"}}
+      set actualValue to info's objectForKey:(item 1 of requiredField)
+      if actualValue is missing value then error buildError
+      if not (actualValue's isKindOfClass:(current application's NSString)) then error buildError
+      if (actualValue as text) is not (item 2 of requiredField) then error buildError
+    end repeat
+  end considering
+end preflightAdoption
 
 on adoptionDocument(expectedPath, editorPath)
   using terms from application "Camtasia"

@@ -1418,9 +1418,10 @@ and inspect new output before delivering a graded project.
 
 ## Template package roundtrip
 
-The UI-based package probe is non-executable historical evidence. Template
-installation and native package export remain residuals. Give one owned `.camtemplate` to
-LaunchServices and inspect the resulting document state or template files.
+The UI-based package probe is historical evidence. Template installation into
+Camtasia's list remains a residual with no non-UI observation route. Opening
+by path verifies project creation only. Local package export uses a ZIP of
+the documented layout. Native package export remains a residual.
 The recorded specimen used Camtasia Mac 2026.2.4, format 10.
 
 Native **File → Export → Template** produced a ZIP-format `.camtemplate` with
@@ -1453,11 +1454,13 @@ osascript "{camtasia_skill_root}/scripts/native_lua.applescript" adopt "$STAGED"
 under `media/`, and publishes the staged bundle atomically. It preserves
 the template's authoring identity. Success prints JSON with the output path
 and project hash. Unsafe archive paths, remote or absolute sources, missing
-companions, ambiguous basenames and occupied destinations fail.
+companions, ambiguous basenames and destinations that are occupied or inside
+an existing `.cmproj` fail.
 
-`adopt` is the step that makes a template-derived project from another
-authoring build editable. Run it only on agent-created copies, never on user
-projects. Use the exact Camtasia Mac 2027.0.2 app with no documents open.
+`adopt` makes a template-derived project from another authoring build
+editable under the [Project Safety rule](../../../rules/camtasia-project-safety.md#template-adoption).
+Pass the staged bundle with its intact `.agentic-template.json` marker and
+project file. Use the exact Camtasia Mac 2027.0.2 app with no documents open.
 The action saves a separate editable bundle, closes the staged document
 without saving it and prints the output path. Follow the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability)

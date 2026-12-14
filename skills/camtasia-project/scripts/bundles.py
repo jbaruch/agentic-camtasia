@@ -29,7 +29,7 @@ Stages require macOS project.ensure_closed ownership checks, an unchanged
 project hash and stable source/companion content. Work happens in
 a disposable sibling directory before publication. An identical complete output
 is a no-op; aliases, nested outputs and different occupied outputs refuse.
-There is no continuity-state file. Stdout schema_version 1 owner camtasia-bundles
+Stdout schema_version 1 owner camtasia-bundles
 contains projectSha256, svgDependenciesSha256, the live source manifest,
 companion hashes and limits;
 stage adds output, candidateSha256, written and a destination source manifest.
@@ -38,6 +38,10 @@ template TEMPLATE --output NEW.cmproj copies an installed template directory
 or .camtemplate ZIP into a new bundle and rewrites local source paths.
 Stdout reports output, candidateSha256, written and nativeVerified. Use the
 native adopt action to save an editable Mac 2027.0.2 copy.
+The template command owns the bundle-root .agentic-template.json marker.
+Schema 1 contains schema_version, template Id and Name (null when absent),
+and projectSha256, the SHA-256 of the staged project.tscproj bytes. Adopt
+requires a matching marker and project. Restage to refresh either file.
 allSourcesBundled is source-bin containment, not full dependency closure. Fonts,
 other SVG/Lottie resources, installation assets and licenses require their own checks.
 No input is changed. nativeVerified is always false; save/reopen, relocate with
@@ -521,7 +525,9 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         raise ValueError("select a template with exactly one top-level .tsctemplate file")
     template = templates[0]
     doc, _ = project.load(root / template)
-    metadata = {template, "templateInfo.json", f"{Path(template).stem}_Template_Preview.png"}
+    info_path = "templateInfo.json"
+    info = project.load(root / info_path)[0] if info_path in files else {}
+    metadata = {template, info_path, f"{Path(template).stem}_Template_Preview.png"}
     companions = {}
     for name in files.keys() - metadata:
         basename = Path(name).name
@@ -550,6 +556,8 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         entry["src"] = f"./media/{Path(companions[key]).name}"
 
     encoded = project.encode_document(doc)
+    sha256 = project.digest(encoded)
+    marker = dict(schema_version=1, Id=info.get("Id"), Name=info.get("Name"), projectSha256=sha256)
     with tempfile.TemporaryDirectory(prefix=".camtasia-template-", dir=output.parent) as folder:
         temporary = Path(folder)
         media = temporary / "media"
@@ -557,13 +565,14 @@ def write_template_bundle(root: Path, output: Path) -> dict[str, Any]:
         for name in companions.values():
             copy_snapshot(root / name, media / Path(name).name, files[name])
         (temporary / "project.tscproj").write_bytes(encoded)
+        (temporary / ".agentic-template.json").write_text(json.dumps(marker), encoding="utf-8")
         rename_new_bundle(temporary, output)
     return dict(
         schema_version=1,
         owner="camtasia-bundles",
         ok=True,
         output=str(output),
-        candidateSha256=project.digest(encoded),
+        candidateSha256=sha256,
         written=True,
         nativeVerified=False,
     )
@@ -573,6 +582,8 @@ def create_from_template(source: Path, output: Path) -> dict[str, Any]:
     if output.suffix.lower() != ".cmproj":
         raise ValueError("choose a new .cmproj output")
     output = output.parent.resolve(strict=True) / output.name
+    if any(parent.suffix.lower() == ".cmproj" for parent in output.parents):
+        raise ValueError("choose an output outside existing .cmproj bundles")
     if os.path.lexists(output):
         raise ValueError("output already exists; choose a new .cmproj path")
     if source.is_symlink():
