@@ -111,6 +111,9 @@ window title and text. A System Events access denial or a 5-second timeout
 is reported as its own problem (`systemEventsAccess`, `systemEventsTimeout`);
 a timeout can mean a modal is blocking the editor. Treat any of these as a
 stop. The check does not see dialogs of other apps or macOS consent prompts.
+Native 2027.0.2 evidence covers the Project Recovered dialog
+([record](https://github.com/jbaruch/agentic-camtasia/pull/165#issuecomment-7687609926));
+attached-sheet detection has no native specimen yet.
 
 Recovery, without answering the dialog:
 

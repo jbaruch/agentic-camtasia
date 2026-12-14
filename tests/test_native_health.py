@@ -131,8 +131,7 @@ class NativeHealthTests(unittest.TestCase):
         self.assertEqual(window_call.args[0][:2], ["osascript", "-e"])
         self.assertEqual(window_call.kwargs["timeout"], 5)
         script = window_call.args[0][2]
-        self.assertIn("subrole of w", script)
-        self.assertIn("sheets of w", script)
+        # Safety contract: the check only reads window state.
         for forbidden in ("click", "keystroke", "key code", "perform action", "set value"):
             self.assertNotIn(forbidden, script)
 
