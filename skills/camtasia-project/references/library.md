@@ -134,7 +134,8 @@ to select top-level clips in the single scene. The selection starts at zero,
 keeps lane order and gaps, and copies only referenced source-bin files, including
 those used by nested clips. The command refuses unknown or nested IDs and
 selections with unsafe transition, caption, marker, animation or link
-dependencies. Native insertion of selected assets awaits verification.
+dependencies. A selected-clip asset inserted, reopened and rendered natively
+on Camtasia Mac 2027.0.2 with only the selected clip visible. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/161#issuecomment-7686688291)
 
 The original test selected timeline clips and used
 **Edit → Add Selection To Library**, recording the asset name, destination
