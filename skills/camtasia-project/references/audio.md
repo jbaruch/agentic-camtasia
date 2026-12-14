@@ -179,8 +179,40 @@ overlapping Emphasize effects require a separate mix test.
 The native **Sync Media** context-menu probe is non-executable historical
 evidence. The two-audio case anchored the lower track and moved the upper track.
 At time zero, Camtasia refused a result requiring a negative start. For
-current work with a measured offset, stage the intended clip starts and
-check transient alignment in decoded local MP4 audio.
+current work, measure and stage the intended start with `timeline.py sync`,
+then check transient alignment in decoded local MP4 audio.
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" sync "<project>" --reference-clip 12 --clip 19 --max-lag 2
+python3 -B "{camtasia_skill_root}/scripts/timeline.py" sync "<project>" --reference-clip 12 --clip 19 --max-lag 2 --apply --output "<candidate.tscproj>"
+```
+
+Select two different top-level `AMFile` or ordinary linked A/V clips in a
+single scene. Use unity-speed clips with one local audio stream and zero
+`sourceFileOffset`. Both clips' visible intervals must fit within their
+audio source ranges. The helper decodes from each clip's `mediaStart` using
+ffmpeg's full-channel mono downmix of the source stream, independent of track
+mix, channel selection, clip audio effects and automation. The optional
+`--max-lag` takes positive seconds and bounds the search in either direction.
+
+The JSON report's `audioLagSeconds` is positive when sound arrives later
+relative to the moving clip's own in-point. `offsetSeconds` is the signed change
+to add to its current timeline start, accounting for the reference's current
+placement. `correlationScore` reports match confidence. Weak or ambiguous
+matches and insufficient overlap cause a refusal. See the `SYNC_*` constants
+and `audio_lag` in [timeline.py](../scripts/timeline.py) for measurement details.
+
+Measurement alone is read-only. Use both `--apply` and `--output` to stage a
+candidate. Audio-only starts round to project ticks. Linked video starts
+round to the nearest project frame and the linked children keep the same
+start as their wrapper. The output reports `startTicks` and
+`appliedOffsetSeconds` after rounding. A start before zero, an unrepresentable
+video frame, or an overlap on the moving clip's lane refuses without writing
+a candidate. Validate and diff the candidate, then use
+[`native_roundtrip.py`](native-verification.md#native-adapter-procedure)
+and [headless export](delivery.md#headless-mp4-export).
+
+### Historical native measurements
 
 Sync changes ordinary clip `start` values; this specimen added no effect or
 new source. Read the saved ticks rather than reconstructing an offset from

@@ -179,6 +179,8 @@ resources, then verify the target editor using the [font workflow](font-resource
 
 ## Timeline authoring
 
+For audio-based placement, see [`timeline.py sync`](audio.md#audio-based-media-alignment).
+
 `skills/camtasia-project/scripts/timeline.py` adds file sources, copies a source
 (with its transcription) from another project, sets the canvas and loudness
 target, and places VMFile, AMFile and IMFile clips with timing, crop, scale and

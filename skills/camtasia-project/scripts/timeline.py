@@ -28,8 +28,12 @@ every source channel (stereo is channelNumber "0,1"). Clips may not
 overlap other clips on their lane or exceed their source stream. New clips use
 the 2027.0.2 native default metadata; IDs continue after the largest ID.
 
-Every command writes a new candidate (an identical existing file is a no-op)
-and never modifies the project, donor or media. Validate, diff and apply it as
+sync PROJECT --reference-clip ID --clip ID [--max-lag SECONDS] measures
+source-audio alignment for two top-level clips. Add --apply --output CANDIDATE
+to stage the measured placement of the selected clip.
+
+Edits write a new candidate (an identical existing file is a no-op) and
+never modify the project, donor or media. Validate, diff and apply it as
 usual, then use native_roundtrip.py to normalize measured fields.
 Stdout schema_version 1 owner camtasia-timeline reports the candidate hash and
 the new source or clip IDs. Exit 0 success, 1 refusal or I/O error, 2 syntax.
@@ -43,7 +47,9 @@ import copy
 from datetime import datetime, timezone
 from fractions import Fraction
 import json
+from math import sqrt
 from pathlib import Path
+from struct import unpack
 import subprocess
 import sys
 from typing import Any
@@ -82,6 +88,12 @@ CLIP_KEYS = {
     "scale",
     "crop",
 }
+SYNC_PCM_RATE = 8000
+SYNC_ENVELOPE_RATE = 200
+SYNC_WINDOW_SECONDS = 12
+SYNC_MAX_LAG_SECONDS = 5
+SYNC_MIN_SCORE = 0.75
+SYNC_PEAK_MARGIN = 0.10
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -404,6 +416,217 @@ def place(doc: dict[str, Any], spec: dict[str, Any]) -> tuple[dict[str, Any], li
     return result, added
 
 
+def sync_audio_path(
+    doc: dict[str, Any], target: Path, members: list[dict[str, Any]], rate: Fraction
+) -> Path:
+    audio = members[-1]
+    if not isinstance(audio.get("attributes", {}), dict) or project.number(
+        audio.get("attributes", {}).get("sourceFileOffset", 0)
+    ):
+        raise ValueError("select audio with a zero sourceFileOffset")
+    matches = [s for s in doc.get("sourceBin", []) if s.get("id") == audio.get("src")]
+    if len(matches) != 1 or not isinstance(matches[0].get("src"), str):
+        raise ValueError(f"clip {audio['id']} needs a unique local audio source")
+    source = matches[0]
+    index, stream = stream_index(source, 2)
+    bounds = stream.get("range")
+    if (
+        audio.get("trackNumber") != index
+        or not isinstance(bounds, list)
+        or len(bounds) != 2
+        or project.number(bounds[0]) != 0
+    ):
+        raise ValueError(
+            f"clip {audio['id']} must select audio with a source range starting at zero"
+        )
+    stream_rate = project.number(stream.get("editRate"))
+    if stream_rate <= 0:
+        raise ValueError(f"clip {audio['id']} must select audio with a positive stream editRate")
+    media_end = project.number(audio["mediaStart"]) + project.number(audio["duration"])
+    if media_end * stream_rate / rate > project.number(bounds[1]):
+        raise ValueError(f"clip {audio['id']} exceeds its audio source range; trim the clip")
+    path = (target.parent / source["src"]).resolve()
+    if not path.is_file():
+        raise ValueError(f"clip {audio['id']} needs a readable local media file at {path}")
+    return path
+
+
+def sync_members(clip: dict[str, Any]) -> list[dict[str, Any]]:
+    if clip.get("_type") == "AMFile":
+        members = [clip]
+    elif clip.get("_type") == "UnifiedMedia" and all(
+        isinstance(clip.get(key), dict) and clip[key].get("_type") == kind
+        for key, kind in (("video", "VMFile"), ("audio", "AMFile"))
+    ):
+        members = [clip, clip["video"], clip["audio"]]
+    else:
+        raise ValueError("select top-level AMFile or ordinary linked A/V clips with audio")
+    for field in ("start", "duration", "mediaStart", "mediaDuration", "scalar"):
+        if any(project.number(node[field]) != project.number(clip[field]) for node in members):
+            raise ValueError("select linked clips with matching wrapper and child clocks")
+    if (
+        project.number(clip["scalar"]) != 1
+        or project.number(clip["mediaDuration"]) != project.number(clip["duration"])
+        or project.number(clip["mediaStart"]) < 0
+        or project.number(clip["start"]) < 0
+        or project.number(clip["duration"]) <= 0
+    ):
+        raise ValueError("select unretimed clips with positive durations and valid in-points")
+    return members
+
+
+def audio_envelope(path: Path, start: Fraction, duration: Fraction) -> list[int]:
+    """Decode the visible source window and sum absolute PCM within 5 ms bins."""
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-xerror",
+        "-protocol_whitelist",
+        "file",
+        "-ss",
+        f"{float(start):.6f}",
+        "-i",
+        str(path),
+        "-t",
+        f"{float(min(duration, SYNC_WINDOW_SECONDS)):.6f}",
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-ar",
+        str(SYNC_PCM_RATE),
+        "-f",
+        "s16le",
+        "pipe:1",
+    ]
+    try:
+        raw = subprocess.run(command, capture_output=True, check=True, timeout=60).stdout
+    except FileNotFoundError as exc:
+        raise ValueError("install ffmpeg to measure clip alignment") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            f"{path}: ffmpeg could not decode the audio, check the local file"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{path}: ffmpeg timed out decoding audio, check the local file") from exc
+    samples = unpack(f"<{len(raw) // 2}h", raw)
+    step = SYNC_PCM_RATE // SYNC_ENVELOPE_RATE
+    return [sum(map(abs, samples[i : i + step])) for i in range(0, len(samples) - step + 1, step)]
+
+
+def audio_lag(reference: list[int], moving: list[int], limit: int) -> tuple[int, float]:
+    """Return the moving clip's local delay in envelope bins and its Pearson score."""
+    shortest = min(len(reference), len(moving))
+    min_overlap = max(SYNC_ENVELOPE_RATE // 2, (shortest + 1) // 2)
+    scores = []
+    for lag in range(-limit, limit + 1):
+        r, m = max(0, -lag), max(0, lag)
+        count = min(len(reference) - r, len(moving) - m)
+        if count < min_overlap:
+            continue
+        x, y = reference[r : r + count], moving[m : m + count]
+        sx, sy = sum(x), sum(y)
+        vx = count * sum(v * v for v in x) - sx * sx
+        vy = count * sum(v * v for v in y) - sy * sy
+        if vx and vy:
+            covariance = count * sum(a * b for a, b in zip(x, y)) - sx * sy
+            scores.append((covariance / sqrt(vx * vy), lag))
+    score, lag = max(scores, default=(0.0, 0))
+    # Nearby bins can describe the same transient. Compare separate peaks to
+    # refuse repetitive material even when each possible alignment scores well.
+    runner_up = max((s for s, i in scores if abs(i - lag) > SYNC_ENVELOPE_RATE // 40), default=-1.0)
+    if score < SYNC_MIN_SCORE or score - runner_up < SYNC_PEAK_MARGIN:
+        raise ValueError(
+            f"low-confidence audio match (score {score:.3f}, need {SYNC_MIN_SCORE:.2f} and "
+            f"a {SYNC_PEAK_MARGIN:.2f} lead over other peaks); choose clips with shared "
+            "distinct transients and at least half a second of overlap"
+        )
+    return lag, score
+
+
+def sync(
+    doc: dict[str, Any], target: Path, args: argparse.Namespace
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    require_native(doc)
+    max_lag = seconds(args.max_lag, "--max-lag")
+    if not 0 < max_lag <= SYNC_MAX_LAG_SECONDS:
+        raise ValueError(f"--max-lag must be greater than 0 and at most {SYNC_MAX_LAG_SECONDS} s")
+    if args.reference_clip == args.clip:
+        raise ValueError("select two different clip IDs")
+    scenes = project.scene_tracks(doc)
+    if len(scenes) != 1:
+        raise ValueError("sync clips in a single-scene project")
+    if args.apply:
+        doc = copy.deepcopy(doc)
+        scenes = project.scene_tracks(doc)
+    selection = []
+    for clip_id in (args.reference_clip, args.clip):
+        matches = [
+            (track, clip)
+            for track in scenes[0]
+            for clip in track["medias"]
+            if clip.get("id") == clip_id
+        ]
+        if len(matches) != 1:
+            raise ValueError(f"clip {clip_id} must identify exactly one top-level clip")
+        selection.append(matches[0])
+    (_, reference), (lane, moving) = selection
+    ref_members, moving_members = sync_members(reference), sync_members(moving)
+    rate = project.number(doc["editRate"])
+    if rate <= 0 or rate.denominator != 1:
+        raise ValueError("sync needs a positive whole project editRate")
+    paths = [
+        sync_audio_path(doc, target, members, rate) for members in (ref_members, moving_members)
+    ]
+    ref_audio, moving_audio = (
+        audio_envelope(
+            path,
+            project.number(clip["mediaStart"]) / rate,
+            project.number(clip["duration"]) / rate,
+        )
+        for path, clip in zip(paths, (reference, moving))
+    )
+    lag, score = audio_lag(ref_audio, moving_audio, int(max_lag * SYNC_ENVELOPE_RATE))
+    delay = Fraction(lag, SYNC_ENVELOPE_RATE)
+    old_start = project.number(moving["start"])
+    ideal_start = project.number(reference["start"]) - delay * rate
+    report = {
+        "referenceClipId": args.reference_clip,
+        "clipId": args.clip,
+        "audioLagSeconds": float(delay),
+        "offsetSeconds": float((ideal_start - old_start) / rate),
+        "correlationScore": score,
+    }
+    if not args.apply:
+        return None, report
+    if ideal_start < 0:
+        raise ValueError("sync would place the clip before zero; move the reference later")
+    if len(moving_members) > 1:
+        fps = project.number(doc.get("videoFormatFrameRate"))
+        if fps <= 0:
+            raise ValueError("sync needs a positive project videoFormatFrameRate")
+        ideal_start = round(ideal_start * fps / rate) * rate / fps
+        if ideal_start.denominator != 1:
+            raise ValueError("the nearest video frame is not representable in whole project ticks")
+    start = round(ideal_start)
+    end = start + project.number(moving["duration"])
+    for other in lane["medias"]:
+        if other is moving:
+            continue
+        other_start = project.number(other["start"])
+        other_duration = project.number(other["duration"])
+        if other_duration > 0 and start < other_start + other_duration and other_start < end:
+            raise ValueError(f"sync would overlap clip {other.get('id')} on the moving clip's lane")
+    if start != old_start:
+        for node in moving_members:
+            node["start"] = start
+        lane["medias"].sort(key=lambda node: project.number(node["start"]))
+    report.update(startTicks=start, appliedOffsetSeconds=float((start - old_start) / rate))
+    return doc, report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -420,9 +643,19 @@ def main(argv: list[str] | None = None) -> int:
     placer.add_argument("project", type=Path)
     placer.add_argument("--spec", type=Path, required=True)
     placer.add_argument("--output", type=Path, required=True)
+    synchronizer = commands.add_parser("sync")
+    synchronizer.add_argument("project", type=Path)
+    synchronizer.add_argument("--reference-clip", type=int, required=True)
+    synchronizer.add_argument("--clip", type=int, required=True)
+    synchronizer.add_argument("--max-lag", default=str(SYNC_MAX_LAG_SECONDS), metavar="SECONDS")
+    synchronizer.add_argument("--apply", action="store_true")
+    synchronizer.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "sync" and args.apply != (args.output is not None):
+        parser.error("sync requires --apply and --output together")
     try:
-        doc, raw = project.load(project.project_file(args.project))
+        target = project.project_file(args.project)
+        doc, raw = project.load(target)
         report: dict[str, Any] = {
             "schema_version": 1,
             "owner": "camtasia-timeline",
@@ -430,23 +663,25 @@ def main(argv: list[str] | None = None) -> int:
             "projectSha256": project.digest(raw),
         }
         if args.command == "add-source":
-            target = project.project_file(args.project)
             candidate, source_id = add_source(doc, args.media, target)
             report["sourceId"] = source_id
         elif args.command == "copy-source":
             donor, _ = project.load(project.project_file(args.donor))
-            target = project.project_file(args.project)
             candidate, source_id = copy_source(doc, target, donor, args.donor, args.source_id)
             report["sourceId"] = source_id
-        else:
+        elif args.command == "place":
             spec = json.loads(args.spec.read_text(encoding="utf-8"))
             candidate, clip_ids = place(doc, spec)
             report["clipIds"] = clip_ids
-        report.update(
-            candidate=str(args.output),
-            written=hotspots.stage(args.project, args.output, candidate),
-            candidateSha256=project.digest(project.encode_document(candidate)),
-        )
+        else:
+            candidate, alignment = sync(doc, target, args)
+            report.update(alignment)
+        if candidate is not None:
+            report.update(
+                candidate=str(args.output),
+                written=hotspots.stage(args.project, args.output, candidate),
+                candidateSha256=project.digest(project.encode_document(candidate)),
+            )
         report["nativeVerified"] = False
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         action = "fix the project, media or spec and choose a new candidate path"
