@@ -421,6 +421,7 @@ general document conversion and embedded content require another editor.
 python3 -B "{camtasia_skill_root}/scripts/captions.py" inspect "<project>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" map "<project>" --clip-id 3
 python3 -B "{camtasia_skill_root}/scripts/captions.py" set-cues "<project>" --clip-id 3 --spec "<cues.json>" --output "<candidate.json>"
+python3 -B "{camtasia_skill_root}/scripts/captions.py" set-cues "<project>" --clip-id 3 --cues "<captions.srt>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" set-text "<project>" --clip-id 3 --spec "<corrections.json>" --output "<candidate.json>"
 python3 -B "{camtasia_skill_root}/scripts/captions.py" rtf-text "<project>" --clip-id 3
 python3 -B "{camtasia_skill_root}/scripts/captions.py" set-rtf-text "<project>" --clip-id 3 --spec "<rtf-edits.json>" --output "<candidate.json>"
@@ -464,6 +465,16 @@ and `cues` containing start/end seconds and text, for example:
 `{"schema_version":1,"clock":"media","cues":[{"start":0,"end":4,"text":"First café"}]}`.
 An empty cue array clears captions. Authoring preserves global styles and enables
 captions. Use the text-correction route when retaining opaque per-point data.
+
+Use `--cues` in place of `--spec` to replace cues from a UTF-8 `.srt` or
+`.vtt` file. Times use the global timeline clock and must fit the selected
+clip's visible window on exact media ticks. Line breaks within cues survive.
+The importer refuses cue markup, positioning, WebVTT NOTE/STYLE/REGION blocks,
+invalid timestamps, empty cue text, and overlapping or unordered cues. A
+zero-cue sidecar clears the selected clip's cues. Full-timeline sidecars can
+round-trip at their exported millisecond precision when all cues fit one clip.
+A partial sidecar starts at zero for the exported range. Align those times
+with the destination timeline before importing.
 
 Both correction commands take
 `{"schema_version":1,"edits":[{"index":7,"expected":"useful","text":"HELPFUL"}]}`.

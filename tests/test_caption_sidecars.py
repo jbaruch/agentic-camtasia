@@ -22,6 +22,24 @@ class CaptionSidecarTests(unittest.TestCase):
         self.source.mkdir()
         self.document = self.source / "project.tscproj"
         self.output = folder / "captions.vtt"
+        self.candidate = folder / "candidate.json"
+
+    def run_import(self, *options, exit_code=0):
+        raw = self.document.read_bytes()
+        args = ["set-cues", str(self.source), "--clip-id", "3", "--output", str(self.candidate)]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            if exit_code == 2:
+                with self.assertRaises(SystemExit) as failure:
+                    captions.main([*args, *options])
+                self.assertEqual(failure.exception.code, exit_code)
+            else:
+                result = captions.main([*args, *options])
+                self.assertEqual(result, exit_code, stderr.getvalue())
+        self.assertEqual(self.document.read_bytes(), raw)
+        if exit_code:
+            self.assertFalse(self.candidate.exists())
+        return json.loads((stderr if exit_code else stdout).getvalue())
 
     def run_sidecar(self, doc, *options, format_name="vtt"):
         raw = project.encode_document(doc)
@@ -53,6 +71,104 @@ class CaptionSidecarTests(unittest.TestCase):
         self.assertEqual(report["outputSha256"], project.digest(raw))
         self.assertFalse(report["nativeVerified"])
         self.output.unlink()
+
+    def test_imports_plain_srt_and_webvtt_with_exact_timeline_times(self):
+        doc = captions.retime(fixture(), 3, retime_spec())
+        self.document.write_bytes(project.encode_document(doc))
+        for suffix, payload in (
+            (".srt", "\ufeff1\r\n00:00:01,001 --> 00:00:02,345\r\nFirst café\r\n日本語\r\n"),
+            (".vtt", "WEBVTT\n\ncue-id\n00:01.001 --> 00:00:02.345\nFirst café\n日本語"),
+        ):
+            with self.subTest(suffix=suffix):
+                sidecar = self.output.with_suffix(suffix)
+                sidecar.write_bytes(payload.encode())
+                report = self.run_import("--cues", str(sidecar))
+                self.assertTrue(report["written"])
+                self.assertFalse(report["nativeVerified"])
+                actual, _ = project.load(self.candidate)
+                expected = captions.set_cues(
+                    doc,
+                    3,
+                    dict(
+                        schema_version=1,
+                        clock="timeline",
+                        cues=[dict(start="1001/1000", end="2345/1000", text="First café\n日本語")],
+                    ),
+                )
+                self.assertEqual(actual, expected)
+                self.assertEqual(
+                    [frame["time"] for frame in closed(actual)["keyframes"]],
+                    [0, 1001 * R // 500, 2345 * R // 500],
+                )
+                self.candidate.unlink()
+
+    def test_import_round_trips_sidecar_output(self):
+        doc = captions.retime(fixture(), 3, retime_spec())
+        for cues in (
+            [
+                dict(start="1001/1000", end=2, text="Café <one> & {two}\nNext --> line &lt;"),
+                dict(start=2, end=3, text="Adjacent"),
+            ],
+            [],
+        ):
+            original = captions.set_cues(
+                doc, 3, dict(schema_version=1, clock="timeline", cues=cues)
+            )
+            for format_name in ("srt", "vtt"):
+                with self.subTest(format=format_name, count=len(cues)):
+                    result, _, stderr = self.run_sidecar(original, format_name=format_name)
+                    self.assertEqual(result, 0, stderr)
+                    self.document.write_bytes(project.encode_document(doc))
+                    self.run_import("--cues", str(self.output))
+                    self.assertEqual(project.load(self.candidate)[0], original)
+                    self.candidate.unlink()
+                    self.output.unlink()
+
+    def test_import_refuses_unsupported_or_malformed_cues_before_staging(self):
+        self.document.write_bytes(project.encode_document(fixture()))
+        first = "00:00:01.000 --> 00:00:03.000"
+        for block, message in (
+            (f"{first}\n<b>styled</b>", "remove caption tags"),
+            (f"{first}\n<00:00:02.000>timed", "remove caption tags"),
+            (f"{first} line:10%\nPositioned", "without cue settings"),
+            ("NOTE ignored?\nComment", "remove WebVTT"),
+            ("STYLE\n::cue { color: red }", "remove WebVTT"),
+            ("REGION\nid:region", "remove WebVTT"),
+            (f"{first}\n   ", "nonempty plain cue text"),
+            (f"{first}\nHas \x00 NUL", "without NUL"),
+            ("00:00:61.000 --> 00:00:03.000\nBad seconds", "valid millisecond timestamps"),
+            ("00:00:01.000 --> 00:00:01.000\nZero length", "ordered nonoverlapping"),
+            (f"{first}\nFirst\n\n00:02.000 --> 00:04.000\nOverlap", "ordered nonoverlapping"),
+            (f"{first}\nFirst\n\n00:00.000 --> 00:01.000\nOut of order", "ordered nonoverlapping"),
+            ("00:07.000 --> 00:09.000\nOutside window", "inside the clip's visible window"),
+        ):
+            with self.subTest(block=block):
+                self.output.write_text(f"WEBVTT\n\n{block}\n", encoding="utf-8")
+                report = self.run_import("--cues", str(self.output), exit_code=1)
+                self.assertFalse(report["ok"])
+                self.assertIn(message, report["error"])
+
+        for suffix, data, message in (
+            (".txt", b"", "choose a .srt or .vtt"),
+            (".vtt", b"\xff", "save the cue file as UTF-8"),
+            (".vtt", f"{first}\nMissing header".encode(), "use a WEBVTT header"),
+            (".srt", f"{first}\nMissing index".encode(), "numeric index"),
+            (".srt", b"1\n00:00:01.000 --> 00:00:03.000\nBad separator", "millisecond timestamps"),
+            (".srt", b"1\n00:00:01,000 --> 00:00:03,000\n{\\an8}Positioned", "styling overrides"),
+        ):
+            with self.subTest(suffix=suffix, message=message):
+                sidecar = self.output.with_suffix(suffix)
+                sidecar.write_bytes(data)
+                report = self.run_import("--cues", str(sidecar), exit_code=1)
+                self.assertIn(message, report["error"])
+
+    def test_import_requires_exactly_one_input_option(self):
+        self.document.write_bytes(project.encode_document(fixture()))
+        self.assertIn("required", self.run_import(exit_code=2)["error"])
+        report = self.run_import("--cues", str(self.output), "--spec", "spec.json", exit_code=2)
+        self.assertIn("not allowed with", report["error"])
+        report = self.run_import("--cues", str(self.output), exit_code=1)
+        self.assertIn("No such file", report["error"])
 
     def test_trimmed_caption_clip_keeps_a_cue_active_at_the_in_point(self):
         doc = fixture("imported")
