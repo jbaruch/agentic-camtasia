@@ -1352,6 +1352,7 @@ class CommandTests(unittest.TestCase):
         for case, error in (
             ("success", ""),
             ("mismatch", ""),
+            ("symlink-parent", ""),
             ("close", "did not confirm that all documents are closed"),
             ("pid", "editor PID is unverified"),
             ("ownership", "Cannot verify ownership"),
@@ -1377,6 +1378,18 @@ class CommandTests(unittest.TestCase):
                         take | {"src": "../take.mov"},
                     ]
                 }
+                if case == "symlink-parent":
+                    # Lexically this is ../media.mp4, but '..' applies after the link: elsewhere/media.mp4.
+                    deep = self.root / "elsewhere" / "deep"
+                    deep.mkdir(parents=True)
+                    link = self.root / f"{case}-deep"
+                    link.symlink_to(deep, target_is_directory=True)
+                    mismatched = snapshot_saved | {
+                        "sourceBin": [
+                            art | {"src": f"../{link.name}/../media.mp4"},
+                            take | {"src": "../take.mov"},
+                        ]
+                    }
                 (autosaves / old).write_text(json.dumps(snapshot_saved))
                 retained = sorted([other_sources, other_pid, bad_name])
                 iterdir = Path.iterdir
@@ -1385,7 +1398,7 @@ class CommandTests(unittest.TestCase):
                 def save(candidate, _body, _save, _app, _timeout):
                     candidate.write_text(json.dumps(saved))
                     (autosaves / owned).write_text(
-                        json.dumps(mismatched if case == "mismatch" else snapshot_saved)
+                        json.dumps(mismatched if case in ("mismatch", "symlink-parent") else snapshot_saved)
                     )
                     (autosaves / other_sources).write_text(
                         "{bad json" if case == "ownership" else json.dumps(mismatched)
@@ -1431,11 +1444,11 @@ class CommandTests(unittest.TestCase):
                     )
                 self.assertEqual(json.loads(output.read_text()), saved)
                 remaining = {old, *retained}
-                if case in ("success", "mismatch"):
+                if case in ("success", "mismatch", "symlink-parent"):
                     self.assertEqual(code, 0, report)
                     state.assert_called_once_with("empty", output, {"pid": 7})
                     self.assertTrue(report["ok"])
-                    if case == "mismatch":
+                    if case != "success":
                         remaining.add(owned)
                         retained = sorted([owned, *retained])
                     self.assertEqual(

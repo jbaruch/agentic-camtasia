@@ -1500,7 +1500,8 @@ def snapshot_sources(doc: dict[str, Any], directory: Path) -> list[str]:
         if not isinstance(src, str) or not src:
             raise ValueError("expected a nonempty sourceBin entry src")
         try:
-            sources.append(str(Path(os.path.abspath(directory / src)).resolve()))
+            # resolve() follows symlinks before applying '..'; lexical normalization would not.
+            sources.append(str((directory / src).resolve()))
         except RuntimeError as exc:  # Python 3.11 reports symlink loops as RuntimeError.
             raise ValueError(f"Cannot resolve source {src} from {directory}: {exc}") from exc
     return sorted(sources)

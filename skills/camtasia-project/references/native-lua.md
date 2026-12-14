@@ -539,8 +539,9 @@ The snapshot survives save and close. Cleanup requires a
 confirmed save and close with no documents open.
 See the [operator-designated AutoSave owner contract in AGENTS.md](https://github.com/jbaruch/agentic-camtasia/blob/main/AGENTS.md#release-scope).
 The command removes only new files whose `<UUID>-<pid>-<hex>.tscproj` name
-has a PID field equal to the verified editor PID and whose sorted
-`sourceBin[].src` values equal the saved candidate's sorted values.
+has a PID field equal to the verified editor PID and whose `sourceBin[].src`
+paths, resolved from each document's own directory with symlinks followed,
+are the same set as the saved candidate's.
 `autosaveRemoved` and `autosaveRetained` list removed and retained new file
 names. A malformed snapshot with the verified editor PID stops cleanup before
 any removals and is reported with the reason. A cleanup failure returns
