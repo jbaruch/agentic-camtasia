@@ -1321,11 +1321,14 @@ class CommandTests(unittest.TestCase):
         return code, report
 
     def test_stitch_reports_saved_child_source_clocks_and_effective_end(self) -> None:
+        for kind in ("VMFile", "ScreenVMFile"):
+            with self.subTest(kind=kind):
+                self.check_stitch_clocks(kind)
+
+    def check_stitch_clocks(self, kind: str) -> None:
         take = self.structural_source("take.mov", 1, 0)
-        first = saved_media(2, 0, 2 * TICKS, _type="VMFile", src=1)
-        second = saved_media(3, 2 * TICKS, 2 * TICKS, _type="VMFile", src=1) | {
-            "mediaStart": 2 * TICKS
-        }
+        first = saved_media(2, 0, 2 * TICKS, _type=kind, src=1)
+        second = saved_media(3, 2 * TICKS, 2 * TICKS, _type=kind, src=1) | {"mediaStart": 2 * TICKS}
         before = document([first, second]) | {"sourceBin": [take]}
         children = [
             first | {"id": 91, "src": 90},
@@ -1339,7 +1342,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(
             report["savedEntry"]["children"][1],
             dict(
-                type="VMFile",
+                type=kind,
                 start=2 * TICKS,
                 duration=4 * TICKS,
                 effectiveDuration=2 * TICKS,
@@ -1445,6 +1448,7 @@ class CommandTests(unittest.TestCase):
         for name, kind, length, flags in (
             ("art.svg", "IMFile", 3, ("--duration", "3")),
             ("animation.json", "VMFile", 2, ()),
+            ("rec.trec", "ScreenVMFile", 2, ()),
         ):
             with self.subTest(name=name):
                 source = self.structural_source(name, 1, int(kind == "IMFile"))
@@ -2991,7 +2995,7 @@ class CommandTests(unittest.TestCase):
                     )  # fmt: skip
                 self.assertEqual(code, expected_code, report)
                 if code:
-                    self.assertIn("saved IMFile does not match", report["error"])
+                    self.assertIn("saved hold does not match", report["error"])
                     self.assertTrue(output.is_file())
                 else:
                     self.assertEqual(
@@ -3007,6 +3011,43 @@ class CommandTests(unittest.TestCase):
                         native_lua.lanes(document([linked], [hold, witness])),
                     )
                 self.assertEqual(json.loads(self.project.read_bytes()), doc)
+                output.unlink()
+
+    def test_hold_freezes_a_screen_recording_as_a_screen_image(self) -> None:
+        doc, _, _, _ = self.audio_split_fixture()
+        recording = saved_media(10, TICKS, 2 * TICKS, _type="ScreenVMFile", src=7)
+        project.scene_tracks(doc)[0][0]["medias"] = [recording]
+        witness = native_lua.top_clips(doc)[1]["media"]
+        witness["start"] = 3 * TICKS
+        self.project.write_text(json.dumps(doc))
+        start, duration = 3 * TICKS // 2, 3 * TICKS // 2
+        output = self.root / "hold.tscproj"
+        for kind, expected_code in (("ScreenIMFile", 0), ("ScreenVMFile", 1)):
+            hold = saved_media(40, start, duration, _type=kind, src=7) | {"mediaStart": TICKS // 2}
+
+            def save(path, body, *_, hold=hold):
+                self.assertIn(f"m:createExtendedFrame({TICKS // 2}, {duration})", body)
+                path.write_text(
+                    json.dumps(
+                        dict(doc, timeline=document([recording], [hold, witness])["timeline"])
+                    )
+                )
+                return dict(start=start, duration=duration, mediaStart=str(TICKS // 2)), {}
+
+            with self.subTest(kind=kind):
+                with patch.object(native_lua, "session", side_effect=save):
+                    code, report = self.run_main(
+                        "hold", str(self.project), "--track", "1", "--at", "1.5",
+                        "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+                    )  # fmt: skip
+                self.assertEqual(code, expected_code, report)
+                if code:
+                    self.assertIn("saved hold does not match", report["error"])
+                else:
+                    self.assertEqual(
+                        report["savedHold"],
+                        dict(type=kind, start=start, duration=duration, mediaStart=TICKS // 2),
+                    )
                 output.unlink()
 
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
@@ -3025,7 +3066,7 @@ class CommandTests(unittest.TestCase):
             ("UnifiedMedia", 1, "0.5", "1", "1", "2", 3, "exactly one top-level clip"),
             ("UnifiedMedia", 1, "1", "1", "1", "2", 1, "would overlap"),
             ("UnifiedMedia", 0, "1", "1", "1", "2", 3, "/scalar: must be positive"),
-            ("AMFile", 1, "1", "1", "1", "2", 3, "top-level VMFile or UnifiedMedia"),
+            ("AMFile", 1, "1", "1", "1", "2", 3, "top-level VMFile, ScreenVMFile or UnifiedMedia"),
             ("Group", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
             ("StitchedMedia", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
         ):

@@ -313,11 +313,12 @@ an overlay at the requested timeline time. Existing clips keep their timing
 and the source audio continues through the overlay. It writes a new sibling
 `.tscproj` using the timing edit contract.
 
-Select a top-level `VMFile` or linked A/V clip with a `VMFile`
-video child. The start is inclusive and the clip end is exclusive. Both
+Select a top-level `VMFile`, a screen recording without audio
+(`ScreenVMFile`), or a linked A/V clip with a `VMFile` video child. The start is inclusive and the clip end is exclusive. Both
 times must be expressible in whole project ticks and frames. Camtasia takes
 a clip-relative offset and applies the media in-point when choosing the frame.
-Success reports `savedHold` with the saved type (`IMFile`), start, duration
+Success reports `savedHold` with the saved type (`IMFile`, or `ScreenIMFile`
+for a screen recording), start, duration
 and `mediaStart` in project ticks. Render the candidate to check the picture
 and audio. The native probe verified clip-relative timing for an unstretched
 `VMFile` with a nonzero source in-point. Stretched clips were verified on
@@ -439,7 +440,7 @@ placeholder card and nothing for the Group.
 
 `stitch` joins two existing top-level clips on a single-scene lane without
 deleting time. Give their exact start times in either order. The clips must be
-touching, unity-speed VMFile or AMFile spans on the same source stream, with the
+touching, unity-speed VMFile, ScreenVMFile or AMFile spans on the same source stream, with the
 first source out-point equal to the second source in-point. Clips with lane
 transitions are outside this route.
 
@@ -516,6 +517,11 @@ Headless MP4 exports of the same candidates rendered the SVG rectangle in
 solid red at 8–11 s and the Lottie fill in green at 8–10 s. The decoded
 samples at 7.5 s matched the original take.
 [PR #150 headless export record](https://github.com/jbaruch/agentic-camtasia/pull/150#issuecomment-7683683170)
+
+A screen recording without audio imports as a `ScreenVMFile`. Camtasia Mac
+2027.0.2 saved one this way, and `hold` and `stitch` accept it. The matte
+owners built from it passed roundtrip and export.
+[Issue #8 native record](https://github.com/jbaruch/agentic-camtasia/issues/8#issuecomment-7709403517)
 
 See [AutoSave cleanup](#autosave-cleanup) for imported media.
 

@@ -1056,12 +1056,14 @@ def stitch_selection(doc: dict[str, Any], args: argparse.Namespace) -> list[dict
     if starts[0] + clip_ticks(left, "duration") != starts[1]:
         raise ValueError("stitch needs touching timeline spans")
     if (
-        first["type"] not in ("VMFile", "AMFile")
+        first["type"] not in ("VMFile", "ScreenVMFile", "AMFile")
         or first["type"] != second["type"]
         or left.get("src") != right.get("src")
         or left.get("trackNumber", 0) != right.get("trackNumber", 0)
     ):
-        raise ValueError("stitch needs two VMFile or AMFile clips sharing the same source stream")
+        raise ValueError(
+            "stitch needs two VMFile, ScreenVMFile or AMFile clips sharing the same source stream"
+        )
     for item in (left, right):
         if project.number(item.get("scalar")) != 1 or clip_ticks(
             item, "mediaDuration"
@@ -1775,11 +1777,14 @@ def hold(doc: dict[str, Any], args: argparse.Namespace) -> str:
     row = matches[0]
     media = row["media"]
     video = media.get("video") if row["type"] == "UnifiedMedia" else media
-    if row["type"] not in ("VMFile", "UnifiedMedia") or (
-        not isinstance(video, dict) or video.get("_type") != "VMFile"
-    ):
+    kind = video.get("_type") if isinstance(video, dict) else None
+    if (row["type"], kind) not in {
+        ("VMFile", "VMFile"),
+        ("UnifiedMedia", "VMFile"),
+        ("ScreenVMFile", "ScreenVMFile"),
+    }:
         raise ValueError(
-            "hold needs a top-level VMFile or UnifiedMedia clip; "
+            "hold needs a top-level VMFile, ScreenVMFile or UnifiedMedia clip; "
             "Group, StitchedMedia and other containers are unsupported"
         )
     relative = start - project.number(media["start"])
@@ -2184,7 +2189,7 @@ def saved_structure(
         kinds = ("Group",)
     else:
         start, duration = import_timing(before, args)
-        kinds = ("VMFile", "IMFile", "AMFile", "UnifiedMedia")
+        kinds = ("VMFile", "IMFile", "AMFile", "UnifiedMedia", "ScreenVMFile")
     after = result.get("after") if isinstance(result, dict) else None
     if not isinstance(after, dict) or after.get("start") != start:
         raise ValueError("the live start differs from the requested start")
@@ -2414,12 +2419,12 @@ def edit_candidate(
             }
             for row in top_clips(saved)
             if row["lane"] == args.hold_track
-            and row["type"] == "IMFile"
+            and row["type"] in ("IMFile", "ScreenIMFile")
             and {key: project.number(row["media"][key]) for key in timing_keys} == expected_hold
         ]
         if len(holds) != 1:
             raise ValueError(
-                f"Preserve {candidate}. The saved IMFile does not match the requested hold timing."
+                f"Preserve {candidate}. The saved hold does not match the requested hold timing."
             )
         fields["savedHold"] = holds[0]
         source_time = expected_hold["mediaStart"]
