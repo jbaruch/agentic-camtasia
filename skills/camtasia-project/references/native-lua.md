@@ -95,7 +95,9 @@ Run `native_lua.py donor --output NEW.cmproj` with exactly one of `--effect NAME
 `--behavior NAME`, `--transition NAME`, or `--callout NAME`. Use a native
 inventory name for effects, behaviors and transitions. For callouts, use the
 filename stem from the running editor's `Contents/Resources/AnnotationsBin/Callout`,
-such as `32-basic-speech-bubble`. The output must be a new bundle in an existing
+such as `32-basic-speech-bubble`. The reserved name `cleared-media` creates the
+transparent zero-stroke Bold rectangle that `media_replacement.py clear` takes as
+its template. The output must be a new bundle in an existing
 directory. The usual `--editor-app` and `--timeout` overrides apply.
 
 The session requires the sole Camtasia Mac 2027.0.2 editor with zero open
