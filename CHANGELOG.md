@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.86.0 — 2026-12-14
+
+- feat(captions): set block transition names directly (#172)
+
 ## 0.85.0 — 2026-12-14
 
 - docs(scope): record residual decisions and recorder probe (#169)
