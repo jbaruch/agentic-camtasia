@@ -2527,7 +2527,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     elif name in EDIT_OPS:
         require_valid_project(doc, target.parent)
         body = EDIT_OPS[name](doc, args)
-        autosaves = autosave_names() if name == "import" else None
+        autosaves = autosave_names()
         fields = edit(
             path,
             body,
@@ -2536,8 +2536,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             if name in (*CUT_OPS, *STRUCTURAL_OPS, "audio-range", "audio-split", "place", "hold")
             else None,
         )
-        if autosaves is not None:
-            fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
+        fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
     else:
         fields = READ_OPS[name](path, doc, args)
     if name != "library-insert":

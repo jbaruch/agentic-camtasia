@@ -3070,6 +3070,40 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertEqual(report["savedHold"]["type"], "ScreenIMFile")
 
+    def test_hold_retires_its_owned_autosave_snapshot(self) -> None:
+        doc, linked, _, _ = self.audio_split_fixture()
+        witness = native_lua.top_clips(doc)[1]["media"]
+        witness["start"] = 3 * TICKS
+        self.project.write_text(json.dumps(doc))
+        start, duration = 3 * TICKS // 2, 3 * TICKS // 2
+        hold = saved_media(40, start, duration, _type="IMFile", src=7) | {"mediaStart": TICKS}
+        saved = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
+        autosaves = self.root / "autosave"
+        autosaves.mkdir()
+        uuid = "01234567-89AB-CDEF-0123-456789ABCDEF"
+        owned, foreign = f"{uuid}-7-0001.tscproj", f"{uuid}-70-0002.tscproj"
+        output = self.root / "hold.tscproj"
+
+        def save(path, *_):
+            path.write_text(json.dumps(saved))
+            for name in (owned, foreign):
+                (autosaves / name).write_text(json.dumps(saved))
+            return dict(start=start, duration=duration, mediaStart=str(TICKS)), {"pid": 7}
+
+        with (
+            patch.object(native_lua, "CAMTASIA_AUTOSAVE_DIR", autosaves),
+            patch.object(native_lua, "session", side_effect=save),
+            patch.object(native_lua, "applescript", return_value=True),
+        ):
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["autosaveRemoved"], [owned])
+        self.assertEqual(report["autosaveRetained"], [foreign])
+        self.assertEqual(sorted(p.name for p in autosaves.iterdir()), [foreign])
+
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()
         witness = native_lua.top_clips(doc)[1]["media"]
