@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.83.0 — 2026-12-14
+
+- docs(plan): record Lua probes, refactoring status and backlog triage (#160)
+- feat(bundles): build an asset from selected clips (#161)
+- feat(media): convert a clip to a placeholder (#162)
+- feat(groups): size a Group to canvas or visible bounds (#163)
+- fix(native-lua): group native still images (#164)
+- feat(native): report blocking Camtasia dialogs (#165)
+
 ## 0.82.0 — 2026-12-14
 
 ### Added
