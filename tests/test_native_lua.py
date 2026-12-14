@@ -3049,18 +3049,26 @@ class CommandTests(unittest.TestCase):
                         dict(type=kind, start=start, duration=duration, mediaStart=TICKS // 2),
                     )
                 output.unlink()
+        # A linked recording keeps its wrapper and audio; the hold is a silent screen image.
         doc, linked, video, _ = self.audio_split_fixture()
         video["_type"] = "ScreenVMFile"
-        native_lua.top_clips(doc)[1]["media"]["start"] = 3 * TICKS
+        witness = native_lua.top_clips(doc)[1]["media"]
+        witness["start"] = 3 * TICKS
         self.project.write_text(json.dumps(doc))
-        with patch.object(native_lua, "session") as session:
+        hold = saved_media(40, start, duration, _type="ScreenIMFile", src=7) | {"mediaStart": TICKS}
+        saved = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
+
+        def save_linked(path, *_):
+            path.write_text(json.dumps(saved))
+            return dict(start=start, duration=duration, mediaStart=str(TICKS)), {}
+
+        with patch.object(native_lua, "session", side_effect=save_linked):
             code, report = self.run_main(
                 "hold", str(self.project), "--track", "1", "--at", "1.5",
                 "--duration", "1.5", "--hold-track", "2", "--output", str(output),
             )  # fmt: skip
-        self.assertEqual(code, 1, report)
-        self.assertIn("top-level VMFile, ScreenVMFile or UnifiedMedia", report["error"])
-        session.assert_not_called()
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["savedHold"]["type"], "ScreenIMFile")
 
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()

@@ -239,8 +239,10 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
    A top-level `ScreenVMFile` (a screen recording without audio) is also
    allowed. Camtasia saves its hold as a `ScreenIMFile`:
-   [issue #8 native record](https://github.com/jbaruch/agentic-camtasia/issues/8#issuecomment-7709403517). Refuse a linked recording (`UnifiedMedia`
-   with a `ScreenVMFile` video child) until one is verified natively.
+   [issue #8 native record](https://github.com/jbaruch/agentic-camtasia/issues/8#issuecomment-7709403517). A linked recording (`UnifiedMedia`
+   with a `ScreenVMFile` video child) is also allowed. Its hold is a standalone
+   silent `ScreenIMFile`, and the wrapper and its audio stay unchanged:
+   [linked recording record](https://github.com/jbaruch/agentic-camtasia/issues/8#issuecomment-7713524568).
    Refuse `Group`, `StitchedMedia` and other containers at the selected time.
 
 6. For `stitch` and `group`, require a single scene.
@@ -318,7 +320,8 @@ and the source audio continues through the overlay. It writes a new sibling
 `.tscproj` using the timing edit contract.
 
 Select a top-level `VMFile`, a screen recording without audio
-(`ScreenVMFile`), or a linked A/V clip with a `VMFile` video child. The start is inclusive and the clip end is exclusive. Both
+(`ScreenVMFile`), or a linked clip with a `VMFile` or `ScreenVMFile` video
+child. The start is inclusive and the clip end is exclusive. Both
 times must be expressible in whole project ticks and frames. Camtasia takes
 a clip-relative offset and applies the media in-point when choosing the frame.
 Success reports `savedHold` with the saved type (`IMFile`, or `ScreenIMFile`
