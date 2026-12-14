@@ -2788,20 +2788,24 @@ class CommandTests(unittest.TestCase):
         def save(path, body, saving, *_):
             self.assertTrue(saving)
             self.assertIn(f"m:createExtendedFrame({TICKS // 2}, {duration})", body)
+            self.assertNotIn("hold does not support stretched clips", body)
             self.assertIn(f"track:addMediaAtTime({start}, held)", body)
             self.assertIn(f"mediaStart = {native_lua.lua_string(source_time)}}})", body)
             candidate = dict(doc, timeline=document([linked], [hold, witness])["timeline"])
             path.write_text(json.dumps(candidate))
             return dict(start=start, duration=duration, mediaStart=source_time), {"app": "x"}
 
-        for in_point, source_time, held_time, expected_code in (
-            (TICKS // 2, str(TICKS), TICKS, 0),
-            (TICKS // 2, str(TICKS), 0, 1),
-            ("2116800001/6", "4233600001/6", "8467200002/12", 0),
-            ("2116800001/6", "4233600001/6", 4233600001 / 6, 1),
+        for scalar, in_point, source_time, held_time, expected_code in (
+            (1, TICKS // 2, str(TICKS), TICKS, 0),
+            (1, TICKS // 2, str(TICKS), 0, 1),
+            (1, "2116800001/6", "4233600001/6", "8467200002/12", 0),
+            (1, "2116800001/6", "4233600001/6", 4233600001 / 6, 1),
+            ("1/2", TICKS // 2, str(3 * TICKS // 2), 3 * TICKS // 2, 0),
+            (2, TICKS // 2, str(3 * TICKS // 4), 3 * TICKS // 4, 0),
+            (2, TICKS // 2, str(3 * TICKS // 4), TICKS, 1),
         ):
-            with self.subTest(held_time=held_time):
-                linked["mediaStart"] = in_point
+            with self.subTest(scalar=scalar, held_time=held_time):
+                linked.update(scalar=scalar, mediaStart=in_point)
                 self.project.write_text(json.dumps(doc))
                 hold["mediaStart"] = held_time
                 with patch.object(native_lua, "session", side_effect=save):
@@ -2819,7 +2823,8 @@ class CommandTests(unittest.TestCase):
                         dict(type="IMFile", start=start, duration=duration, mediaStart=held_time),
                     )
                     self.assertEqual(
-                        report["result"]["mediaStart"], TICKS if held_time == TICKS else source_time
+                        report["result"]["mediaStart"],
+                        held_time if isinstance(held_time, int) else source_time,
                     )
                     self.assertEqual(
                         native_lua.lanes(json.loads(output.read_bytes())),
@@ -2843,7 +2848,7 @@ class CommandTests(unittest.TestCase):
             ("UnifiedMedia", 1, "3", "1", "1", "2", 4, "exactly one top-level clip"),
             ("UnifiedMedia", 1, "0.5", "1", "1", "2", 3, "exactly one top-level clip"),
             ("UnifiedMedia", 1, "1", "1", "1", "2", 1, "would overlap"),
-            ("UnifiedMedia", "3/2", "1", "1", "1", "2", 3, "stretched clips"),
+            ("UnifiedMedia", 0, "1", "1", "1", "2", 3, "/scalar: must be positive"),
             ("AMFile", 1, "1", "1", "1", "2", 3, "top-level VMFile or UnifiedMedia"),
             ("Group", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
             ("StitchedMedia", 1, "1", "1", "1", "2", 3, "Group, StitchedMedia"),
