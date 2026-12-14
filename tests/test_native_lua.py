@@ -3049,6 +3049,18 @@ class CommandTests(unittest.TestCase):
                         dict(type=kind, start=start, duration=duration, mediaStart=TICKS // 2),
                     )
                 output.unlink()
+        doc, linked, video, _ = self.audio_split_fixture()
+        video["_type"] = "ScreenVMFile"
+        native_lua.top_clips(doc)[1]["media"]["start"] = 3 * TICKS
+        self.project.write_text(json.dumps(doc))
+        with patch.object(native_lua, "session") as session:
+            code, report = self.run_main(
+                "hold", str(self.project), "--track", "1", "--at", "1.5",
+                "--duration", "1.5", "--hold-track", "2", "--output", str(output),
+            )  # fmt: skip
+        self.assertEqual(code, 1, report)
+        self.assertIn("top-level VMFile, ScreenVMFile or UnifiedMedia", report["error"])
+        session.assert_not_called()
 
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()

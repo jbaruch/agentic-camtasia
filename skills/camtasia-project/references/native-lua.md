@@ -237,6 +237,10 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    must be a scene-0 top-level `VMFile` or `UnifiedMedia` clip. Both types were
    verified natively on PR #136: [linked A/V](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680452692)
    and [video-only](https://github.com/jbaruch/agentic-camtasia/pull/136#issuecomment-7680829788).
+   A top-level `ScreenVMFile` (a screen recording without audio) is also
+   allowed. Camtasia saves its hold as a `ScreenIMFile`:
+   [issue #8 native record](https://github.com/jbaruch/agentic-camtasia/issues/8#issuecomment-7709403517). Refuse a linked recording (`UnifiedMedia`
+   with a `ScreenVMFile` video child) until one is verified natively.
    Refuse `Group`, `StitchedMedia` and other containers at the selected time.
 
 6. For `stitch` and `group`, require a single scene.
