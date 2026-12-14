@@ -642,6 +642,33 @@ def sync(
 
 
 def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Fraction]:
+    structural_keys = {
+        "_type",
+        "id",
+        "start",
+        "duration",
+        "scalar",
+        "mediaStart",
+        "mediaDuration",
+        "minMediaStart",
+        "effects",
+        "behaviors",
+        "animationTracks",
+        "parameters",
+        "attributes",
+        "metadata",
+        "tracks" if kind == "Group" else "medias",
+    }
+    unknown_keys = parent.keys() - structural_keys
+    if unknown_keys:
+        raise ValueError(
+            f"select a {kind} without unmapped parent keys: {', '.join(sorted(unknown_keys))}"
+        )
+    parameters = parent.get("parameters", {})
+    attributes = parent.get("attributes", {})
+    if not isinstance(parameters, dict) or not isinstance(attributes, dict):
+        raise ValueError(f"{kind} parameters and attributes must be objects")
+
     start, duration = (project.number(parent[key]) for key in ("start", "duration"))
     if (
         start < 0
@@ -659,10 +686,9 @@ def check_lift_parent(parent: dict[str, Any], kind: str) -> tuple[Fraction, Frac
         "volume": 1,
         "smoothCursorAcrossEditDuration": 0,
     }
-    for key, value in parent.get("parameters", {}).items():
+    for key, value in parameters.items():
         if key not in defaults or project.number(value) != defaults[key]:
             raise ValueError(f"reset {kind} parameter {key} before lifting")
-    attributes = parent.get("attributes", {})
     neutral_attributes: dict[str, Any] = {
         "gain": 1,
         "mixToMono": False,
