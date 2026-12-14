@@ -32,10 +32,11 @@ original IDs and the verified parts of mixed operations.
 | Template-free caption block transition | 31 | Set transition name, duration and reversal through Lua on one block caption. Compare its saved fields and boundary frames with the saved-transition route. |
 | Template-free bound-media clearing | 31 | Generate a transparent clear callout through Lua and use it with `media_replacement.py clear` on one bound child. Check the saved binding, blank frames and silence against the clear specimen. |
 | First-host transcription consent | 33 | Run one timed `native_lua.py captions` with known staged words on a fresh host. If blocked, use native recovery to identify the consent state. Only the operator gives consent. [Operator decision](../AGENTS.md#release-scope) |
-| Library archive export and intake | 51, 52, 57 | Build and unpack a one-asset `.libzip` in an isolated Library. Check IDs and companion hashes after restart. Repeat intake with a colliding outer label and distinct internal stem, and with one direct PNG asset. [Archive collisions](../skills/camtasia-project/references/library.md#archive-import-collisions-and-isolated-intake) |
-| Installed Library management and permanent deletion | 55, 56 | Stage one uniquely named Library and folder offline and compare inventory and hashes after restart. Move that owned root aside and verify absence and restoration before considering permanent deletion. [Library probes](../skills/camtasia-project/references/library.md#pending-library-probes) |
-| Library modifier and multi-selection drag outcomes | 56 | Use explicit path copy/move on two staged assets. Check both resulting inserts and compare companion hashes and independent copy inodes. [Path moves](../skills/camtasia-project/references/library.md#move-an-owned-asset-by-path) |
-| Template installation and export | 59 | Project creation from a template is a route. Installation into Camtasia's template list remains a residual with no non-UI observation route. Opening by path verifies project creation only. Package export remains a ZIP of the documented layout. [Template format](../skills/camtasia-project/references/advanced-features.md#template-package-roundtrip) |
+| Library archive export and intake | 51, 52, 57 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
+| Installed Library management and permanent deletion | 55, 56 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
+| Library modifier and multi-selection drag outcomes | 56 | UI-only by operator decision (2026-12-13); no probe is planned. Agents reuse assets and templates by path. |
+| Template installation | 59 | UI-only by operator decision (2026-12-13); no probe is planned. Agents create projects from templates by path. |
+| Template package export | 59 | Zip one owned template folder (`templateInfo.json`, the `.tsctemplate`, preview and companions) in the documented `.camtemplate` layout, then stage it with `bundles.py template` and adopt it to prove the archive round-trips. [Template format](../skills/camtasia-project/references/advanced-features.md#template-package-roundtrip) |
 
 Additional named residuals from the related completion probes:
 
@@ -84,11 +85,11 @@ Work proceeds in this order, one patch or minor release per item.
 | 2 | Convert a clip to a placeholder and refill it | 42 | Turns any finished project into a reusable template. | Done: `media_replacement.py to-placeholder` and `replace`. |
 | 3 | Group visible bounds | 32 | Explicit sizes already cover most layouts. | Done: `timeline.py fit-group`. |
 | 4 | Repair prompts and recovery after a stall | 3, 14 | AutoSave cleanup (#153, #157) removes the common cause. | Done: `native_health.py` reports blocking dialogs; recovery is documented. |
-| 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Implement when a real project asks. |
+| 5 | Matte owners and curves | #8 | Existing matte routes cover root and Group owners. | Operator ordered it implemented now on 2026-12-13; feasible owners and curves are in [#170](https://github.com/jbaruch/agentic-camtasia/pull/170). |
 | 6 | Template-free block transitions and media clear | 31 | Saved-specimen routes work. | Deferred after a 2026-12-13 simplicity assessment: no native clear specimen exists to ship, and a Lua donor cannot establish caption block-transition names. If a project lacks a specimen, add a short verified name list to `set-display` and a built-in clear Callout. |
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
-| 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. | Build or unpack `.libzip` only on request. |
-| 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. | None. |
+| 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. Operator accepted these as UI-only on 2026-12-13. | Build or unpack `.libzip` only on request. |
+| 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. Operator accepted this as UI-only on 2026-12-13. | None. |
 | 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Operator or host actions outside agent work. | None. |
 | 11 | Transcription consent | 33 | Operator-only by policy; given on this host. | None. |
 
