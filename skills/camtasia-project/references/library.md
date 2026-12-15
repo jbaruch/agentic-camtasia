@@ -462,8 +462,8 @@ and inode with their originals: both asset JSON documents, both thumbnails and
 the source MP4. The two `.info.json` files have independent identities. Native
 copies can share underlying resource files even when their directories differ.
 With the editor closed, retain a full backup and stage independent files outside the
-installed Library. Installation and archive intake remain pending without
-a verified non-UI route.
+installed Library. For installation and archive intake, see
+[on-disk Library management](#manage-installed-libraries-on-disk).
 
 Populated-folder **Rename** and **Move To** retain all seven file bytes and
 filesystem identities. Move removes the old folder location; the exercised

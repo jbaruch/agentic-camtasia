@@ -127,6 +127,17 @@ from a disposable project. Check whether AppleScript document inspection and
 Lua readback return or time out. Compare with the headless export result.
 Preserve the backup and record any unresolved prompt.
 
+## License status
+
+Agents never refresh, reset or deactivate a Camtasia license and never read
+license files or logs. Camtasia Mac 2027.0.2 checks its license lease on every
+editor launch and renews it when it is due, so `open -a` is the refresh. A
+licensing prompt in the editor is reported by the
+[health preflight](#blocking-document-prompts) like any other blocking dialog
+(a lapsed-license prompt itself has not been observed). Stop and ask the
+operator. The operator chose this route
+over a forced refresh on 2026-12-14.
+
 ## Native adapter procedure
 
 Resolve `{camtasia_skill_root}` to the loaded skill's absolute directory.
