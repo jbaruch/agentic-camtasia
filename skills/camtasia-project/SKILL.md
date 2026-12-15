@@ -1,6 +1,6 @@
 ---
 name: camtasia-project
-description: Inspect, create, edit, package, or validate Camtasia .cmproj and .tscproj projects. Use for timeline cuts, source relinking, portable bundles, source-file manifests, physical font handoffs, zooms, effects, annotations, captions, audio, groups, hotspots, quizzes, or project JSON repairs.
+description: Inspect, create, edit, package, or validate Camtasia .cmproj and .tscproj projects. Use for timeline cuts, source relinking, portable bundles, source-file manifests, physical font handoffs, zooms, effects, annotations, captions, audio, groups, hotspots, quizzes, or project JSON repairs, or to record a fresh screen-region TREC without the UI.
 ---
 
 # Camtasia Project
@@ -16,6 +16,11 @@ schema auditing and physical font parsing have optional dependencies in their co
 Use `python3 -B` for helpers and task scripts that import their modules.
 
 ## Step 1 — Inspect the project
+
+If the request only records a screen region and names no project, run
+`python3 -B "{camtasia_skill_root}/scripts/record.py"` as described in
+[media](references/media.md#record-a-screen-region), confirm that its JSON
+reports `ok: true`, and finish here.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/project.py" inspect "<project.cmproj-or-file.tscproj>"

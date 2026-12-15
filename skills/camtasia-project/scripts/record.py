@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 from selectors import DefaultSelector, EVENT_READ
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -18,6 +19,7 @@ DEFAULT_APP = Path("/Applications/Camtasia.app")
 RECORDER = Path("Contents/Resources/CLRecorder2")
 STEP_TIMEOUT = 15.0
 TERMINATE_TIMEOUT = 2.0
+OUTPUT_TAIL = 2000
 
 
 def wait_for_output(
@@ -25,6 +27,7 @@ def wait_for_output(
     selector: DefaultSelector,
     step: str,
     seconds: float,
+    seen: bytearray,
     marker: bytes | None = None,
 ) -> None:
     deadline = monotonic() + seconds
@@ -35,20 +38,28 @@ def wait_for_output(
             continue
         key, _ = events[0]
         chunk = os.read(key.fd, 65536)
+        seen.extend(chunk)
+        del seen[:-OUTPUT_TAIL]
         if not chunk:
             status = child.poll()
             suffix = "" if status is None else f" (exit code {status})"
-            raise ValueError(f"{step}: recorder closed stdout{suffix}")
+            raise ValueError(f"{step}: recorder closed stdout{suffix}{tail(seen)}")
         if marker is not None:
             *lines, pending = (pending + chunk).split(b"\n")
             if any(marker in line for line in lines):
                 return
     if marker is not None:
-        raise ValueError(f"{step}: timed out waiting for {marker.decode()}")
+        raise ValueError(f"{step}: timed out waiting for {marker.decode()}{tail(seen)}")
+
+
+def tail(seen: bytearray) -> str:
+    text = seen.decode(errors="replace").strip()
+    return f"; recorder output: {text}" if text else ""
 
 
 def run_recorder(command: list[str], seconds: float) -> int:
     step = "launch"
+    seen = bytearray()
     try:
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         assert child.stdin is not None and child.stdout is not None
@@ -62,17 +73,19 @@ def run_recorder(command: list[str], seconds: float) -> int:
                     ("stop", b"%stopped"),
                 ):
                     if marker is None:
-                        wait_for_output(child, selector, step, seconds)
+                        wait_for_output(child, selector, step, seconds, seen)
                         continue
                     child.stdin.write(f"!!!{step}!!!\n".encode())
                     child.stdin.flush()
-                    wait_for_output(child, selector, step, STEP_TIMEOUT, marker)
+                    wait_for_output(child, selector, step, STEP_TIMEOUT, seen, marker)
             step = "quit"
             child.stdin.write(b"!!!quit!!!\n")
             child.stdin.flush()
             child.communicate(timeout=STEP_TIMEOUT)
             if child.returncode != 0:
-                raise ValueError(f"{step}: recorder exited with code {child.returncode}")
+                raise ValueError(
+                    f"{step}: recorder exited with code {child.returncode}{tail(seen)}"
+                )
             return child.returncode
         finally:
             try:
@@ -84,8 +97,13 @@ def run_recorder(command: list[str], seconds: float) -> int:
                         child.kill()
                         child.wait(timeout=TERMINATE_TIMEOUT)
             finally:
-                child.stdin.close()
-                child.stdout.close()
+                for pipe in (child.stdin, child.stdout):
+                    try:
+                        pipe.close()
+                    except BrokenPipeError:
+                        # The recorder already exited, so its stdin has no reader;
+                        # the step's own diagnostic is the one to report.
+                        continue
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f"{step}: timed out waiting for recorder exit") from exc
     except OSError as exc:
@@ -165,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--system-audio", action="store_true")
     parser.add_argument("--editor-app", type=Path, default=DEFAULT_APP)
     args = parser.parse_args(argv)
+    # Run the cleanup that stops CLRecorder2 when a wrapper or timeout sends SIGTERM.
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     try:
         result = record(
             args.output, args.region, args.seconds, args.fps, args.system_audio, args.editor_app

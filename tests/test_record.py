@@ -5,8 +5,11 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 
@@ -30,8 +33,11 @@ assert directory.is_dir() and directory.is_absolute()
 Path(os.environ["RECORDER_STUB_PID"]).write_text(str(os.getpid()))
 
 assert input() == "!!!prepare!!!"
-if mode == "timeout":
+if mode in ("timeout", "hang"):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print("stub: screen capture not permitted", flush=True)
+    if mode == "hang":
+        signal.pause()
 else:
     print("noise before %prepared acknowledgement", flush=True)
 assert input() == "!!!start!!!"
@@ -101,9 +107,30 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertEqual(stdout, "")
         self.assertIn("prepare: timed out waiting for %prepared", stderr)
+        self.assertIn("recorder output: stub: screen capture not permitted", stderr)
         self.assertFalse(self.output.exists())
         with self.assertRaises(ProcessLookupError):
             os.kill(int(self.pid_file.read_text()), 0)
+
+    def test_sigterm_stops_recorder(self) -> None:
+        script = Path(record.__file__)
+        env = {**os.environ, "RECORDER_STUB_MODE": "hang", "RECORDER_STUB_PID": str(self.pid_file)}
+        child = subprocess.Popen(
+            [sys.executable, "-B", str(script), *(f"{k}={v}" for k, v in self.args.items())],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        deadline = time.monotonic() + 10
+        while not self.pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)
+        child.send_signal(signal.SIGTERM)
+        _, stderr = child.communicate(timeout=10)
+        self.assertEqual(child.returncode, 128 + signal.SIGTERM, stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(self.pid_file.read_text()), 0)
+        self.assertFalse(self.output.exists())
 
     def test_nonzero_exit_does_not_publish(self) -> None:
         status, stdout, stderr = self.invoke("nonzero")
