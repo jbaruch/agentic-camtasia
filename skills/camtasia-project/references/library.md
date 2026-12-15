@@ -180,8 +180,8 @@ launch. The probe entries were removed afterwards.
 
 ### Build a `.libzip` archive
 
-For a single asset, Camtasia Mac 2027.0.2 exports a ZIP with no directory
-entries. It holds the `<name>.asset/` files and a root `Packages.json`:
+Camtasia Mac 2027.0.2 exports selected assets as a ZIP with no directory
+entries. Each `<name>.asset/` sits at the root beside a root `Packages.json`:
 
 ```json
 {
@@ -191,13 +191,14 @@ entries. It holds the `<name>.asset/` files and a root `Packages.json`:
 }
 ```
 
-From a staging directory holding `NAME.asset/` and that file, run
-`zip -X -D -r OUT.libzip NAME.asset Packages.json` with an `OUT.libzip` path
-that does not exist yet, so that no stale members survive from an earlier run.
-Camtasia's own importer accepted an archive built this way from a
-`bundles.py asset` output and extracted it byte for byte. Multi-asset and
-whole-Library layouts remain as described in the
-[historical record](#whole-library-archives-and-isolated-re-import).
+Stage the `.asset/` directories and that file in a new directory. For a
+whole Library, keep its folders, for example `Folder/NAME.asset`. Then run
+`zip -X -D -r OUT.libzip ENTRY... Packages.json` from inside it, with an
+absolute `OUT.libzip` outside the staging directory that does not exist yet.
+That way no stale or nested members get in. Camtasia's own importer accepted
+agent-built archives with one asset, two assets, and two assets under a
+folder. It kept the folder and extracted every file byte for byte.
+[Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591) · [Addendum](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722676746)
 
 ### Drag outcomes and whole-Library removal
 
@@ -210,11 +211,12 @@ maps to a move or a copy was not checked. With the editor stopped:
 - Several entries: move each with `mv -n`. Refuse a set that contains both an
   entry and one of its ancestors, because moving the ancestor carries the
   descendant along.
-- Whole Library: `mv -n` the agent-owned Library folder out of
-  `User Libraries/` to a holding path. Camtasia's loader reads only
-  `User Libraries/`, so the Library leaves its list. This is reversible. To
-  delete it permanently, remove the held folder afterwards with
-  `rm -rf "${HELD:?}"`.
+- Whole Library: choose a new holding path `HELD` outside
+  `User Libraries/` and refuse it if `[[ -e "$HELD" || -L "$HELD" ]]`. Run
+  `mv -n "$LIB" "$HELD"`, then confirm that `$LIB` is gone and `$HELD` holds the
+  moved Library. Camtasia's loader reads only `User Libraries/`, so the
+  Library leaves its list. This is reversible. To delete it permanently,
+  remove exactly that confirmed path with `rm -rf "${HELD:?}"`.
 
 ## Pending Library probes
 

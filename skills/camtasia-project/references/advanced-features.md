@@ -1451,8 +1451,9 @@ identifier with their suffixes unchanged, and set `Id` in `templateInfo.json`
 to it. Camtasia's own `TemplateManager`,
 called from a test program that loaded the editor framework, then listed the
 copied template beside the installed ones. To export one, run
-`zip -X -D -r OUT.camtemplate .` inside the template folder, with an
-`OUT.camtemplate` path that does not exist yet. Camtasia's own
+`zip -X -D -r OUT.camtemplate .` inside the template folder, with an absolute
+`OUT.camtemplate` path outside that folder that does not exist yet, so that
+the archive never contains itself or an earlier export. Camtasia's own
 `exportInstalledTemplateWithId:` wrote a flat ZIP with no directory entries
 whose members matched the installed files byte for byte. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)
 Opening by path verifies project creation only.
