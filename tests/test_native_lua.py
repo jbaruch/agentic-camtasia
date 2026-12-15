@@ -1291,6 +1291,57 @@ class CommandTests(unittest.TestCase):
             code = native_lua.main(list(argv))
         return code, json.loads(out.getvalue() or err.getvalue())
 
+    def test_captions_preflight_checks_consent_for_every_style(self) -> None:
+        cases = (
+            ("granted", 0, "1\n"),
+            ("absent", 1, ""),
+            ("false", 0, "0\n"),
+        )
+        preference = ["defaults", "read", "com.techsmith.camtasia", "EnableAITranscription"]
+        for style, flags in (
+            ("default", ()),
+            ("block", ("--style", "block")),
+            ("scrolling", ("--style", "scrolling")),
+        ):
+            for state, returncode, stdout in cases:
+                with (
+                    self.subTest(style=style, consent=state),
+                    patch.object(
+                        native_lua.subprocess,
+                        "run",
+                        return_value=subprocess.CompletedProcess(preference, returncode, stdout),
+                    ) as defaults,
+                    patch.object(
+                        native_lua, "session", return_value=({"added": 1}, {"pid": 42})
+                    ) as session,
+                ):
+                    output = self.root / f"{style}-{state}.tscproj"
+                    code, report = self.run_main(
+                        "captions",
+                        str(self.project),
+                        "--clip-id",
+                        "4",
+                        "--output",
+                        str(output),
+                        *flags,
+                    )
+                    if state == "granted":
+                        self.assertEqual(code, 0, report)
+                        self.assertTrue(report["ok"])
+                        session.assert_called_once()
+                        self.assertTrue(output.exists())
+                    else:
+                        self.assertEqual(code, 1, report)
+                        self.assertFalse(report["ok"])
+                        self.assertIn(
+                            "defaults write com.techsmith.camtasia EnableAITranscription -bool YES",
+                            report["error"],
+                        )
+                        session.assert_not_called()
+                        self.assertFalse(output.exists())
+                    defaults.assert_called_once()
+                    self.assertEqual(defaults.call_args.args[0], preference)
+
     def structural_source(self, name: str, ident: int, kind: int) -> dict:
         path = self.root / name
         path.write_bytes(b"fixture source")
