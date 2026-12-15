@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.93.0 — 2026-12-14
+
+- docs(library): manage installed Libraries on disk (#187)
+
 ## 0.92.0 — 2026-12-14
 
 - feat(native): apply SmartFocus without the UI (#185)
