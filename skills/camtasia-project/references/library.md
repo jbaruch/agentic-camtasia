@@ -154,8 +154,8 @@ Camtasia's importer accepted an agent-built `.libzip`
      only after confirming the path is under `User Libraries/` and the
      `.asset/` directory holds a single `.assetproj`. Resources can be shared
      with other entries ([see above](#move-an-owned-asset-by-path)), so never
-     delete a shared container. Whole-Library deletion has no verified
-     procedure.
+     delete a shared container. To delete a whole Library, follow
+     [whole-Library removal](#drag-outcomes-and-whole-library-removal).
    - For collision-safe intake, check each destination as in
      [move by path](#move-an-owned-asset-by-path) and choose the first unused
      `Name(1)`, `Name(2)` suffix, matching the native convention.
@@ -180,9 +180,8 @@ launch. The probe entries were removed afterwards.
 
 ### Build a `.libzip` archive
 
-Camtasia Mac 2027.0.2 exports a ZIP with no directory entries. It holds the
-`<name>.asset/` directories at their Library-relative paths and a root
-`Packages.json`:
+For a single asset, Camtasia Mac 2027.0.2 exports a ZIP with no directory
+entries. It holds the `<name>.asset/` files and a root `Packages.json`:
 
 ```json
 {
@@ -192,23 +191,30 @@ Camtasia Mac 2027.0.2 exports a ZIP with no directory entries. It holds the
 }
 ```
 
-From a staging directory holding the asset directories and that file, run
-`zip -X -D -r OUT.libzip NAME.asset Packages.json`. Camtasia's own importer
-accepted an archive built this way from a `bundles.py asset` output and
-extracted it byte for byte.
+From a staging directory holding `NAME.asset/` and that file, run
+`zip -X -D -r OUT.libzip NAME.asset Packages.json` with an `OUT.libzip` path
+that does not exist yet, so that no stale members survive from an earlier run.
+Camtasia's own importer accepted an archive built this way from a
+`bundles.py asset` output and extracted it byte for byte. Multi-asset and
+whole-Library layouts remain as described in the
+[historical record](#whole-library-archives-and-isolated-re-import).
 
 ### Drag outcomes and whole-Library removal
 
-Drags in the Library panel are moves and copies of these directories. With
-the editor stopped:
+Reproduce the saved outcome of a drag with file operations. Camtasia's own
+`LibraryLoader` recognized each outcome below. Which modifier keys the panel
+maps to a move or a copy was not checked. With the editor stopped:
 
-- Moving to the root or another folder: `mv -n` the `.asset/` directory.
-- Option-drag copy: `ditto` to the first unused `Name(1)` destination.
-- Multiple selection: one `mv -n` with every selected entry, applied once
-  when both an ancestor and its descendant are selected.
-- Whole-Library removal: `mv -n` the Library folder out of `User Libraries/`
-  to a holding path, which is reversible, or delete it after confirming that
-  it is agent-owned.
+- Move to the root or another folder: `mv -n` the `.asset/` directory.
+- Copy: `ditto` to the first unused `Name(1)` destination.
+- Several entries: move each with `mv -n`. Refuse a set that contains both an
+  entry and one of its ancestors, because moving the ancestor carries the
+  descendant along.
+- Whole Library: `mv -n` the agent-owned Library folder out of
+  `User Libraries/` to a holding path. Camtasia's loader reads only
+  `User Libraries/`, so the Library leaves its list. This is reversible. To
+  delete it permanently, remove the held folder afterwards with
+  `rm -rf "${HELD:?}"`.
 
 ## Pending Library probes
 

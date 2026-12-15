@@ -1443,14 +1443,18 @@ The UI-based package probe is historical evidence. On this Camtasia Mac
 2027.0.2 host, each of the 12 installed templates is a folder under
 `~/Library/Application Support/TechSmith/Camtasia/Templates/` named by the
 `Id` in its `templateInfo.json`, with `<Id>.tsctemplate`,
-`<Id>_Template_Preview.png` and companions. To install a template, copy a
-complete folder with that layout there with the editor stopped, keeping the
-folder name, file stems and `Id` equal. Camtasia's own `TemplateManager`,
+`<Id>_Template_Preview.png` and companions. To install a template with the
+editor stopped, choose an unused identifier (for example from `uuidgen`,
+lowercased) whose folder does not exist yet. Copy the complete template there,
+rename `<old>.tsctemplate` and `<old>_Template_Preview.png` to use the new
+identifier with their suffixes unchanged, and set `Id` in `templateInfo.json`
+to it. Camtasia's own `TemplateManager`,
 called from a test program that loaded the editor framework, then listed the
 copied template beside the installed ones. To export one, run
-`zip -X -D -r OUT.camtemplate .` inside the template folder: Camtasia's own
-`exportInstalledTemplateWithId:` wrote the same flat ZIP, and its members
-matched the installed files byte for byte. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)
+`zip -X -D -r OUT.camtemplate .` inside the template folder, with an
+`OUT.camtemplate` path that does not exist yet. Camtasia's own
+`exportInstalledTemplateWithId:` wrote a flat ZIP with no directory entries
+whose members matched the installed files byte for byte. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)
 Opening by path verifies project creation only.
 The recorded specimen used Camtasia Mac 2026.2.4, format 10.
 
