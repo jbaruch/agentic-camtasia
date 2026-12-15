@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.92.0 — 2026-12-14
+
+- feat(native): apply SmartFocus without the UI (#185)
+
 ## 0.91.0 — 2026-12-14
 
 - docs(native): record verified Lua permission bootstrap (#183)
