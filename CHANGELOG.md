@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.95.0 — 2026-12-15
+
+- docs(plan): rank the remaining backlog and close the Library family (#195)
+- fix(record): render the recorded cursor in captures (#196)
+
 ## 0.94.0 — 2026-12-15
 
 - docs(plan): mark linked audio recordings verified (#189)
