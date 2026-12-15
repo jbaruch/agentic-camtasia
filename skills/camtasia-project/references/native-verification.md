@@ -127,6 +127,24 @@ from a disposable project. Check whether AppleScript document inspection and
 Lua readback return or time out. Compare with the headless export result.
 Preserve the backup and record any unresolved prompt.
 
+## License status
+
+Agents never refresh, reset or deactivate a Camtasia license. Camtasia Mac
+2027.0.2 checks its license lease on every editor launch and renews it when it
+is due, so `open -a` is the refresh. Read the status without secrets:
+
+```bash
+defaults read com.techsmith.camtasia userHasActivatedWithSubscription
+LOG="$HOME/Library/Application Support/TechSmith/Camtasia/License/TSCLicensing-Info.log"
+grep -aoE 'License Lease will expire in [0-9]+ hours|ShouldRefreshLease Leases are not expired' "$LOG" | tail -2
+```
+
+`1`, together with a lease line from the latest launch, means the editor is
+activated. Report any other result to the operator with these two lines only.
+Never print `.lic` files, the full logs or account details. The 2026-12-14
+probe found the refresh check (`LeaseRefreshChecker`, 168-hour interval) in
+the launch log, and the operator chose this route over a forced refresh.
+
 ## Native adapter procedure
 
 Resolve `{camtasia_skill_root}` to the loaded skill's absolute directory.
