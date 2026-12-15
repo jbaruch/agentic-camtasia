@@ -1701,6 +1701,7 @@ class CommandTests(unittest.TestCase):
                 "1",
             ),
             "hold": ("hold", "--track", "1", "--hold-track", "2", "--at", "0", "--duration", "1"),
+            "smartfocus": ("smartfocus", "--clip-id", "4", "--duration", "1"),
             "split": ("split", "--clip-id", "4", "--at", "1/2"),
             "trim": ("trim", "--clip-id", "4", "--end", "1/2"),
             "stretch": ("stretch", "--clip-id", "4", "--factor", "2"),

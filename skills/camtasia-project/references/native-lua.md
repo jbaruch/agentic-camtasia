@@ -314,6 +314,15 @@ the saved JSON for each edit.
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
 
+## SmartFocus
+
+Run `smartfocus PROJECT --clip-id ID --duration SECONDS --output CANDIDATE` on a
+top-level `ScreenVMFile`. It calls `Camtasia.applySmartFocus(m, seconds)`, which
+adds one zoom interval ending at the focus point Camtasia finds in the
+recording's cursor data. Success reports `savedFocus` with the saved `scale0`
+keyframes; a save without a zoom fails. Native record:
+[PR #185](https://github.com/jbaruch/agentic-camtasia/pull/185#issuecomment-7718632730). See [animations](animations.md#smartfocus).
+
 ## Frame hold
 
 Run `hold PROJECT --track N --at S --duration S --hold-track M --output CANDIDATE`.
