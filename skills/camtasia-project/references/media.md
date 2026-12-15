@@ -71,7 +71,10 @@ Operational failures exit 1 with diagnostics on stderr. These include refused
 inputs, an unavailable recorder, a protocol step that fails or times out, a
 nonzero recorder exit, or missing or invalid output. Invalid CLI usage exits 2.
 The helper may report missing click and keyboard metadata during a successful
-capture.
+capture. `native_lua.py import` places a silent recording as a `ScreenVMFile`
+and a `--system-audio` recording as a linked `UnifiedMedia`, as for recordings
+from Camtasia Recorder. The helper writes frames only when the region changes,
+so a silent recording of a static region can be shorter than `--seconds`.
 
 The script captures whatever is visible in the region and requires macOS
 Screen Recording permission for the launching app. Cursor events are absent
