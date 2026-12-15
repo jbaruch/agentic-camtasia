@@ -90,12 +90,10 @@ def run_recorder(command: list[str], seconds: float) -> int:
         finally:
             try:
                 if child.poll() is None:
-                    child.terminate()
-                    try:
-                        child.wait(timeout=TERMINATE_TIMEOUT)
-                    except subprocess.TimeoutExpired:
-                        child.kill()
-                        child.wait(timeout=TERMINATE_TIMEOUT)
+                    # A failed take is discarded, so kill outright: SIGKILL cannot be
+                    # ignored, and a later SIGTERM here cannot skip a fallback.
+                    child.kill()
+                    child.wait(timeout=TERMINATE_TIMEOUT)
             finally:
                 for pipe in (child.stdin, child.stdout):
                     try:

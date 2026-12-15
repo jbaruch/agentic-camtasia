@@ -121,6 +121,10 @@ class RecordTests(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
+        assert child.stderr is not None
+        self.addCleanup(self.kill_stub)
+        self.addCleanup(child.stderr.close)
+        self.addCleanup(child.kill)
         deadline = time.monotonic() + 10
         while not self.pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -131,6 +135,12 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(int(self.pid_file.read_text()), 0)
         self.assertFalse(self.output.exists())
+
+    def kill_stub(self) -> None:
+        try:
+            os.kill(int(self.pid_file.read_text()), signal.SIGKILL)
+        except (FileNotFoundError, ProcessLookupError):
+            return
 
     def test_nonzero_exit_does_not_publish(self) -> None:
         status, stdout, stderr = self.invoke("nonzero")
