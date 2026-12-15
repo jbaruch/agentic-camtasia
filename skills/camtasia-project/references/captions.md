@@ -1323,7 +1323,7 @@ under the exact-build profile and zero native compatibility errors.
 Box reflow and explicit font fitting have separate
 [native output checks](#dynamic-caption-box-reflow-and-explicit-fitting).
 [Outline placement](#dynamic-caption-outline-placement) has separate output
-checks. The native auto-fit and no-wrap flags have no rendered effect on block captions; fit with explicit width and font size instead.
+checks. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; fit with explicit width and font size instead.
 
 ## Dynamic-caption line spacing
 
@@ -1433,9 +1433,9 @@ to the wrapped 240×160 control. These retained flags do not establish automatic
 fitting or a working no-wrap option for this block-caption specimen. Choose an
 explicit font size and inspect the rendered text; do not infer those behaviors
 from saved flags. Other fonts, arbitrary text and box sizes need their own output
-check. The native auto-fit and no-wrap flags have no rendered effect on block captions; see the 2027.0.2 result below.
+check. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; see the result below.
 
-**Verified on 2027.0.2.** On Camtasia Mac 2027.0.2 (build 2027.147), a disposable synthetic block specimen rendered at 960×540 through CLExporter with decoded-frame measurement. The automatic-fit values `resizeText` and `resizeCallout` survived save/reopen and rendered frame-identically; both clipped the size-96 glyphs in a 600×40 box, while a size-32 control fit each sentence. For no-wrap, `word-wrap` 0 rendered identically to wrap on, both as the bare value from the earlier probe and as a typed double descriptor with `defaultValue` 0 in a 240×220 box. The Lua `display:doubleParam("word-wrap")` accessor returned an invalid parameter object, so no Lua edit was saved. Use the explicit route: set width with `annotations.py set`, set font size with `captions.py set-display`, and paginate. Do not treat saved `resize-behavior` or `word-wrap` values as fit or no-wrap.
+**Verified on 2027.0.2.** On Camtasia Mac 2027.0.2 (build 2027.147), a disposable synthetic block specimen rendered at 960×540 through CLExporter with decoded-frame measurement. The automatic-fit values `resizeText` and `resizeCallout` survived save/reopen and rendered frame-identically; both clipped the size-96 glyphs in a 600×40 box, while a size-32 control fit each sentence. For no-wrap in a 240×220 box, typed double descriptors with `defaultValue` 1 and 0 rendered frame-identically to bare `1`. Separately, the earlier 2027.0.2 bare-`0` probe showed no visible change at width 240, and the historical frame-identical bare-`0` comparison used 240×160. The Lua `display:doubleParam("word-wrap")` accessor returned an invalid parameter object, so no Lua edit was saved. Editor frames were not compared, and other fonts, text and box sizes were not tested. Use the explicit route: set width with `skills/camtasia-project/scripts/annotations.py set`, set font size with `skills/camtasia-project/scripts/captions.py set-display`, and paginate. Do not treat saved `resize-behavior` or `word-wrap` values as fit or no-wrap.
 
 Fifteen four-second exports cover 1,800 decoded frames. Ten complete RGB/PCM
 pairs match across the two flag counterexamples, native UI/helper parity,
@@ -1516,7 +1516,7 @@ adds unlocked child-lane metadata on reopen. Bundled media, source words/clocks,
 reset data and protected originals remain unchanged. Five saved root/Group
 candidates each have eight raw upstream schema errors, zero corrected errors
 and zero native compatibility errors under the exact-build profile. Remaining
-rich-style/RTF work stays pending. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
+rich-style/RTF work stays pending. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; use explicit width and font size.
 
 ## Dynamic-caption underline and strikethrough
 
@@ -1565,7 +1565,7 @@ a blocked preview/window path and a font-layout wait. The preserved input opened
 unchanged after recovering only that editor, and subsequent Group renders passed.
 This does not establish a cause or permanent stability fix; use the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
-Other rich-style operations and RTF forms remain completion tasks. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
+Other rich-style operations and RTF forms remain completion tasks. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; use explicit width and font size.
 
 ## Dynamic-caption bold and italic
 
@@ -1602,4 +1602,4 @@ waits. Its byte-identical preserved input later opened after recovering only
 that editor and first saving/closing a native empty project. This single
 successful startup sequence establishes no root cause or permanent fix. Follow
 the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
-Other rich-style/RTF operations remain completion tasks. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
+Other rich-style/RTF operations remain completion tasks. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; use explicit width and font size.
