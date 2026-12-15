@@ -1,6 +1,6 @@
 ---
 name: camtasia-project
-description: Inspect, create, edit, package, or validate Camtasia .cmproj and .tscproj projects. Use for timeline cuts, source relinking, portable bundles, source-file manifests, physical font handoffs, zooms, effects, annotations, captions, audio, groups, hotspots, quizzes, or project JSON repairs.
+description: Inspect, create, edit, package, or validate Camtasia .cmproj and .tscproj projects. Use for timeline cuts, source relinking, portable bundles, source-file manifests, physical font handoffs, zooms, effects, annotations, captions, audio, groups, hotspots, quizzes, or project JSON repairs, or to record a fresh screen-region TREC without the UI.
 ---
 
 # Camtasia Project
@@ -17,6 +17,11 @@ Use `python3 -B` for helpers and task scripts that import their modules.
 
 ## Step 1 — Inspect the project
 
+If the request only records a screen region and names no project, run
+`python3 -B "{camtasia_skill_root}/scripts/record.py"` as described in
+[media](references/media.md#record-a-screen-region), confirm that its JSON
+reports `ok: true`, and finish here.
+
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/project.py" inspect "<project.cmproj-or-file.tscproj>"
 ```
@@ -26,7 +31,7 @@ Stdout includes `sha256`, `formatVersion`, `authoringClient`, `tracks`,
 hash as the edit baseline. Read [the format map](references/project-format.md) and only the
 relevant sections of [the feature map](references/features.md).
 For captions or source transcription, also read [captions](references/captions.md).
-For recording streams, color conversion, or portable/source-file closure checks, read [media](references/media.md).
+For screen-region capture, recording streams, color conversion, or portable/source-file closure checks, read [media](references/media.md).
 For Lottie image dependencies or explicit PNG embedding, read [Lottie images](references/lottie-images.md).
 For SVG image references or explicit PNG embedding, read [SVG images](references/svg-images.md).
 For physical font files or licensed font handoffs, read [font resources](references/font-resources.md).
