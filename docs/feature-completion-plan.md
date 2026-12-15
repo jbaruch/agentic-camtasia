@@ -26,7 +26,6 @@ original IDs and the verified parts of mixed operations.
 
 | Residual | Inventory IDs | Smallest non-UI probe |
 | --- | --- | --- |
-| Lua permission bootstrap | 12 | Write the script permission preference in a clean disposable profile and try one timed read-only `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
 | Licensing cache reset or refresh | 13 | Inspect the bundled licensing support tool for a documented noninteractive status command with no license-state change. |
 | New TREC recordings with event data | 22 | Inspect bundled Recorder CLI options for unattended capture. If exposed, render and inspect event data from one short scratch TREC. |
 | First-host transcription consent | 33 | Run one timed `native_lua.py captions` with known staged words on a fresh host. If blocked, use native recovery to identify the consent state. Only the operator gives consent. [Operator decision](../AGENTS.md#release-scope) |
@@ -88,7 +87,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
 | 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse; Library listing is UI-only. Operator accepted these as UI-only on 2026-12-13. | Build or unpack `.libzip` only on request. |
 | 9 | Template installation | 59 | Project creation from templates ships; the template list is UI-only. Operator accepted this as UI-only on 2026-12-13. | None. |
-| 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Operator or host actions outside agent work. | None. |
+| 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Operator or host actions outside agent work. | Lua permission done: the documented `defaults` writes enable Lua from a cleared state ([record](https://github.com/jbaruch/agentic-camtasia/pull/183#issuecomment-7718173368)). Licensing and new recordings stay operator actions. |
 | 11 | Transcription consent | 33 | Operator-only by policy; given on this host. | None. |
 
 ## Out of scope

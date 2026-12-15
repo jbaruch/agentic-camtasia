@@ -16,8 +16,10 @@ defaults write com.techsmith.camtasia CMACFSAgenticWorkflows -bool YES
 ```
 
 The verification host stored `ScriptExecutionPermission=2` after **Always
-Allow** and then ran scripts without per-script approval. The following write is
-a probe. Its effect on a fresh profile is unverified.
+Allow** and then ran scripts without per-script approval. Writing it is enough:
+with all three keys deleted, the three writes here enabled Lua on Camtasia Mac
+2027.0.2, and `native_lua.py readback` ran with no Script Execution Request
+([native record](https://github.com/jbaruch/agentic-camtasia/pull/183#issuecomment-7718173368)).
 
 ```bash
 defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2

@@ -1,6 +1,6 @@
 # Non-UI route inventory
 
-The 60 original IDs resolve to 46 routes, 10 residuals, and 4 out-of-scope entries. It traces commands and recorded
+The 60 original IDs resolve to 47 routes, 9 residuals, and 4 out-of-scope entries. It traces commands and recorded
 evidence for Camtasia Mac 2027.0.2. Run the linked helpers from
 `skills/camtasia-project/scripts/`. A **route** covers the stated outcome
 within its documented input bounds. A **residual** row has at least one
@@ -35,7 +35,7 @@ coverage. First-host transcription consent remains an operator action.
 | 9 | Start the matching build and clear other documents | route | Launch with `open -a APP` and run the read-only health preflight. If any unowned document is open, stop and record a residual. Close each owned leftover with `osascript native_lua.applescript discard-path PROJECT APP`, checking health after each close. Confirm the editor is empty with `osascript native_lua.applescript empty PROJECT APP`. [Serialized native work](../skills/camtasia-project/references/native-verification.md#serialized-native-work-and-stability) |
 | 10 | Inspect through app-scoped automation | route | Use `native_roundtrip.py`, `native_lua.py frame` and `export.py` for saved, loaded and rendered evidence. Modal diagnostics are tracked in row 3. [Project skill](../skills/camtasia-project/SKILL.md) |
 | 11 | Enable agentic workflows | route | Use `defaults write com.techsmith.camtasia` with `EnableAgenticWorkflows -bool YES` and `CMACFSAgenticWorkflows -bool YES`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
-| 12 | Bootstrap script execution permission | residual | On a clean disposable profile, write `ScriptExecutionPermission -int 2` to `com.techsmith.camtasia` and try one timed `native_lua.py readback`. [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) |
+| 12 | Bootstrap script execution permission | route | With the editor closed, write the three preferences in [Lua setup](../skills/camtasia-project/references/native-lua.md#enabling-it) (`ScriptExecutionPermission -int 2` and both agentic-workflow flags), then launch with `open -a`. Verified from a cleared state on 2027.0.2 ([record](https://github.com/jbaruch/agentic-camtasia/pull/183#issuecomment-7718173368)). |
 | 13 | Licensing cache reset or refresh | residual | `CamtasiaSupport.app` (the bundled licensing support tool) exposes no command-line options (probe 2026-12-13), so licensing status and refresh stay in its GUI. Operator action. |
 | 14 | Import media and recover after a stall | route | Import with `timeline.py add-source`/`place` or `native_lua.py import`; owned AutoSave snapshots are removed after save (#153, #157). A stall's recovery prompt is reported by `native_health.py`; recover by stopping the editor by PID, moving the owned snapshot aside and relaunching with `open -a`. [Dialog record](https://github.com/jbaruch/agentic-camtasia/pull/165#issuecomment-7687422121) · [Native recovery](../skills/camtasia-project/references/native-verification.md#serialized-native-work-and-stability) |
 | 15 | Activate the matching app | route | `open -a APP PROJECT` and verify the document with AppleScript `check`. [Document commands](../skills/camtasia-project/references/native-lua.md#document-commands) |
