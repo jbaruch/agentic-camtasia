@@ -123,7 +123,14 @@ asset directory kept its metadata after a rename.
 bytes and UUIDs and adds a `(1)` suffix on an occupied name, Import Zipped
 Library restores the archived files byte for byte, and Rename and Move To keep
 bytes and identities. The file commands below produce those same saved
-outcomes. Modifier and multi-selection drag outcomes remain unverified.
+outcomes.
+**Checked with Camtasia's own Library code on 2027.0.2:** a test program
+loaded the editor framework and called its `LibraryLoader`, `LibraryExporter`
+and `LibraryImporter`. After moving an asset to the Library root, copying it
+to `Name(1)`, moving two assets together, and moving a whole Library out of
+`User Libraries/`, the loader listed exactly the expected entries and Libraries.
+Camtasia's importer accepted an agent-built `.libzip`
+([format](#build-a-libzip-archive)). [Native record](EVIDENCE_URL)
 
 1. Stop the editor by PID through the native recovery procedure, or confirm it
    is not running.
@@ -171,18 +178,42 @@ nested and renamed ones. The live addition was registered only after the next
 launch. The probe entries were removed afterwards.
 [Native record](https://github.com/jbaruch/agentic-camtasia/pull/187#issuecomment-7721165755)
 
+### Build a `.libzip` archive
+
+Camtasia Mac 2027.0.2 exports a ZIP with no directory entries. It holds the
+`<name>.asset/` directories at their Library-relative paths and a root
+`Packages.json`:
+
+```json
+{
+  "LibraryVersion" : "4.0",
+  "Platform" : "Mac",
+  "CamtasiaVersion" : "2027.0.2"
+}
+```
+
+From a staging directory holding the asset directories and that file, run
+`zip -X -D -r OUT.libzip NAME.asset Packages.json`. Camtasia's own importer
+accepted an archive built this way from a `bundles.py asset` output and
+extracted it byte for byte.
+
+### Drag outcomes and whole-Library removal
+
+Drags in the Library panel are moves and copies of these directories. With
+the editor stopped:
+
+- Moving to the root or another folder: `mv -n` the `.asset/` directory.
+- Option-drag copy: `ditto` to the first unused `Name(1)` destination.
+- Multiple selection: one `mv -n` with every selected entry, applied once
+  when both an ancestor and its descendant are selected.
+- Whole-Library removal: `mv -n` the Library folder out of `User Libraries/`
+  to a holding path, which is reversible, or delete it after confirming that
+  it is agent-owned.
+
 ## Pending Library probes
 
-- **Archive export acceptance.** A `.libzip` built on disk follows the
-  [native layout](#whole-library-archives-and-isolated-re-import), but
-  Camtasia's own Import Zipped Library opens a dialog that agents never answer.
-  Its acceptance of an agent-built archive remains unverified. Agents unpack
-  archives themselves (see above).
-- **Drag gestures.** Root un-nesting by drag, modifier-copy and
-  multi-selection outcomes remain unverified.
-- **Selection and whole-Library deletion.** Which asset is selected in the
-  Library panel has no saved form, and deleting a whole Library has no
-  verified procedure.
+- **Selection.** Which asset is selected in the Library panel has no saved
+  form. Agents identify assets by path.
 
 ## Create and export an editable asset
 
