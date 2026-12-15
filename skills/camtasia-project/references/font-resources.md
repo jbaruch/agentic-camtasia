@@ -42,6 +42,18 @@ Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face
 from a search directory. The decoded callout frame matched the installed-face
 control. Verify the rendered appearance for the selected faces and styles.
 
+**Relocated Regular/Bold, verified on 2027.0.2 (2026-12-15).** A disposable
+dynamic-caption project with one Regular and one Bold display used Source Code
+Pro Regular and Bold (SIL OFL 1.1). It was bundled with `bundles.py`, staged
+with `font_resources.py` against the packed project's hash, and moved with its
+earlier paths unavailable. The relocated `--font-handoff` export matched an
+installed-face control pixel for pixel in all 120 decoded frames, for both
+weights (H stems 8 and 14 px), and two installed exports matched each other.
+A font-absent export differed (85–90% of aligned glyph masks), so substitution
+is detectable. Removing only the staged Bold file changed only the Bold word.
+The fixture used separate full-placeholder displays per weight; mixed weights
+inside one display were not tested.
+
 ## Target-editor verification
 
 Record the exact editor build, project hash and selected physical font hashes.
@@ -86,4 +98,5 @@ Restoring those paths retains every input hash. Direct and nested filesystem
 case aliases refuse without changing the input tree.
 Font Book's read-only validation passes both
 files. Installation, relocated activation and font-present native comparison
-remain pending; this observation does not complete native font portability.
+remained pending on that build; the 2027.0.2 relocated export result is under
+[Headless export](#headless-export).
