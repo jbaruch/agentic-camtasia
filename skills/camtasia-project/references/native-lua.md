@@ -218,13 +218,13 @@ refusals, and `edit` and `session` for reporting and candidate retention.
 ### Native timing target scope
 
 1. Limit this exception to `split`, `trim`, `stretch`, `ripple`, `audio-range`,
-   `hold`, `stitch` and `group` in `native_lua.py`
+   `hold`, `stitch`, `group` and `smartfocus` in `native_lua.py`
    on Camtasia Mac 2027.0.2 (build 2027.147). The native `Q1` probe could
    enumerate scene-0 tracks and their top-level media but found no Lua handle
    for an existing nested child. The smallest probe is to open a saved project
    with one populated group and attempt to obtain its existing child's media
    handle from the group exposed in `tracks[i].mediaVector`.
-2. For `split`, `trim` and `stretch`, resolve the clip ID across all scenes
+2. For `split`, `trim`, `stretch` and `smartfocus`, resolve the clip ID across all scenes
    and nested containers in the saved JSON. Refuse a missing or ambiguous ID,
    a nested clip, or a clip outside scene 0 before opening a candidate. Bind
    only the located scene-0 top-level clip through its verified lane, position,
@@ -257,6 +257,12 @@ refusals, and `edit` and `session` for reporting and candidate retention.
    ticks. A still image (`IMFile`) has a one-frame stream that Camtasia holds
    for the whole clip, so require only `mediaStart` 0. Native evidence:
    [PR #164](https://github.com/jbaruch/agentic-camtasia/pull/164).
+
+9. For `smartfocus`, the located clip must be a `ScreenVMFile`. Emit the
+   duration as an exact Lua ratio. After the save, find the recording by its
+   original lane, position and timing, since Camtasia can renumber IDs, and
+   require `scale0` keyframes that differ from the original's. Native evidence:
+   [PR #185](https://github.com/jbaruch/agentic-camtasia/pull/185#issuecomment-7718632730).
 
 ### Native timing evidence
 
@@ -313,6 +319,15 @@ the saved JSON for each edit.
 | `stretch --factor 3/2` | Start 1 s, duration 9 s, scalar `3/2` | 10.0 s, video and audio |
 
 [Foreman's native verification record](https://github.com/jbaruch/agentic-camtasia/pull/115#issuecomment-7662827241)
+
+## SmartFocus
+
+Run `smartfocus PROJECT --clip-id ID --duration SECONDS --output CANDIDATE` on a
+top-level `ScreenVMFile`. It calls `Camtasia.applySmartFocus(m, seconds)`, which
+adds one zoom interval ending at the focus point Camtasia finds in the
+recording's cursor data. Success reports `savedFocus` with the saved `scale0`
+keyframes; a save without a zoom fails. Native record:
+[PR #185](https://github.com/jbaruch/agentic-camtasia/pull/185#issuecomment-7718632730). See [animations](animations.md#smartfocus).
 
 ## Frame hold
 

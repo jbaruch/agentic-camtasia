@@ -1701,6 +1701,7 @@ class CommandTests(unittest.TestCase):
                 "1",
             ),
             "hold": ("hold", "--track", "1", "--hold-track", "2", "--at", "0", "--duration", "1"),
+            "smartfocus": ("smartfocus", "--clip-id", "4", "--duration", "1"),
             "split": ("split", "--clip-id", "4", "--at", "1/2"),
             "trim": ("trim", "--clip-id", "4", "--end", "1/2"),
             "stretch": ("stretch", "--clip-id", "4", "--factor", "2"),
@@ -3192,6 +3193,67 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report["autosaveRetained"], [owned])
         self.assertTrue((autosaves / owned).is_symlink())
         self.assertTrue(target.is_file())
+
+    def test_smartfocus_applies_native_zoom_and_reports_the_saved_interval(self) -> None:
+        old_zoom = {"time": 0, "duration": TICKS, "value": 1.25}
+        zoom = {"time": TICKS, "duration": 2 * TICKS, "value": 1.5}
+        output = self.root / "focus.tscproj"
+        (self.root / "rec.trec").touch()
+        # (existing keyframes, saved keyframes, saved ID, expected exit)
+        for existing, frames, saved_id, expected_code in (
+            ([], [zoom], 3, 0),
+            ([], [zoom], 9, 0),  # Camtasia renumbered the recording on save
+            ([], [], 3, 1),
+            ([old_zoom], [old_zoom], 3, 1),  # a pre-existing zoom is not new SmartFocus
+            ([old_zoom], [old_zoom, zoom], 3, 0),
+        ):
+            recording = saved_media(3, 0, 4 * TICKS, _type="ScreenVMFile", src=1)
+            recording["parameters"] = {"scale0": {"type": "double", "keyframes": existing}}
+            doc = document([recording]) | {"sourceBin": [{"id": 1, "src": "rec.trec"}]}
+            self.project.write_text(json.dumps(doc))
+
+            def save(path, body, saving, *_, recording=recording, frames=frames, saved_id=saved_id):
+                self.assertTrue(saving)
+                self.assertIn("Camtasia.applySmartFocus(m, 3 / 2)", body)
+                focused = recording | {
+                    "id": saved_id,
+                    "parameters": {"scale0": {"type": "double", "keyframes": frames}},
+                }
+                path.write_text(json.dumps(doc | {"timeline": document([focused])["timeline"]}))
+                return {"applied": True}, {"app": "x"}
+
+            with (
+                self.subTest(existing=len(existing), frames=len(frames), saved_id=saved_id),
+                patch.object(native_lua, "session", side_effect=save),
+            ):
+                code, report = self.run_main(
+                    "smartfocus", str(self.project), "--clip-id", "3", "--duration", "3/2",
+                    "--output", str(output),
+                )  # fmt: skip
+                self.assertEqual(code, expected_code, report)
+                if code:
+                    self.assertIn("gained no SmartFocus zoom", report["error"])
+                else:
+                    self.assertEqual(report["savedFocus"], frames)
+            output.unlink()
+
+    def test_smartfocus_refuses_other_media_and_nonpositive_durations(self) -> None:
+        for kind, duration, error in (
+            ("VMFile", "2", "screen recording"),
+            ("ScreenVMFile", "0", "must be positive"),
+            ("ScreenVMFile", "-1", "must be positive"),
+        ):
+            doc = document([saved_media(3, 0, 4 * TICKS, _type=kind, src=1)])
+            args = argparse.Namespace(clip_id=3, duration=duration)
+            with (
+                self.subTest(kind=kind, duration=duration),
+                self.assertRaisesRegex(ValueError, error),
+            ):
+                native_lua.smartfocus(doc, args)
+        nested = saved_media(3, 0, 4 * TICKS, _type="ScreenVMFile", src=1)
+        group = saved_media(5, 0, 4 * TICKS, _type="Group", tracks=[{"medias": [nested]}])
+        with self.assertRaisesRegex(ValueError, "outside the scene-0 top level"):
+            native_lua.smartfocus(document([group]), argparse.Namespace(clip_id=3, duration="2"))
 
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()

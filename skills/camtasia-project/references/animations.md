@@ -542,6 +542,20 @@ executes all 36 operations against these native controls.
 
 ## SmartFocus
 
+On Camtasia Mac 2027.0.2, apply SmartFocus without the UI:
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/native_lua.py" smartfocus "<project.tscproj>" --clip-id ID --duration SECONDS --output "<candidate.tscproj>"
+```
+
+The clip must be a top-level `ScreenVMFile`. Camtasia's
+`Camtasia.applySmartFocus` adds one typed zoom interval (scale, translation and
+`geometryCrop*`) lasting `--duration` seconds and ending at the focus point it
+finds in the recording. The zoom then holds. `savedFocus` reports the saved
+`scale0` keyframes. Render the candidate to check the framing:
+[native record](https://github.com/jbaruch/agentic-camtasia/pull/185#issuecomment-7718632730). The editor-UI specimens below remain the reference for
+automatic multi-interval analysis and SmartFocus at Time.
+
 SmartFocus is enabled for the demonstrated recorded `ScreenVMFile`, disabled
 for the ordinary MP4. A forty-second real TREC segment with cursor/click data
 produces two automatic zoom intervals. Translation, scale, and four
