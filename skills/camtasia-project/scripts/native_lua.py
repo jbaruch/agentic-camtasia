@@ -1849,7 +1849,7 @@ finish({{start = placed.start, duration = placed.duration,
 
 
 def smartfocus(doc: dict[str, Any], args: argparse.Namespace) -> str:
-    row = locate(doc, args.clip_id)
+    row = timing_target(doc, args.clip_id)
     if row["type"] != "ScreenVMFile":
         raise ValueError("smartfocus needs a top-level screen recording (ScreenVMFile)")
     duration = rational(args.duration)
@@ -1858,11 +1858,36 @@ def smartfocus(doc: dict[str, Any], args: argparse.Namespace) -> str:
     # Camtasia.applySmartFocus(media, seconds) adds one zoom interval of that length,
     # ending at the focus point it finds in the recording's cursor data.
     return clip_binding(row) + (
-        f"if not Camtasia.applySmartFocus(m, {float(duration)!r}) then\n"
+        f"if not Camtasia.applySmartFocus(m, {lua_ratio(duration, '--duration')}) then\n"
         "  error('Camtasia found no SmartFocus target in this recording', 0)\n"
         "end\n"
         "finish({applied = true})\n"
     )
+
+
+def scale_keyframes(clip: dict[str, Any]) -> list[Any]:
+    scale = clip.get("parameters", {}).get("scale0")
+    frames = scale.get("keyframes") if isinstance(scale, dict) else None
+    return frames if isinstance(frames, list) else []
+
+
+def saved_focus(
+    before: dict[str, Any], saved: dict[str, Any], clip_id: int, candidate: Path
+) -> list[dict[str, Any]]:
+    """Find the recording by its pre-save slot (IDs can change on save) and require new zoom."""
+    original = timing_target(before, clip_id)
+    slot = {key: original["media"][key] for key in ("start", "duration")}
+    matches = [
+        c["media"]
+        for c in top_clips(saved)
+        if (c["lane"], c["position"], c["type"])
+        == (original["lane"], original["position"], "ScreenVMFile")
+        and all(c["media"].get(key) == value for key, value in slot.items())
+    ]
+    frames = scale_keyframes(matches[0]) if len(matches) == 1 else []
+    if not frames or frames == scale_keyframes(original["media"]):
+        raise ValueError(f"Preserve {candidate}. The saved recording gained no SmartFocus zoom.")
+    return [{key: frame.get(key) for key in ("time", "duration", "value")} for frame in frames]
 
 
 def audio_split_target(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
@@ -2463,14 +2488,8 @@ def saved_candidate(
                 f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
             )
     if args.command == "smartfocus":
-        clip = next((c["media"] for c in top_clips(saved) if c["id"] == args.clip_id), None)
-        frames = (clip or {}).get("parameters", {}).get("scale0", {})
-        frames = frames.get("keyframes") if isinstance(frames, dict) else None
-        if not frames:
-            raise ValueError(f"Preserve {candidate}. The saved recording has no SmartFocus zoom.")
-        fields["savedFocus"] = [
-            {key: frame.get(key) for key in ("time", "duration", "value")} for frame in frames
-        ]
+        assert before is not None
+        fields["savedFocus"] = saved_focus(before, saved, args.clip_id, candidate)
     if args.command == "hold":
         timing_keys = ("start", "duration", "mediaStart")
         expected_hold = (
@@ -2599,7 +2618,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             body,
             args,
             doc
-            if name in (*CUT_OPS, *STRUCTURAL_OPS, "audio-range", "audio-split", "place", "hold")
+            if name
+            in (
+                *CUT_OPS,
+                *STRUCTURAL_OPS,
+                "audio-range",
+                "audio-split",
+                "place",
+                "hold",
+                "smartfocus",
+            )
             else None,
         )
         fields |= retire_autosaves(autosaves, Path(fields["candidate"]), fields["editor"])
