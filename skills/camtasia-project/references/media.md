@@ -77,8 +77,10 @@ from Camtasia Recorder. The helper writes frames only when the region changes,
 so a silent recording of a static region can be shorter than `--seconds`.
 
 The script captures whatever is visible in the region and requires macOS
-Screen Recording permission for the launching app. Cursor events are absent
-from the recording. CLRecorder2 writes temporary files under
+Screen Recording permission for the launching app. `record.py` corrects the
+region metadata so Camtasia renders the recorded cursor, verified on a
+1920×1080 1x display. A take with missing or mismatched region metadata fails
+before publication. CLRecorder2 writes temporary files under
 `$TMPDIR/TechSmithTemporaryFiles/recordings`. The script also stages the TREC
 in a temporary directory beside the destination and publishes it on success.
 

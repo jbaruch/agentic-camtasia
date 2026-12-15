@@ -4,22 +4,26 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 import json
 import math
 import os
 from pathlib import Path
 from selectors import DefaultSelector, EVENT_READ
 import signal
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
+from typing import BinaryIO
 
 DEFAULT_APP = Path("/Applications/Camtasia.app")
 RECORDER = Path("Contents/Resources/CLRecorder2")
 STEP_TIMEOUT = 15.0
 TERMINATE_TIMEOUT = 2.0
 OUTPUT_TAIL = 2000
+REGION_STREAM = bytes.fromhex("2b7b6af67a1f11e283d00017f200be7f")
 ACTIVE: list[subprocess.Popen[bytes]] = []
 
 
@@ -110,6 +114,58 @@ def run_recorder(command: list[str], seconds: float) -> int:
         raise ValueError(f"{step}: {exc}") from exc
 
 
+def boxes(stream: BinaryIO, start: int, end: int) -> Iterator[tuple[bytes, int, int]]:
+    while start < end:
+        stream.seek(start)
+        header = stream.read(8) if end - start >= 8 else b""
+        if len(header) != 8:
+            raise ValueError("output: recorder metadata has a truncated box header")
+        size, kind = struct.unpack(">I4s", header)
+        header_size = 8
+        if size == 1:
+            extended = stream.read(8) if end - start >= 16 else b""
+            if len(extended) != 8:
+                raise ValueError("output: recorder metadata has a truncated extended box header")
+            size = int.from_bytes(extended, "big")
+            header_size = 16
+        elif size == 0:
+            size = end - start
+        if not header_size <= size <= end - start:
+            raise ValueError("output: recorder metadata has an invalid box size")
+        yield kind, start + header_size, start + size
+        start += size
+
+
+def correct_recording_region(
+    stream: BinaryIO, size: int, x: int, y: int, width: int, height: int
+) -> None:
+    for kind, start, end in boxes(stream, 0, size):
+        if kind != b"TSCM":
+            continue
+        for child_kind, payload, child_end in boxes(stream, start, end):
+            if child_kind != b"DATA" or child_end - payload != 48:
+                continue
+            data = stream.read(48)
+            if data[:16] != REGION_STREAM:
+                continue
+            record_size, left, top, stored_x, _, stored_width, stored_height = struct.unpack_from(
+                "<I6i", data, 20
+            )
+            if (record_size, left, top, stored_x, stored_width, stored_height) == (
+                24,
+                0,
+                0,
+                x,
+                width,
+                height,
+            ):
+                # The renderer compares the region and cursor in top-left coordinates.
+                stream.seek(payload + 36)
+                stream.write(struct.pack("<i", y))
+                return
+    raise ValueError("output: recorder metadata has no recording region matching the request")
+
+
 def record(
     output: Path, region: str, seconds: float, fps: int, system_audio: bool, editor_app: Path
 ) -> dict[str, object]:
@@ -126,6 +182,8 @@ def record(
         raise ValueError("specify --region as four integers X,Y,W,H") from exc
     if width <= 0 or height <= 0:
         raise ValueError("set region width and height to positive integers")
+    if not -(2**31) <= y < 2**31:
+        raise ValueError("set the region Y coordinate to a signed 32-bit integer")
     if not math.isfinite(seconds) or seconds <= 0:
         raise ValueError("set --seconds to a finite positive number")
     if fps <= 0:
@@ -152,11 +210,14 @@ def record(
         status = run_recorder(command, seconds)
         if not staged.is_file():
             raise ValueError("output: recorder produced no TREC")
-        with staged.open("rb") as stream:
+        with staged.open("r+b") as stream:
             header = stream.read(8)
             size = os.fstat(stream.fileno()).st_size
-        if header[4:] != b"ftyp":
-            raise ValueError("output: recorder did not produce a TREC starting with an ftyp box")
+            if header[4:] != b"ftyp":
+                raise ValueError(
+                    "output: recorder did not produce a TREC starting with an ftyp box"
+                )
+            correct_recording_region(stream, size, x, y, width, height)
         try:
             os.link(staged, output)
         except FileExistsError as exc:

@@ -78,6 +78,9 @@
   - The Library panel's selection is not an agent input; agents name assets by path.
   - Licensing relies on the editor's launch-time lease refresh; a licensing prompt goes to the operator. Agents never force a refresh, reset or deactivation.
 
+- On 2026-12-15, the recording-region metadata correction closed inventory row
+  22. Camtasia renders recorded cursor events in fresh `record.py` captures.
+
 ## Temporary review scope
 
 - The operator requested on 2026-11-05: "skip claude reivews for now (out of quota)".
