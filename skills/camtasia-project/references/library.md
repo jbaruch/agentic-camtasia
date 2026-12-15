@@ -116,8 +116,9 @@ editor starts. For an asset without metadata it writes `<stem>.info.json`
 `.assetproj`. An entry added while the editor runs is registered only at the
 next launch.
 
-**Verified on 2027.0.2:** installing an agent-built asset in a new Library,
-installing one in a nested folder, and renaming an installed asset directory.
+**Verified on 2027.0.2:** Camtasia wrote metadata for an agent-built asset
+installed in a new Library and for one in a nested folder, and an installed
+asset directory kept its metadata after a rename.
 **Reproduced from historical native records (Mac 2026.2.4):** Copy To keeps
 bytes and UUIDs and adds a `(1)` suffix on an occupied name, Import Zipped
 Library restores the archived files byte for byte, and Rename and Move To keep
@@ -142,18 +143,21 @@ outcomes. Modifier and multi-selection drag outcomes remain unverified.
      destination. For a whole-Library export the destination is a new Library
      folder named after the archive, as native import does.
    - Rename or move with `mv -n` to a full destination path.
-   - Delete with `rm -rf "${PATH_TO_ENTRY:?}"` only after confirming the path
-     is under `User Libraries/` and the `.asset/` directory holds a single
-     `.assetproj`. Resources can be shared with other entries
-     ([see above](#move-an-owned-asset-by-path)), so never delete a shared
-     container.
+   - Delete a single agent-owned asset with `rm -rf "${PATH_TO_ENTRY:?}"`
+     only after confirming the path is under `User Libraries/` and the
+     `.asset/` directory holds a single `.assetproj`. Resources can be shared
+     with other entries ([see above](#move-an-owned-asset-by-path)), so never
+     delete a shared container. Whole-Library deletion has no verified
+     procedure.
    - For collision-safe intake, check each destination as in
      [move by path](#move-an-owned-asset-by-path) and choose the first unused
      `Name(1)`, `Name(2)` suffix, matching the native convention.
 4. Launch the editor with `open -a` and wait for it to settle.
-5. Confirm each new or moved agent-built asset now has its `.info.json` and
-   `.thumb.png`. A missing pair means Camtasia did not register the entry.
-   An archived asset already carries both files, as after native import.
+5. For each newly installed agent-built asset that had neither file before
+   launch, confirm Camtasia wrote its `.info.json` and `.thumb.png`. A missing
+   pair means Camtasia did not register the entry. Renamed or moved assets
+   keep their existing metadata, and archived assets arrive with both files,
+   so this check does not apply to them.
 
 Identify an entry by its parent path and item type, not its display name or
 UI selection. Insert from the installed path with
@@ -176,6 +180,9 @@ launch. The probe entries were removed afterwards.
   archives themselves (see above).
 - **Drag gestures.** Root un-nesting by drag, modifier-copy and
   multi-selection outcomes remain unverified.
+- **Selection and whole-Library deletion.** Which asset is selected in the
+  Library panel has no saved form, and deleting a whole Library has no
+  verified procedure.
 
 ## Create and export an editable asset
 

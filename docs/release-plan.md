@@ -33,7 +33,7 @@ JSON authoring stays shipped and its player behavior is unverifiable.
 ## UI-only residuals
 
 Camtasia's import of agent-built Library archives, Library drag outcomes,
-template list registration,
+selection and whole-Library deletion, template installation,
 licensing, transcription consent and new TREC recordings
 stay pending outside the 1.0 gate unless a non-UI route is verified. Smart
 Player/web export, format conversion and Rev/Zoom integrations are out of scope

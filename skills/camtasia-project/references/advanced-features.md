@@ -1444,9 +1444,8 @@ The UI-based package probe is historical evidence. On this Camtasia Mac
 `~/Library/Application Support/TechSmith/Camtasia/Templates/` named by the
 `Id` in its `templateInfo.json`, with `<Id>.tsctemplate`,
 `<Id>_Template_Preview.png` and companions. Copying a complete folder with
-that layout there is the inferred installation step. Camtasia reads its
-template list only when that UI opens and left no file trace for a copied
-folder ([probe](https://github.com/jbaruch/agentic-camtasia/pull/187#issuecomment-7721165755)),
+that layout there is an inferred, unverified installation step. A launch
+left no metadata or log change for a copied folder ([probe](https://github.com/jbaruch/agentic-camtasia/pull/187#issuecomment-7721165755)),
 so template installation remains a residual. Opening
 by path verifies project creation only. Local package export uses a ZIP of
 the documented layout. Native package export remains a residual.
