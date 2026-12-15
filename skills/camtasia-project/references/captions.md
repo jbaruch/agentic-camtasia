@@ -71,12 +71,13 @@ the [native run evidence](https://github.com/jbaruch/agentic-camtasia/pull/127#i
 Use a saved disposable project with a linked A/V clip and follow the
 [native preflight and recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
-Before the first `captions` operation that calls `addDynamicCaptions` on a
-host, Camtasia may show a one-time **Enable audio transcription** consent
-modal for on-device Whisper.cpp. It blocks automation. The agent must not
-answer it; the operator gives consent once per host. Until consent is given,
-`captions` may time out with an unknown outcome. Do not infer whether the
-native operation completed; follow the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
+`native_lua.py captions` checks the host's on-device transcription consent
+before contacting Camtasia. This applies to the default style, `block`, and
+`scrolling`. If consent is missing or false, the command exits with an error
+before creating a candidate. Only the operator gives consent by running
+`defaults write com.techsmith.camtasia EnableAITranscription -bool YES`
+themselves. If a native operation times out after preflight, follow the
+[native recovery procedure](native-verification.md#serialized-native-work-and-stability).
 
 1. Run `native_lua.py captions` with the scene-0 A/V clip ID, `--style block`
    or `--style scrolling`, and a new sibling `.tscproj` output. Inspect the

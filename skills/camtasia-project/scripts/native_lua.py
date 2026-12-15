@@ -113,6 +113,7 @@ AUTOSAVE_FILENAME = re.compile(
     r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}-([1-9][0-9]*)-[0-9a-fA-F]+\.tscproj"
 )
 PREFERENCES = "com.techsmith.camtasia"
+TRANSCRIPTION_CONSENT_KEY = "EnableAITranscription"
 WORKFLOW_KEYS = ("EnableAgenticWorkflows", "CMACFSAgenticWorkflows")
 CONSTRUCTORS = {
     "effect": ("effectLibrary.visualEffectNames", "Effect"),
@@ -2612,6 +2613,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     elif name in EDIT_OPS:
         require_valid_project(doc, target.parent)
         body = EDIT_OPS[name](doc, args)
+        if name == "captions":
+            consent = subprocess.run(
+                ["defaults", "read", PREFERENCES, TRANSCRIPTION_CONSENT_KEY],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if consent.returncode or consent.stdout.strip() != "1":
+                raise ValueError(
+                    "Camtasia on-device transcription consent is required. "
+                    f"The operator must run `defaults write {PREFERENCES} "
+                    f"{TRANSCRIPTION_CONSENT_KEY} -bool YES` themselves."
+                )
         autosaves = autosave_names()
         fields = edit(
             path,

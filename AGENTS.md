@@ -44,8 +44,9 @@
   bundle. User projects are excluded.
 - Camtasia asks once per host for on-device transcription consent before dynamic
   captions run. Agents never answer that modal. Only the operator gives consent.
-  If `captions` times out, check for the modal through the native recovery
-  procedure and ask the operator.
+- On 2026-12-14 the operator required `native_lua.py captions` to read the
+  transcription consent preference and stop before contacting Camtasia if consent
+  is missing or false. The operator runs the command shown in the error.
 - On 2026-12-13 the operator authorized `native_lua.py library-insert` and
   `native_lua.py import` to remove the AutoSave crash-recovery snapshot their
   own sessions create when inserting a media-backed asset or importing media.
