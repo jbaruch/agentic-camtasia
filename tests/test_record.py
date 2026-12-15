@@ -121,13 +121,16 @@ class RecordTests(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
-        self.addCleanup(self.kill_stub)
+        assert child.stderr is not None
+        stderr_pipe = child.stderr
 
-        def reap_wrapper() -> None:
+        def stop_processes() -> None:
             child.kill()
-            child.communicate()
+            child.wait(timeout=10)
+            self.kill_stub()
+            stderr_pipe.close()
 
-        self.addCleanup(reap_wrapper)
+        self.addCleanup(stop_processes)
         deadline = time.monotonic() + 10
         while not self.pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
