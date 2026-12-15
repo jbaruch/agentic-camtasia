@@ -129,21 +129,14 @@ Preserve the backup and record any unresolved prompt.
 
 ## License status
 
-Agents never refresh, reset or deactivate a Camtasia license. Camtasia Mac
-2027.0.2 checks its license lease on every editor launch and renews it when it
-is due, so `open -a` is the refresh. Read the status without secrets:
-
-```bash
-defaults read com.techsmith.camtasia userHasActivatedWithSubscription
-LOG="$HOME/Library/Application Support/TechSmith/Camtasia/License/TSCLicensing-Info.log"
-grep -aoE 'License Lease will expire in [0-9]+ hours|ShouldRefreshLease Leases are not expired' "$LOG" | tail -2
-```
-
-`1`, together with a lease line from the latest launch, means the editor is
-activated. Report any other result to the operator with these two lines only.
-Never print `.lic` files, the full logs or account details. The 2026-12-14
-probe found the refresh check (`LeaseRefreshChecker`, 168-hour interval) in
-the launch log, and the operator chose this route over a forced refresh.
+Agents never refresh, reset or deactivate a Camtasia license and never read
+license files or logs. Camtasia Mac 2027.0.2 checks its license lease on every
+editor launch and renews it when it is due, so `open -a` is the refresh. A
+licensing prompt in the editor is reported by the
+[health preflight](#blocking-document-prompts) like any other blocking dialog
+(a lapsed-license prompt itself has not been observed). Stop and ask the
+operator. The operator chose this route
+over a forced refresh on 2026-12-14.
 
 ## Native adapter procedure
 

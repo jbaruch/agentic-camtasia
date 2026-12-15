@@ -76,7 +76,7 @@
 - On 2026-12-14 the operator decided the last UI-only rows:
   - Fresh captures ship through `record.py` without recorded cursor events, which stay a residual under investigation.
   - The Library panel's selection is not an agent input; agents name assets by path.
-  - Licensing relies on the editor's launch-time lease refresh plus a read-only status check. Agents never force a refresh, reset or deactivation.
+  - Licensing relies on the editor's launch-time lease refresh; a licensing prompt goes to the operator. Agents never force a refresh, reset or deactivation.
 
 ## Temporary review scope
 
