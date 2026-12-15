@@ -81,6 +81,8 @@
 - On 2026-12-15, the recording-region metadata correction closed inventory row
   22. Camtasia renders recorded cursor events in fresh `record.py` captures.
 
+- On 2026-12-15, a 2027.0.2 CLExporter probe of a block dynamic caption showed that the auto-fit (`resize-behavior`) and wrap (`word-wrap`) options did not change rendering; captions fit through explicit width, font size and pagination, which closes backlog rank 2.
+
 ## Temporary review scope
 
 - The operator requested on 2026-11-05: "skip claude reivews for now (out of quota)".

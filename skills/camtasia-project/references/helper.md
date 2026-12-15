@@ -647,8 +647,7 @@ this annotation route. Set an explicit font size through the
 [dynamic display route](#caption-json-editing), for example
 `{"schema_version":1,"rich":{"fontSize":32}}`. Native output verifies box-driven
 wrapping, page capacity and explicit fitting, including a selected Group child.
-The measured block-caption controls leave auto-fit and no-wrap flags ineffective;
-inspect complete rendered text and active-word highlights after changing layout.
+In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; fit with explicit width and font size, then inspect complete rendered text and active-word highlights after changing layout.
 
 Dynamic captions use this definition route for
 [native line spacing](captions.md#dynamic-caption-line-spacing), for example
