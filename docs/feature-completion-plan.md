@@ -64,6 +64,27 @@ The 2027.0.2 Lua surface has no Library, archive, template, caption importer,
 media clear/replace, placeholder conversion or Group bounds API; the inventory
 rows record the probes.
 
+## Backlog triage (2026-12-15)
+
+The 2026-12-13 ranking below is complete. The remaining items, ranked by
+usefulness to someone making screen-recording tutorials, most useful first:
+
+| Rank | Item | Tracking | Closing criterion |
+| --- | --- | --- | --- |
+| 1 | Recorded cursor events in fresh captures | Row 22 | A `record.py` capture with the pointer in the region renders a cursor after import, reopen and MP4 export, or a bounded probe records why it cannot. |
+| 2 | Automatic caption fit and disabled wrapping | #5 | On one constrained block, each native option changes decoded lines, bounds or clipping after save and reopen, compared with the explicit width and font-size route. |
+| 3 | Relocated Regular/Bold caption fonts | #12 | A relocated project with a staged Regular/Bold pair exports matching the intended-face control, and a font-absent control detects substitution. |
+| 4 | Effects on further owners | #2 | One named effect, parameter and owner a tutorial needs renders and preserves source clocks and audio. |
+| 5 | Quick Properties and themes | #6, #7 | One named theme-bound edit on an animated template reopens and renders with its bindings intact. |
+| 6 | Other caption rich-style and RTF forms | #5 | One named specimen and edit preserves unrelated runs, timing and word bindings after reopen and export. |
+| 7 | Behaviors on further owners | #3 | One named phase, control and owner renders through its span and preserves unrelated phases. |
+| 8 | Matte owners and intensity points | #8 | One named owner, or a 2027 saved point-form specimen, renders the intended mask after reopen. |
+| 9 | Annotation controls and non-solid fill | #4 | A 2027 saved non-solid preset renders non-solid, and the helper output matches it. |
+
+The Library family (#14) is complete for the agreed path-based scope. Rows 4–9
+are open-ended in the table below; their closing criteria name the evidence
+that completes each. Work proceeds in rank order.
+
 ## Backlog triage (2026-12-13)
 
 Ranked by usefulness to an agent producing a local MP4, most useful first.
@@ -141,7 +162,7 @@ independent style preservation and native root/Group reopen output.
 | Pending | Staged source-bundle packing with explicit selection, independent media copies, companion preservation and native relocation ships in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0; native font-present activation/recovery, complete font closure, internal/installation resources and other transport guarantees remain pending. | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12), [media](../skills/camtasia-project/references/media.md), [Lottie](../skills/camtasia-project/references/lottie.md), [SVG](../skills/camtasia-project/references/svg-images.md). |
 | Out of scope | Rev/Zoom/cloud integrations, excluded on 2026-12-12. The local-MP4 Rev import, populated Effects tab and saved-project rerender verified on 2026.2.5 in 0.62.0 stay as historical evidence. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
 | Deferred | Audiate and Snagit companion handoffs. Operator deferred both on 2026-11-07; skip this work for 1.0. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
-| Pending | Installed Library create, rename, copy, move, single-asset delete and archive intake are on-disk operations; Camtasia writes metadata for newly installed agent-built assets at launch. Archive import, drag outcomes and whole-Library removal were checked against Camtasia's own Library code. Panel selection is not an agent input (operator decision 2026-12-14). | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
+| Done | Installed Library create, rename, copy, move, single-asset delete and archive intake are on-disk operations; Camtasia writes metadata for newly installed agent-built assets at launch. Archive import, drag outcomes and whole-Library removal were checked against Camtasia's own Library code. Panel selection is not an agent input (operator decision 2026-12-14). | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
 
 ## Caption completion tasks
 
