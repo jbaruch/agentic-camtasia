@@ -130,7 +130,7 @@ and `LibraryImporter`. After moving an asset to the Library root, copying it
 to `Name(1)`, moving two assets together, and moving a whole Library out of
 `User Libraries/`, the loader listed exactly the expected entries and Libraries.
 Camtasia's importer accepted an agent-built `.libzip`
-([format](#build-a-libzip-archive)). [Native record](EVIDENCE_URL)
+([format](#build-a-libzip-archive)). [Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)
 
 1. Stop the editor by PID through the native recovery procedure, or confirm it
    is not running.

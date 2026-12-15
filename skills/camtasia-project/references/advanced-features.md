@@ -1450,7 +1450,7 @@ called from a test program that loaded the editor framework, then listed the
 copied template beside the installed ones. To export one, run
 `zip -X -D -r OUT.camtemplate .` inside the template folder: Camtasia's own
 `exportInstalledTemplateWithId:` wrote the same flat ZIP, and its members
-matched the installed files byte for byte. [Native record](EVIDENCE_URL)
+matched the installed files byte for byte. [Native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)
 Opening by path verifies project creation only.
 The recorded specimen used Camtasia Mac 2026.2.4, format 10.
 
