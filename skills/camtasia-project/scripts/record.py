@@ -20,6 +20,7 @@ RECORDER = Path("Contents/Resources/CLRecorder2")
 STEP_TIMEOUT = 15.0
 TERMINATE_TIMEOUT = 2.0
 OUTPUT_TAIL = 2000
+ACTIVE: list[subprocess.Popen[bytes]] = []
 
 
 def wait_for_output(
@@ -62,6 +63,7 @@ def run_recorder(command: list[str], seconds: float) -> int:
     seen = bytearray()
     try:
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        ACTIVE.append(child)
         assert child.stdin is not None and child.stdout is not None
         try:
             with DefaultSelector() as selector:
@@ -90,11 +92,11 @@ def run_recorder(command: list[str], seconds: float) -> int:
         finally:
             try:
                 if child.poll() is None:
-                    # A failed take is discarded, so kill outright: SIGKILL cannot be
-                    # ignored, and a later SIGTERM here cannot skip a fallback.
+                    # A failed take is discarded, so kill outright; SIGKILL cannot be ignored.
                     child.kill()
                     child.wait(timeout=TERMINATE_TIMEOUT)
             finally:
+                ACTIVE.remove(child)
                 for pipe in (child.stdin, child.stdout):
                     try:
                         pipe.close()
@@ -172,6 +174,15 @@ def record(
     }
 
 
+def stop_on_signal(signum: int, frame: object) -> None:
+    # Kill CLRecorder2 here, so a SIGTERM arriving at any point, including during
+    # cleanup, never leaves it capturing the screen.
+    for child in ACTIVE:
+        if child.poll() is None:
+            child.kill()
+    sys.exit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -181,8 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--system-audio", action="store_true")
     parser.add_argument("--editor-app", type=Path, default=DEFAULT_APP)
     args = parser.parse_args(argv)
-    # Run the cleanup that stops CLRecorder2 when a wrapper or timeout sends SIGTERM.
-    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
+    signal.signal(signal.SIGTERM, stop_on_signal)
     try:
         result = record(
             args.output, args.region, args.seconds, args.fps, args.system_audio, args.editor_app

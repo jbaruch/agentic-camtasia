@@ -121,10 +121,13 @@ class RecordTests(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
-        assert child.stderr is not None
         self.addCleanup(self.kill_stub)
-        self.addCleanup(child.stderr.close)
-        self.addCleanup(child.kill)
+
+        def reap_wrapper() -> None:
+            child.kill()
+            child.communicate()
+
+        self.addCleanup(reap_wrapper)
         deadline = time.monotonic() + 10
         while not self.pid_file.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -135,6 +138,17 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(int(self.pid_file.read_text()), 0)
         self.assertFalse(self.output.exists())
+
+    def test_signal_handler_kills_active_recorder(self) -> None:
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(sleeper.wait)
+        self.addCleanup(sleeper.kill)
+        record.ACTIVE.append(sleeper)
+        self.addCleanup(record.ACTIVE.clear)
+        with self.assertRaises(SystemExit) as raised:
+            record.stop_on_signal(signal.SIGTERM, None)
+        self.assertEqual(raised.exception.code, 128 + signal.SIGTERM)
+        self.assertEqual(sleeper.wait(timeout=5), -signal.SIGKILL)
 
     def kill_stub(self) -> None:
         try:
