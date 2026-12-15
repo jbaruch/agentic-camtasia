@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.94.0 — 2026-12-15
+
+- docs(plan): mark linked audio recordings verified (#189)
+- docs(library): close archive, drag and template rows natively (#190)
+- feat(record): record a screen region without the UI (#191)
+- feat(captions): stop early when transcription consent is missing (#192)
+- docs(inventory): close licensing, consent and selection rows (#193)
+
 ## 0.93.0 — 2026-12-14
 
 - docs(library): manage installed Libraries on disk (#187)
