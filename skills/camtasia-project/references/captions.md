@@ -1323,8 +1323,7 @@ under the exact-build profile and zero native compatibility errors.
 Box reflow and explicit font fitting have separate
 [native output checks](#dynamic-caption-box-reflow-and-explicit-fitting).
 [Outline placement](#dynamic-caption-outline-placement) has separate output
-checks. Automatic fitting and disabling wrapping remain unfinished; saved values
-alone do not establish those controls' rendered behavior.
+checks. The native auto-fit and no-wrap flags have no rendered effect on block captions; fit with explicit width and font size instead.
 
 ## Dynamic-caption line spacing
 
@@ -1434,7 +1433,9 @@ to the wrapped 240×160 control. These retained flags do not establish automatic
 fitting or a working no-wrap option for this block-caption specimen. Choose an
 explicit font size and inspect the rendered text; do not infer those behaviors
 from saved flags. Other fonts, arbitrary text and box sizes need their own output
-check. Automatic fitting and disabling wrapping remain completion tasks.
+check. The native auto-fit and no-wrap flags have no rendered effect on block captions; see the 2027.0.2 result below.
+
+**Verified on 2027.0.2.** On Camtasia Mac 2027.0.2 (build 2027.147), a disposable synthetic block specimen rendered at 960×540 through CLExporter with decoded-frame measurement. The automatic-fit values `resizeText` and `resizeCallout` survived save/reopen and rendered frame-identically; both clipped the size-96 glyphs in a 600×40 box, while a size-32 control fit each sentence. For no-wrap, `word-wrap` 0 rendered identically to wrap on, both as the bare value from the earlier probe and as a typed double descriptor with `defaultValue` 0 in a 240×220 box. The Lua `display:doubleParam("word-wrap")` accessor returned an invalid parameter object, so no Lua edit was saved. Use the explicit route: set width with `annotations.py set`, set font size with `captions.py set-display`, and paginate. Do not treat saved `resize-behavior` or `word-wrap` values as fit or no-wrap.
 
 Fifteen four-second exports cover 1,800 decoded frames. Ten complete RGB/PCM
 pairs match across the two flag counterexamples, native UI/helper parity,
@@ -1515,7 +1516,7 @@ adds unlocked child-lane metadata on reopen. Bundled media, source words/clocks,
 reset data and protected originals remain unchanged. Five saved root/Group
 candidates each have eight raw upstream schema errors, zero corrected errors
 and zero native compatibility errors under the exact-build profile. Remaining
-rich-style/RTF work, automatic fitting and disabling wrapping stay pending.
+rich-style/RTF work stays pending. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
 
 ## Dynamic-caption underline and strikethrough
 
@@ -1564,8 +1565,7 @@ a blocked preview/window path and a font-layout wait. The preserved input opened
 unchanged after recovering only that editor, and subsequent Group renders passed.
 This does not establish a cause or permanent stability fix; use the
 [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
-Other rich-style operations and RTF forms, automatic fitting and disabling
-wrapping remain completion tasks.
+Other rich-style operations and RTF forms remain completion tasks. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
 
 ## Dynamic-caption bold and italic
 
@@ -1602,5 +1602,4 @@ waits. Its byte-identical preserved input later opened after recovering only
 that editor and first saving/closing a native empty project. This single
 successful startup sequence establishes no root cause or permanent fix. Follow
 the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
-Other rich-style/RTF operations, automatic fitting and disabling wrapping remain
-completion tasks.
+Other rich-style/RTF operations remain completion tasks. The native auto-fit and no-wrap flags have no rendered effect on block captions; use explicit width and font size.
