@@ -116,33 +116,44 @@ editor starts. For an asset without metadata it writes `<stem>.info.json`
 `.assetproj`. An entry added while the editor runs is registered only at the
 next launch.
 
-The historical native Library commands above changed only these files:
-Rename and Move To keep bytes and identities, Copy To an occupied name adds a
-`(1)` suffix, and Import Zipped Library recreates the archived folders.
-Reproduce them on disk:
+**Verified on 2027.0.2:** installing an agent-built asset in a new Library,
+installing one in a nested folder, and renaming an installed asset directory.
+**Reproduced from historical native records (Mac 2026.2.4):** Copy To keeps
+bytes and UUIDs and adds a `(1)` suffix on an occupied name, Import Zipped
+Library restores the archived files byte for byte, and Rename and Move To keep
+bytes and identities. The file commands below produce those same saved
+outcomes. Modifier and multi-selection drag outcomes remain unverified.
 
 1. Stop the editor by PID through the native recovery procedure, or confirm it
    is not running.
-2. Act only on Libraries, folders and assets the agent created or the user
-   named. Leave `Default`, vendor Libraries and other user content untouched.
-3. Perform the operation with plain file commands:
+2. Act only on Libraries, folders and assets under `User Libraries/` that the
+   agent created or the user named. Leave `Default`, vendor Libraries and other
+   user content untouched.
+3. Perform the operation with plain file commands. Never merge into or
+   overwrite an existing entry:
    - Create a Library or folder with `mkdir`.
    - Install an asset by copying a whole `.asset/` directory from
      [`bundles.py asset`](#create-and-export-an-editable-asset). For
      direct media, first place it in a project with `timeline.py add-source`
      and `place`, then build the asset.
-   - Unpack an archive with `ditto -x -k ARCHIVE.libzip DEST`, then remove
-     `DEST/Packages.json`. DEST is the receiving folder for an asset archive,
-     or a new Library folder named after the archive for a whole-Library
-     export, as native import does.
-   - Rename or move with `mv -n` to a full destination path. Delete with
-     `rm -rf "${PATH_TO_ENTRY:?}"`.
-   - For collision-safe intake, check the destination as in
+   - Unpack an archive into a new empty staging directory outside the Library
+     with `ditto -x -k ARCHIVE.libzip STAGE`, remove `STAGE/Packages.json`,
+     and inspect the members. Then move each top-level entry to an unused
+     destination. For a whole-Library export the destination is a new Library
+     folder named after the archive, as native import does.
+   - Rename or move with `mv -n` to a full destination path.
+   - Delete with `rm -rf "${PATH_TO_ENTRY:?}"` only after confirming the path
+     is under `User Libraries/` and the `.asset/` directory holds a single
+     `.assetproj`. Resources can be shared with other entries
+     ([see above](#move-an-owned-asset-by-path)), so never delete a shared
+     container.
+   - For collision-safe intake, check each destination as in
      [move by path](#move-an-owned-asset-by-path) and choose the first unused
      `Name(1)`, `Name(2)` suffix, matching the native convention.
 4. Launch the editor with `open -a` and wait for it to settle.
-5. Confirm each new or moved asset now has its `.info.json` and `.thumb.png`.
-   A missing pair means Camtasia did not register the entry.
+5. Confirm each new or moved agent-built asset now has its `.info.json` and
+   `.thumb.png`. A missing pair means Camtasia did not register the entry.
+   An archived asset already carries both files, as after native import.
 
 Identify an entry by its parent path and item type, not its display name or
 UI selection. Insert from the installed path with
@@ -154,6 +165,7 @@ the editor ran, and renamed the first. Each launch-time scan wrote
 `.info.json` and `.thumb.png` for the entries present at launch, including the
 nested and renamed ones. The live addition was registered only after the next
 launch. The probe entries were removed afterwards.
+[Native record](https://github.com/jbaruch/agentic-camtasia/pull/187#issuecomment-7721165755)
 
 ## Pending Library probes
 
@@ -162,8 +174,8 @@ launch. The probe entries were removed afterwards.
   Camtasia's own Import Zipped Library opens a dialog that agents never answer.
   Its acceptance of an agent-built archive remains unverified. Agents unpack
   archives themselves (see above).
-- **Drag gestures.** Modifier and multi-selection gestures are UI input with no
-  saved outcome beyond the moves and copies above.
+- **Drag gestures.** Root un-nesting by drag, modifier-copy and
+  multi-selection outcomes remain unverified.
 
 ## Create and export an editable asset
 

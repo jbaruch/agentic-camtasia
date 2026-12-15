@@ -1439,14 +1439,15 @@ and inspect new output before delivering a graded project.
 
 ## Template package roundtrip
 
-The UI-based package probe is historical evidence. Installed templates are
-folders named by their `Id` under
-`~/Library/Application Support/TechSmith/Camtasia/Templates/`, each holding
-`templateInfo.json`, `<Id>.tsctemplate`, `<Id>_Template_Preview.png` and the
-companions. To install, copy a complete template folder there with the editor
-stopped, keeping the folder name, file stems and `templateInfo.json` `Id`
-equal. Camtasia reads its template list only when that UI opens and leaves no
-file trace, so whether the list shows the copy remains a residual. Opening
+The UI-based package probe is historical evidence. On this Camtasia Mac
+2027.0.2 host, each of the 12 installed templates is a folder under
+`~/Library/Application Support/TechSmith/Camtasia/Templates/` named by the
+`Id` in its `templateInfo.json`, with `<Id>.tsctemplate`,
+`<Id>_Template_Preview.png` and companions. Copying a complete folder with
+that layout there is the inferred installation step. Camtasia reads its
+template list only when that UI opens and left no file trace for a copied
+folder ([probe](https://github.com/jbaruch/agentic-camtasia/pull/187#issuecomment-7721165755)),
+so template installation remains a residual. Opening
 by path verifies project creation only. Local package export uses a ZIP of
 the documented layout. Native package export remains a residual.
 The recorded specimen used Camtasia Mac 2026.2.4, format 10.
