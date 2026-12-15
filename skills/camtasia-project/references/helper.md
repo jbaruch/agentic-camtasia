@@ -291,10 +291,10 @@ python3 -B "{camtasia_skill_root}/scripts/native_lua.py" frame "<project>" --tim
 Use Camtasia Mac 2027.0.2 (build 2027.147, project format 10.0) on macOS
 as the sole editor with agentic workflows enabled and no open
 documents. Follow the [native Lua setup](native-lua.md#enabling-it).
-`defaults write com.techsmith.camtasia ScriptExecutionPermission -int 2` is
-a probe based on the value observed after **Always Allow**. Its effect on a
-fresh profile is unverified. If a **Script Execution Request** appears, stop
-and record a residual. The agent must neither click the request nor ask someone
+Its three `defaults` writes, including
+`ScriptExecutionPermission -int 2`, enable Lua from a cleared state without a
+Script Execution Request; that section records the evidence. If a **Script
+Execution Request** appears anyway, stop and record a residual. The agent must neither click the request nor ask someone
 to click it. The operator may independently enable **Always allow script execution**
 once as initial setup. Edit commands save and validate a new candidate. Pass a
 `.tscproj` file and choose a new `.tscproj` beside it. Read IDs again
