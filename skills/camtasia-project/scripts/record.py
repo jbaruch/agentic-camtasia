@@ -119,19 +119,25 @@ def boxes(stream: BinaryIO, start: int, end: int) -> Iterator[tuple[bytes, int, 
         stream.seek(start)
         header = stream.read(8) if end - start >= 8 else b""
         if len(header) != 8:
-            raise ValueError("output: recorder metadata has a truncated box header")
+            raise ValueError(
+                "output: recorder metadata has a truncated box header; record again, and report the Camtasia build if it recurs"
+            )
         size, kind = struct.unpack(">I4s", header)
         header_size = 8
         if size == 1:
             extended = stream.read(8) if end - start >= 16 else b""
             if len(extended) != 8:
-                raise ValueError("output: recorder metadata has a truncated extended box header")
+                raise ValueError(
+                    "output: recorder metadata has a truncated extended box header; record again, and report the Camtasia build if it recurs"
+                )
             size = int.from_bytes(extended, "big")
             header_size = 16
         elif size == 0:
             size = end - start
         if not header_size <= size <= end - start:
-            raise ValueError("output: recorder metadata has an invalid box size")
+            raise ValueError(
+                "output: recorder metadata has an invalid box size; record again, and report the Camtasia build if it recurs"
+            )
         yield kind, start + header_size, start + size
         start += size
 
@@ -163,7 +169,10 @@ def correct_recording_region(
                 stream.seek(payload + 36)
                 stream.write(struct.pack("<i", y))
                 return
-    raise ValueError("output: recorder metadata has no recording region matching the request")
+    raise ValueError(
+        f"output: recorder metadata has no recording region matching the requested "
+        f"{x},{y},{width},{height}; record again with a region inside the display"
+    )
 
 
 def record(
@@ -264,7 +273,8 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "ok": False,
                     "error": str(exc),
-                    "action": "Check the recording settings and macOS Screen Recording permission.",
+                    "action": "Fix the reported problem and record again. If the recorder stalls "
+                    "or exits early, check macOS Screen Recording permission.",
                 }
             ),
             file=sys.stderr,

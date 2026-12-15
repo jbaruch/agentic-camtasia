@@ -74,7 +74,7 @@
   implemented now rather than on request.
 
 - On 2026-12-14 the operator decided the last UI-only rows:
-  - Fresh captures ship through `record.py` without recorded cursor events, which stay a residual under investigation.
+  - Fresh captures ship through `record.py`; recorded cursor events were then a residual, closed on 2026-12-15 (below).
   - The Library panel's selection is not an agent input; agents name assets by path.
   - Licensing relies on the editor's launch-time lease refresh; a licensing prompt goes to the operator. Agents never force a refresh, reset or deactivation.
 
