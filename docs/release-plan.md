@@ -32,7 +32,8 @@ JSON authoring stays shipped and its player behavior is unverifiable.
 
 ## UI-only residuals
 
-Library drag gestures, template packages, licensing, and new TREC recordings
+Camtasia's import of agent-built Library archives, template list registration,
+licensing, transcription consent and new TREC recordings
 stay pending outside the 1.0 gate unless a non-UI route is verified. Smart
 Player/web export, format conversion and Rev/Zoom integrations are out of scope
 as of 2026-12-12. The completion plan tracks each operation and its smallest probe. [UI-only residuals and probes](feature-completion-plan.md#ui-only-residuals)

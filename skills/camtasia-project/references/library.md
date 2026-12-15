@@ -105,16 +105,65 @@ remain separate from this path-based edit.
    for the expected picture and any audio. For an across-volume move, remove
    the source copy only after these checks pass.
 
-Whether the running Library browser lists the moved entry without a relaunch
-remains unverified (Q8).
+## Manage installed Libraries on disk
+
+Camtasia Mac 2027.0.2 stores each user Library as a folder under
+`~/Library/Application Support/TechSmith/Camtasia/Library/User Libraries/`.
+Folders inside a Library are plain directories, and each asset is a
+`<name>.asset/` directory. Camtasia registers what it finds there when the
+editor starts. For an asset without metadata it writes `<stem>.info.json`
+(new `Asset Id`, type, size and dimensions) and `<stem>.thumb.png` beside the
+`.assetproj`. An entry added while the editor runs is registered only at the
+next launch.
+
+The historical native Library commands above changed only these files:
+Rename and Move To keep bytes and identities, Copy To an occupied name adds a
+`(1)` suffix, and Import Zipped Library recreates the archived folders.
+Reproduce them on disk:
+
+1. Stop the editor by PID through the native recovery procedure, or confirm it
+   is not running.
+2. Act only on Libraries, folders and assets the agent created or the user
+   named. Leave `Default`, vendor Libraries and other user content untouched.
+3. Perform the operation with plain file commands:
+   - Create a Library or folder with `mkdir`.
+   - Install an asset by copying a whole `.asset/` directory from
+     [`bundles.py asset`](#create-and-export-an-editable-asset). For
+     direct media, first place it in a project with `timeline.py add-source`
+     and `place`, then build the asset.
+   - Unpack an archive with `ditto -x -k ARCHIVE.libzip DEST`, then remove
+     `DEST/Packages.json`. DEST is the receiving folder for an asset archive,
+     or a new Library folder named after the archive for a whole-Library
+     export, as native import does.
+   - Rename or move with `mv -n` to a full destination path. Delete with
+     `rm -rf "${PATH_TO_ENTRY:?}"`.
+   - For collision-safe intake, check the destination as in
+     [move by path](#move-an-owned-asset-by-path) and choose the first unused
+     `Name(1)`, `Name(2)` suffix, matching the native convention.
+4. Launch the editor with `open -a` and wait for it to settle.
+5. Confirm each new or moved asset now has its `.info.json` and `.thumb.png`.
+   A missing pair means Camtasia did not register the entry.
+
+Identify an entry by its parent path and item type, not its display name or
+UI selection. Insert from the installed path with
+[`native_lua.py library-insert`](#insert-a-staged-asset-by-path).
+
+The foreman's probe on Camtasia Mac 2027.0.2 (build 2027.147) installed a
+callout asset in a new Library, then a second one in a nested folder while
+the editor ran, and renamed the first. Each launch-time scan wrote
+`.info.json` and `.thumb.png` for the entries present at launch, including the
+nested and renamed ones. The live addition was registered only after the next
+launch. The probe entries were removed afterwards.
 
 ## Pending Library probes
 
-- **Drag gestures.** Modifier and multi-selection gestures remain pending.
-- **Asset lifecycle.** Live Library listing after staging remains unverified.
-  Compare read-only listing results for one staged asset before and after an
-  editor restart. For archive intake, test one uniquely named `.libzip` and
-  inspect its companions and IDs.
+- **Archive export acceptance.** A `.libzip` built on disk follows the
+  [native layout](#whole-library-archives-and-isolated-re-import), but
+  Camtasia's own Import Zipped Library opens a dialog that agents never answer.
+  Its acceptance of an agent-built archive remains unverified. Agents unpack
+  archives themselves (see above).
+- **Drag gestures.** Modifier and multi-selection gestures are UI input with no
+  saved outcome beyond the moves and copies above.
 
 ## Create and export an editable asset
 
