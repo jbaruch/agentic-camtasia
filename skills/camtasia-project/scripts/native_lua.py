@@ -24,6 +24,7 @@ native_lua.py group PROJECT --track N --start SECONDS --duration SECONDS
 native_lua.py import PROJECT --media PATH --track N --at SECONDS [--duration SECONDS]
     --output CANDIDATE
 native_lua.py library-insert PROJECT --asset PATH --track N --at SECONDS --output CANDIDATE
+native_lua.py smartfocus PROJECT --clip-id ID --duration SECONDS --output CANDIDATE
 native_lua.py readback PROJECT
 native_lua.py inventory PROJECT
 native_lua.py frame PROJECT --time SECONDS --output PNG [--width W --height H]
@@ -1847,6 +1848,23 @@ finish({{start = placed.start, duration = placed.duration,
     )
 
 
+def smartfocus(doc: dict[str, Any], args: argparse.Namespace) -> str:
+    row = locate(doc, args.clip_id)
+    if row["type"] != "ScreenVMFile":
+        raise ValueError("smartfocus needs a top-level screen recording (ScreenVMFile)")
+    duration = rational(args.duration)
+    if duration <= 0:
+        raise ValueError("--duration must be positive")
+    # Camtasia.applySmartFocus(media, seconds) adds one zoom interval of that length,
+    # ending at the focus point it finds in the recording's cursor data.
+    return clip_binding(row) + (
+        f"if not Camtasia.applySmartFocus(m, {float(duration)!r}) then\n"
+        "  error('Camtasia found no SmartFocus target in this recording', 0)\n"
+        "end\n"
+        "finish({applied = true})\n"
+    )
+
+
 def audio_split_target(doc: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     tracks = single_scene_lanes(doc, "audio-split")
     if not 1 <= args.track <= len(tracks):
@@ -2444,6 +2462,15 @@ def saved_candidate(
             raise ValueError(
                 f"Preserve {candidate}. The saved Library Group timing does not match Lua readback."
             )
+    if args.command == "smartfocus":
+        clip = next((c["media"] for c in top_clips(saved) if c["id"] == args.clip_id), None)
+        frames = (clip or {}).get("parameters", {}).get("scale0", {})
+        frames = frames.get("keyframes") if isinstance(frames, dict) else None
+        if not frames:
+            raise ValueError(f"Preserve {candidate}. The saved recording has no SmartFocus zoom.")
+        fields["savedFocus"] = [
+            {key: frame.get(key) for key in ("time", "duration", "value")} for frame in frames
+        ]
     if args.command == "hold":
         timing_keys = ("start", "duration", "mediaStart")
         expected_hold = (
@@ -2542,6 +2569,7 @@ EDIT_OPS = {
     "audio-split": audio_split,
     "place": place,
     "hold": hold,
+    "smartfocus": smartfocus,
     **CUT_OPS,
 }
 READ_OPS = {"readback": readback, "inventory": inventory, "frame": frame}
@@ -2604,6 +2632,7 @@ def main(argv: list[str] | None = None) -> int:
         "hold",
         "library-insert",
         "place",
+        "smartfocus",
         *READ_OPS,
     ):
         command = commands.add_parser(name)
@@ -2613,8 +2642,10 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
         if name in ("construct", "donor", "frame", "library-insert") or name in EDIT_OPS:
             command.add_argument("--output", type=Path, required=True)
-        if name in ("construct", "captions", "split", "trim", "stretch"):
+        if name in ("construct", "captions", "split", "trim", "stretch", "smartfocus"):
             command.add_argument("--clip-id", type=int, required=True)
+        if name == "smartfocus":
+            command.add_argument("--duration", required=True)
         if name in ("construct", "donor"):
             kind = command.add_mutually_exclusive_group(required=True)
             for op in DONOR_KINDS if name == "donor" else DONOR_KINDS[:-1]:

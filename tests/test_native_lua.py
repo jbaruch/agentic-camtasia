@@ -3193,6 +3193,53 @@ class CommandTests(unittest.TestCase):
         self.assertTrue((autosaves / owned).is_symlink())
         self.assertTrue(target.is_file())
 
+    def test_smartfocus_applies_native_zoom_and_reports_the_saved_interval(self) -> None:
+        recording = saved_media(3, 0, 4 * TICKS, _type="ScreenVMFile", src=1)
+        doc = document([recording]) | {"sourceBin": [{"id": 1, "src": "rec.trec"}]}
+        (self.root / "rec.trec").touch()
+        self.project.write_text(json.dumps(doc))
+        output = self.root / "focus.tscproj"
+        zoom = {"time": TICKS, "duration": 2 * TICKS, "value": 1.5}
+        for frames, expected_code in (([zoom], 0), ([], 1)):
+
+            def save(path, body, saving, *_, frames=frames):
+                self.assertTrue(saving)
+                self.assertIn("Camtasia.applySmartFocus(m, 2.0)", body)
+                focused = recording | {
+                    "parameters": {"scale0": {"type": "double", "keyframes": frames}}
+                }
+                path.write_text(json.dumps(doc | {"timeline": document([focused])["timeline"]}))
+                return {"applied": True}, {"app": "x"}
+
+            with (
+                self.subTest(frames=len(frames)),
+                patch.object(native_lua, "session", side_effect=save),
+            ):
+                code, report = self.run_main(
+                    "smartfocus", str(self.project), "--clip-id", "3", "--duration", "2",
+                    "--output", str(output),
+                )  # fmt: skip
+            self.assertEqual(code, expected_code, report)
+            if code:
+                self.assertIn("no SmartFocus zoom", report["error"])
+            else:
+                self.assertEqual(report["savedFocus"], [zoom])
+            output.unlink()
+
+    def test_smartfocus_refuses_other_media_and_nonpositive_durations(self) -> None:
+        for kind, duration, error in (
+            ("VMFile", "2", "screen recording"),
+            ("ScreenVMFile", "0", "must be positive"),
+            ("ScreenVMFile", "-1", "must be positive"),
+        ):
+            doc = document([saved_media(3, 0, 4 * TICKS, _type=kind, src=1)])
+            args = argparse.Namespace(clip_id=3, duration=duration)
+            with (
+                self.subTest(kind=kind, duration=duration),
+                self.assertRaisesRegex(ValueError, error),
+            ):
+                native_lua.smartfocus(doc, args)
+
     def test_hold_rejects_invalid_selection_and_timing_before_session(self) -> None:
         doc, linked, _, _ = self.audio_split_fixture()
         witness = native_lua.top_clips(doc)[1]["media"]
