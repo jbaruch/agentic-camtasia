@@ -46,6 +46,39 @@ and compare their hashes before finishing. Use the [ownership procedure](helper.
 for retained media handles. This exercised source-bin closure does not establish
 font, model, installation-asset, archive, or cross-host portability.
 
+## Record a screen region
+
+Use the bundled recorder from Camtasia Mac 2027.0.2 (build 2027.147).
+
+```bash
+python3 -B "{camtasia_skill_root}/scripts/record.py" --output "/path/to/clip.trec" --region 20,20,320,200 --seconds 2
+```
+
+Supply a fresh `.trec` path in an existing directory, integer region
+coordinates and positive dimensions, and a finite positive duration in seconds.
+Use `--region=-320,20,320,200` for a negative X coordinate. The default frame
+rate is 30. Set `--fps` to change it, `--system-audio` to capture system audio,
+or `--editor-app` to select the app bundle when it is outside
+`/Applications/Camtasia.app`.
+
+Success exits 0 and emits JSON on stdout with `schema_version` (1), `owner`
+(`camtasia-record`), `ok`, `output`, `bytes`, and `recorderExit`. The TREC starts
+with an ISO BMFF `ftyp` box. For native validation, record a short region with
+known visible content, then inspect the TREC for a playable screen stream
+with that content and system audio when requested.
+
+Operational failures exit 1 with diagnostics on stderr. These include refused
+inputs, an unavailable recorder, a protocol step that fails or times out, a
+nonzero recorder exit, or missing or invalid output. Invalid CLI usage exits 2.
+The helper may report missing click and keyboard metadata during a successful
+capture.
+
+The script captures whatever is visible in the region and requires macOS
+Screen Recording permission for the launching app. Cursor events are absent
+from the recording. CLRecorder2 writes temporary files under
+`$TMPDIR/TechSmithTemporaryFiles/recordings`. The script also stages the TREC
+in a temporary directory beside the destination and publishes it on success.
+
 ## Recording streams and cursor
 
 The observed Mac `.trec` files can be probed with ffprobe and contain screen,

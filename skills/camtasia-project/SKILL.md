@@ -26,7 +26,7 @@ Stdout includes `sha256`, `formatVersion`, `authoringClient`, `tracks`,
 hash as the edit baseline. Read [the format map](references/project-format.md) and only the
 relevant sections of [the feature map](references/features.md).
 For captions or source transcription, also read [captions](references/captions.md).
-For recording streams, color conversion, or portable/source-file closure checks, read [media](references/media.md).
+For screen-region capture, recording streams, color conversion, or portable/source-file closure checks, read [media](references/media.md).
 For Lottie image dependencies or explicit PNG embedding, read [Lottie images](references/lottie-images.md).
 For SVG image references or explicit PNG embedding, read [SVG images](references/svg-images.md).
 For physical font files or licensed font handoffs, read [font resources](references/font-resources.md).

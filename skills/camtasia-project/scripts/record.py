@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Record a fresh screen-region TREC with Camtasia Mac 2027.0.2's CLRecorder2."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+from selectors import DefaultSelector, EVENT_READ
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+DEFAULT_APP = Path("/Applications/Camtasia.app")
+RECORDER = Path("Contents/Resources/CLRecorder2")
+STEP_TIMEOUT = 15.0
+TERMINATE_TIMEOUT = 2.0
+
+
+def wait_for_output(
+    child: subprocess.Popen[bytes],
+    selector: DefaultSelector,
+    step: str,
+    seconds: float,
+    marker: bytes | None = None,
+) -> None:
+    deadline = monotonic() + seconds
+    pending = b""
+    while (remaining := deadline - monotonic()) > 0:
+        events = selector.select(min(remaining, STEP_TIMEOUT))
+        if not events:
+            continue
+        key, _ = events[0]
+        chunk = os.read(key.fd, 65536)
+        if not chunk:
+            status = child.poll()
+            suffix = "" if status is None else f" (exit code {status})"
+            raise ValueError(f"{step}: recorder closed stdout{suffix}")
+        if marker is not None:
+            *lines, pending = (pending + chunk).split(b"\n")
+            if any(marker in line for line in lines):
+                return
+    if marker is not None:
+        raise ValueError(f"{step}: timed out waiting for {marker.decode()}")
+
+
+def run_recorder(command: list[str], seconds: float) -> int:
+    step = "launch"
+    try:
+        child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        assert child.stdin is not None and child.stdout is not None
+        try:
+            with DefaultSelector() as selector:
+                selector.register(child.stdout, EVENT_READ)
+                for step, marker in (
+                    ("prepare", b"%prepared"),
+                    ("start", b"%running"),
+                    ("record", None),
+                    ("stop", b"%stopped"),
+                ):
+                    if marker is None:
+                        wait_for_output(child, selector, step, seconds)
+                        continue
+                    child.stdin.write(f"!!!{step}!!!\n".encode())
+                    child.stdin.flush()
+                    wait_for_output(child, selector, step, STEP_TIMEOUT, marker)
+            step = "quit"
+            child.stdin.write(b"!!!quit!!!\n")
+            child.stdin.flush()
+            child.communicate(timeout=STEP_TIMEOUT)
+            if child.returncode != 0:
+                raise ValueError(f"{step}: recorder exited with code {child.returncode}")
+            return child.returncode
+        finally:
+            try:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=TERMINATE_TIMEOUT)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(timeout=TERMINATE_TIMEOUT)
+            finally:
+                child.stdin.close()
+                child.stdout.close()
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{step}: timed out waiting for recorder exit") from exc
+    except OSError as exc:
+        raise ValueError(f"{step}: {exc}") from exc
+
+
+def record(
+    output: Path, region: str, seconds: float, fps: int, system_audio: bool, editor_app: Path
+) -> dict[str, object]:
+    output = output.expanduser().absolute()
+    if output.suffix != ".trec":
+        raise ValueError("choose an output path ending in .trec")
+    if output.exists() or output.is_symlink():
+        raise ValueError(f"{output} already exists, choose a new output path")
+    if not output.parent.is_dir():
+        raise ValueError(f"create the output directory first: {output.parent}")
+    try:
+        x, y, width, height = map(int, region.split(","))
+    except ValueError as exc:
+        raise ValueError("specify --region as four integers X,Y,W,H") from exc
+    if width <= 0 or height <= 0:
+        raise ValueError("set region width and height to positive integers")
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("set --seconds to a finite positive number")
+    if fps <= 0:
+        raise ValueError("set --fps to a positive integer")
+    recorder = editor_app.expanduser().absolute() / RECORDER
+    if not recorder.is_file() or not os.access(recorder, os.X_OK):
+        raise ValueError(f"no executable recorder at {recorder}, check --editor-app")
+
+    with TemporaryDirectory(prefix=".camtasia-record-", dir=output.parent) as directory:
+        staged = Path(directory) / output.name
+        command = [
+            str(recorder),
+            f"-F{fps}",
+            "-ctsc2",
+            f"-x{x}",
+            f"-y{y}",
+            f"-w{width}",
+            f"-h{height}",
+            f"-f{directory}",
+            f"-n{output.name}",
+        ]
+        if system_audio:
+            command.append("--systemAudio")
+        status = run_recorder(command, seconds)
+        if not staged.is_file():
+            raise ValueError("output: recorder produced no TREC")
+        with staged.open("rb") as stream:
+            header = stream.read(8)
+            size = os.fstat(stream.fileno()).st_size
+        if header[4:] != b"ftyp":
+            raise ValueError("output: recorder did not produce a TREC starting with an ftyp box")
+        try:
+            os.link(staged, output)
+        except FileExistsError as exc:
+            raise ValueError(
+                f"{output} appeared during recording, choose a new output path"
+            ) from exc
+
+    return {
+        "schema_version": 1,
+        "owner": "camtasia-record",
+        "ok": True,
+        "output": str(output),
+        "bytes": size,
+        "recorderExit": status,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--region", required=True, metavar="X,Y,W,H")
+    parser.add_argument("--seconds", type=float, required=True)
+    parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--system-audio", action="store_true")
+    parser.add_argument("--editor-app", type=Path, default=DEFAULT_APP)
+    args = parser.parse_args(argv)
+    try:
+        result = record(
+            args.output, args.region, args.seconds, args.fps, args.system_audio, args.editor_app
+        )
+    except (OSError, ValueError) as exc:
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": str(exc),
+                    "action": "Check the recording settings and macOS Screen Recording permission.",
+                }
+            ),
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
