@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.91.0 — 2026-12-14
+
+- docs(native): record verified Lua permission bootstrap (#183)
+
 ## 0.90.0 — 2026-12-14
 
 - feat(captions): set any native block-transition name (#181)
