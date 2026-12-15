@@ -32,9 +32,9 @@ JSON authoring stays shipped and its player behavior is unverifiable.
 
 ## UI-only residuals
 
-Recorded cursor events in fresh `record.py` captures stay pending outside the 1.0 gate unless a non-UI route is verified. Smart
-Player/web export, format conversion and Rev/Zoom integrations are out of scope
-as of 2026-12-12. The completion plan tracks each operation and its smallest probe. [UI-only residuals and probes](feature-completion-plan.md#ui-only-residuals)
+Fresh `record.py` captures render recorded cursor events in Camtasia, closing
+the last UI-only residual. Smart Player/web export, format conversion and
+Rev/Zoom integrations are out of scope as of 2026-12-12. [Completion plan](feature-completion-plan.md#ui-only-residuals)
 
 ## Earlier releases
 
@@ -118,7 +118,7 @@ All fourteen issues are enhancements and explicitly do not block v0.1.
 | [#11](https://github.com/jbaruch/agentic-camtasia/issues/11) | Further quiz-specific SCORM resume and interrupted sessions are deferred with quizzes and excluded from 1.0. |
 | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12) | Lottie image inventory/embedding shipped in 0.16.0 and SVG image inspection/byte-preserving PNG embedding in 0.17.0; staged source bundles with native relocation ship in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0. Native font activation/recovery and complete render-resource closure remain. |
 | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13) | Rev/Zoom/cloud integrations are out of scope on 2026-12-12 and excluded from 1.0. Audiate and Snagit handoffs are deferred by the operator on 2026-11-07 and excluded from 1.0. |
-| [#14](https://github.com/jbaruch/agentic-camtasia/issues/14) | Installed Library management, archives and template installation are on-disk operations checked against Camtasia's own Library code on 2027.0.2 (0.93.0, 0.94.0). Panel selection is not an agent input. Complete for the path-based scope. |
+| [#14](https://github.com/jbaruch/agentic-camtasia/issues/14) | Installed Library management and archives are on-disk operations checked against Camtasia's Library code on 2027.0.2 (0.93.0, 0.94.0). Template installation was checked against Camtasia's TemplateManager on the same build. Panel selection is not an agent input. Complete for the path-based scope. |
 
 Use the distributed feature references for workflows verified on Camtasia Mac 2027.
 Historical native observations describe their exercised build and specimen;

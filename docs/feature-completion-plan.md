@@ -20,13 +20,8 @@ describe historical observations.
 
 ## UI-only residuals
 
-These operations stay pending outside the 1.0 gate unless a non-UI route is
-verified. The [60-item route inventory](ui-route-inventory.md) records the
-original IDs and the verified parts of mixed operations.
-
-| Residual | Inventory IDs | Smallest non-UI probe |
-| --- | --- | --- |
-| Recorded cursor events in fresh captures | 22 | `record.py` captures without the UI, but its TRECs carry no cursor Camtasia renders. Find why `CLRecorder2`'s cursor streams do not reach the file, then repeat the cursor-opacity comparison against Camtasia's bundled `LeftClickEffectPreview.trec`. |
+There are no UI-only residuals. The [route inventory](ui-route-inventory.md)
+records 56 routes, 0 residuals, and 4 out-of-scope entries.
 
 Additional named residuals from the related completion probes:
 
@@ -71,7 +66,7 @@ usefulness to someone making screen-recording tutorials, most useful first:
 
 | Rank | Item | Tracking | Closing criterion |
 | --- | --- | --- | --- |
-| 1 | Recorded cursor events in fresh captures | Row 22 | A `record.py` capture with the pointer in the region renders a cursor after import, reopen and MP4 export, or a bounded probe records why it cannot. |
+| 1 | Recorded cursor events in fresh captures | Row 22 | Done. Camtasia renders the recorded cursor after `record.py` corrects the region metadata, verified on a 1920×1080 1x display. |
 | 2 | Automatic caption fit and disabled wrapping | #5 | On one constrained block, each native option changes decoded lines, bounds or clipping after save and reopen, compared with the explicit width and font-size route. |
 | 3 | Relocated Regular/Bold caption fonts | #12 | A relocated project with a staged Regular/Bold pair exports matching the intended-face control, and a font-absent control detects substitution. |
 | 4 | Effects on further owners | #2 | One named effect, parameter and owner a tutorial needs renders and preserves source clocks and audio. |
@@ -81,11 +76,11 @@ usefulness to someone making screen-recording tutorials, most useful first:
 | 8 | Matte owners and intensity points | #8 | One named owner, or a 2027 saved point-form specimen, renders the intended mask after reopen. |
 | 9 | Annotation controls and non-solid fill | #4 | A 2027 saved non-solid preset renders non-solid, and the helper output matches it. |
 
-The Library family (#14) is complete for the agreed path-based scope. Rows 4–9
-are open-ended in the table below; their closing criteria name the evidence
+The Library family (#14) is complete for the agreed path-based scope. Ranks 4–9
+are open-ended in the capability table below; their closing criteria name the evidence
 that completes each. Work proceeds in rank order.
 
-## Backlog triage (2026-12-13)
+## Backlog triage (2026-12-13, complete)
 
 Ranked by usefulness to an agent producing a local MP4, most useful first.
 Work proceeds in this order, one patch or minor release per item.
@@ -101,7 +96,7 @@ Work proceeds in this order, one patch or minor release per item.
 | 7 | Caption file intake | 34 | Imported cues are a common hand-off format. | Done: `captions.py set-cues --cues`. |
 | 8 | Library archives and installed Library management | 51, 52, 55–57 | Path-based assets cover agent reuse. | Done for 51, 52, 55 and 56, checked against Camtasia's own Library code ([native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)). Row 57 closes: agents identify assets by path, and the operator dropped panel selection on 2026-12-14. |
 | 9 | Template installation | 59 | Project creation from templates ships. | Done: install by folder copy and export by flat ZIP, checked against Camtasia's own `TemplateManager` ([native record](https://github.com/jbaruch/agentic-camtasia/pull/190#issuecomment-7722382591)). |
-| 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Host actions that agents now handle without the UI. | Done except cursor events: Lua permission by documented `defaults` writes, licensing through the [launch refresh](../skills/camtasia-project/references/native-verification.md#license-status), and fresh captures by `record.py` (#191). Recorded cursor events remain. |
+| 10 | Host setup: Lua permission, licensing, new recordings | 12, 13, 22 | Host actions that agents now handle without the UI. | Done. Lua permission by documented `defaults` writes, licensing through the [launch refresh](../skills/camtasia-project/references/native-verification.md#license-status), and fresh captures with rendered cursor events by `record.py` (capture route #191). |
 | 11 | Transcription consent | 33 | Operator-only by policy. | Done: `captions` checks consent first and gives the operator's one-line command (#192). |
 
 ## Out of scope

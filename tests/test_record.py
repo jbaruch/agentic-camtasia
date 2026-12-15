@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -16,10 +17,30 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/camtasia-project/scripts"))
 import record  # noqa: E402
 
-TREC = b"\x00\x00\x00\x10ftypisom\x00\x00\x00\x00"
+
+def box(kind: bytes, payload: bytes, *, extended: bool = False) -> bytes:
+    if extended:
+        return struct.pack(">I4sQ", 1, kind, 16 + len(payload)) + payload
+    return struct.pack(">I4s", 8 + len(payload), kind) + payload
+
+
+TREC_PREFIX = box(b"ftyp", b"isom\0\0\0\0") + box(b"mdat", b"media" * 200_000, extended=True)
+OTHER_DATA = box(b"DATA", b"\x01" * 16 + struct.pack("<III", 1, 4, 123))
+REGION_HEADER = bytes.fromhex("2b7b6af67a1f11e283d00017f200be7f") + struct.pack("<II", 1, 24)
+REGION_Y_OFFSET = len(TREC_PREFIX) + 16 + len(OTHER_DATA) + 16 + len(REGION_HEADER) + 12
+
+
+def trec(width: int = 64) -> bytes:
+    region = REGION_HEADER + struct.pack("<6i", 0, 0, -10, 1080 - 2 - 32, width, 32)
+    return TREC_PREFIX + box(
+        b"TSCM", OTHER_DATA + box(b"DATA", region, extended=True), extended=True
+    )
+
+
 STUB = r"""
 import os
 from pathlib import Path
+import shutil
 import signal
 import sys
 
@@ -43,8 +64,11 @@ else:
 assert input() == "!!!start!!!"
 print("%running", flush=True)
 assert input() == "!!!stop!!!"
-payload = b"invalid recording" if mode == "invalid" else b"\x00\x00\x00\x10ftypisom\x00\x00\x00\x00"
-(directory / args[7][2:]).write_bytes(payload)
+output = directory / args[7][2:]
+if mode == "invalid":
+    output.write_bytes(b"invalid recording")
+else:
+    shutil.copyfile(directory.parent / "stub.trec", output)
 print("Couldn't open meta data file", flush=True)
 print("%stopped", flush=True)
 assert input() == "!!!quit!!!"
@@ -64,6 +88,7 @@ class RecordTests(unittest.TestCase):
         self.recorder.chmod(0o755)
         self.output = self.root / "Take 1.trec"
         self.pid_file = self.root / "stub.pid"
+        self.stub_trec = self.root / "stub.trec"
         self.args = {
             "--output": str(self.output),
             "--region": "-10,2,64,32",
@@ -72,6 +97,11 @@ class RecordTests(unittest.TestCase):
         }
 
     def invoke(self, mode: str = "silent", *flags: str) -> tuple[int, str, str]:
+        self.stub_trec.write_bytes(
+            TREC_PREFIX
+            if mode == "missing-tscm"
+            else trec(width=63 if mode == "mismatched-width" else 64)
+        )
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             patch.dict(
@@ -89,6 +119,7 @@ class RecordTests(unittest.TestCase):
     def test_records_trec_with_system_audio(self) -> None:
         status, stdout, stderr = self.invoke("audio", "--system-audio")
         self.assertEqual(status, 0, stderr)
+        original = self.stub_trec.read_bytes()
         self.assertEqual(
             json.loads(stdout),
             {
@@ -96,11 +127,15 @@ class RecordTests(unittest.TestCase):
                 "schema_version": 1,
                 "owner": "camtasia-record",
                 "output": str(self.output),
-                "bytes": len(TREC),
+                "bytes": len(original),
                 "recorderExit": 0,
             },
         )
-        self.assertEqual(self.output.read_bytes(), TREC)
+        offset = REGION_Y_OFFSET
+        self.assertEqual(
+            self.output.read_bytes(),
+            original[:offset] + struct.pack("<i", 2) + original[offset + 4 :],
+        )
 
     def test_missing_marker_times_out_and_reaps_recorder(self) -> None:
         status, stdout, stderr = self.invoke("timeout")
@@ -181,11 +216,23 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b"existing contents")
         self.assertFalse(self.pid_file.exists())
 
+    def test_missing_or_mismatched_region_does_not_publish(self) -> None:
+        for mode in ("missing-tscm", "mismatched-width"):
+            with self.subTest(mode=mode):
+                status, stdout, stderr = self.invoke(mode)
+                self.assertEqual(status, 1)
+                self.assertEqual(stdout, "")
+                self.assertIn(
+                    "output: recorder metadata has no recording region matching the request", stderr
+                )
+                self.assertFalse(self.output.exists())
+
     def test_refuses_invalid_inputs_before_launch(self) -> None:
         for flag, value, error in (
             ("--output", str(self.root / "missing" / self.output.name), "output directory"),
             ("--output", str(self.output.with_suffix(".mp4")), "ending in .trec"),
             ("--region", "10,2,0,32", "width and height"),
+            ("--region", "10,2147483648,64,32", "signed 32-bit integer"),
             ("--seconds", "0", "finite positive number"),
             ("--seconds", "nan", "finite positive number"),
             ("--fps", "0", "positive integer"),

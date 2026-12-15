@@ -20,7 +20,8 @@ Use `python3 -B` for helpers and task scripts that import their modules.
 If the request only records a screen region and names no project, run
 `python3 -B "{camtasia_skill_root}/scripts/record.py"` as described in
 [media](references/media.md#record-a-screen-region), confirm that its JSON
-reports `ok: true`, and finish here.
+reports `ok: true`, and finish here. Camtasia renders the cursor recorded in the
+resulting TREC.
 
 ```bash
 python3 -B "{camtasia_skill_root}/scripts/project.py" inspect "<project.cmproj-or-file.tscproj>"

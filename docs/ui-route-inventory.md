@@ -1,6 +1,6 @@
 # Non-UI route inventory
 
-The 60 original IDs resolve to 55 routes, 1 residual, and 4 out-of-scope entries. It traces commands and recorded
+The 60 original IDs resolve to 56 routes, 0 residuals, and 4 out-of-scope entries. It traces commands and recorded
 evidence for Camtasia Mac 2027.0.2. Run the linked helpers from
 `skills/camtasia-project/scripts/`. A **route** covers the stated outcome
 within its documented input bounds. A **residual** row has at least one
@@ -45,7 +45,7 @@ coverage. First-host transcription consent remains an operator action.
 | 19 | Obtain a new empty project | route | Copy a saved empty bundle with `ditto`, or use the `new` and identity-checked `save-new` actions in `native_lua.applescript`. [Document commands](../skills/camtasia-project/references/native-lua.md#document-commands) |
 | 20 | Convert to an older project format | out of scope | The operator excluded older-format conversion. [Release scope](../AGENTS.md#release-scope) |
 | 21 | Render with a staged font | route | `export.py PROJECT --font-handoff DIR --output OUT.mp4` verifies the handoff and renders from private copies. The staged-font comparison matched an installed-face control. [Font handoff](../skills/camtasia-project/references/font-resources.md#headless-export) |
-| 22 | Capture a fresh TREC with real events | residual | Route for the capture: `record.py --output PATH.trec --region X,Y,W,H --seconds S [--system-audio]` drives the bundled `CLRecorder2` with no UI. The TREC imports as `ScreenVMFile`, or as linked `UnifiedMedia` with system audio, and it roundtrips and exports ([Native record](https://github.com/jbaruch/agentic-camtasia/pull/191#issuecomment-7722729872)). Residual: recorded cursor events. Exports with cursor opacity 0 and 1 were bit-identical, unlike Camtasia's own sample TREC. [Record a screen region](../skills/camtasia-project/references/media.md#record-a-screen-region) |
+| 22 | Capture a fresh TREC with real events | route | `record.py --output PATH.trec --region X,Y,W,H --seconds S [--system-audio]` drives the bundled `CLRecorder2` with no UI. The TREC imports as `ScreenVMFile`, or as linked `UnifiedMedia` with system audio, and it roundtrips and exports ([Native record](https://github.com/jbaruch/agentic-camtasia/pull/191#issuecomment-7722729872)). `record.py` corrects the region metadata so Camtasia renders the recorded cursor, verified on a 1920×1080 1x display. [Record a screen region](../skills/camtasia-project/references/media.md#record-a-screen-region) |
 | 23 | Seek by time and capture a frame | route | `native_lua.py frame PROJECT --time S --output OUT.png` uses `Camtasia.outputSingleFrame`. [Lua construction](../skills/camtasia-project/references/native-lua.md#construction) |
 | 24 | Batch local export and check results | route | Run `export.py` per project, then `ffmpeg -v error -xerror -i OUT.mp4 -f null -` for a full decode. [Headless export](../skills/camtasia-project/references/delivery.md#headless-mp4-export) |
 | 25 | Compare helper output for native parity | route | Use `native_lua.py donor` or a same-build saved reference; compare roundtrip and matched render points. [Native adapter](../skills/camtasia-project/references/native-verification.md#native-adapter-procedure) |
