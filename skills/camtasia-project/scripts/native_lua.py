@@ -35,8 +35,9 @@ server. The editor must be the sole running editor and match the project's
 authoring identity (native_roundtrip
 select_editor), with no open documents, and its agentic workflows enabled:
 defaults keys EnableAgenticWorkflows and CMACFSAgenticWorkflows in
-com.techsmith.camtasia. The verification host stored ScriptExecutionPermission=2
-after Always Allow. Writing it on a fresh profile is unverified.
+com.techsmith.camtasia. Writing those two keys and ScriptExecutionPermission=2
+with the editor closed enables Lua without a Script Execution Request, as verified
+from a cleared state (references/native-lua.md, Enabling it).
 If a Script Execution Request blocks automation,
 report it as a residual.
 
