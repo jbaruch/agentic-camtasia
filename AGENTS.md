@@ -107,12 +107,12 @@
 
 ## Required Read
 
-- Before concurrent repository inspection or writes, worktree or branch lifecycle operations, or cleanup reporting, or relying on any exception to this rule, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/agent-worktree-isolation.md` in full.
+- Before concurrent repository inspection or writes, main-checkout upkeep, worktree or branch lifecycle operations, or cleanup reporting, or relying on any exception to this rule, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/agent-worktree-isolation.md` in full.
 
 ## Boundary
 
 - Isolate writes that may run concurrently with another agent in a separate git worktree and task branch.
-- Main-checkout concurrent inspection stays read-only.
+- The main checkout's session keeps it current.
 - Preserve unrelated work.
 - Remove only this task's owned worktree through the binding cleanup order.
 - A review or scratch session's launcher removes its worktree when the session ends.
@@ -197,7 +197,7 @@
 
 ## Commit Messages
 
-- **Imperative mood** in the subject line: "Add feature", not "Added feature" or "Adds feature"
+- **Imperative mood** in the subject line: "Add feature", not "Added" or "Adds"
 - Subject line ~50 characters; hard limit at 72
 - Body explains **why**, not what
 - Separate subject from body with a blank line
@@ -206,7 +206,7 @@
 
 - Each commit represents one logical change
 - Don't mix refactors with features, formatting with functional changes, or dependency updates with code changes
-- If you need to refactor before implementing, that's a separate commit
+- A refactor before implementing is a separate commit
 - Reformatting goes in a dedicated commit before or after the functional change
 
 ## Pull Requests
@@ -241,20 +241,13 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 
 ## Required Read
 
-- Before writing plugin prose or its PR descriptions, judging policy edge cases, debugging directives or auditing rules, or relying on any exception to this rule, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/context-writing-style.md` in full.
+- Before writing, reviewing or moving auto-loaded plugin prose, or judging, debugging or auditing rules, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/context-writing-style.md` in full.
 
 ## Boundary
 
 - Keep loaded rules and skills compact.
 - Retain binding constraints.
 - Move detail to explicitly read references.
-
-## Full-Contract Task Router
-
-- Narrow exception for a full-contract task router.
-- Applies when a rule routes its complete single-concept contract to a co-shipped skill reference.
-- Preconditions are binding: read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/context-writing-style.md` Full-Contract Task Router before relying on it.
-- Every other rule follows the reference's Structure clause unchanged.
 
 ### Rule: dependency-management
 
@@ -281,6 +274,16 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 ## Installation
 
 - Never vendor this repository's dependencies.
+
+### Rule: documentation
+
+
+# Documentation
+
+- Update docs and comments a change makes stale in the same PR.
+- Keep docs concise and readable: what the reader needs, not the change's history.
+- Comments instruct or clarify non-obvious code in a line or two. No narration or restated code.
+- Stale or wrong docs block review. Wording of docs, comments, PR titles and changelog lines is advisory.
 
 ### Rule: error-handling
 
@@ -330,29 +333,16 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 
 # File Hygiene
 
-## .gitignore
-
 - Ignore build output, caches, editor and OS files, and dependency dirs in `.gitignore`.
 - Start with a github/gitignore template.
-
-## Generated Files
-
 - Do not commit reproducible output.
 - Allow compiled artifacts only when the host must read them and cannot compile them. Commit source and output.
 - Commit dependency lock files, not per-machine installer state.
 - Mark allowed compiled output `linguist-generated=true` and `merge=ours` in `.gitattributes`.
-
-## Standalone Scripts
-
 - Guard standalone entry points.
-
-## I/O Conventions
 - Send results to stdout and diagnostics to stderr.
-- Exit 0 on success, nonzero on failure. Use meaningful codes when supported.
+- Exit 0 on success and nonzero on failure, with meaningful codes when supported.
 - Keep reruns safe when outputs or resources already exist.
-
-## Session Scratchpads
-
 - Use `.coding-policy-disposable/` in a native scratchpad for reproducible files and temporary environments.
 - Keep deliverables, continuation material, shared files and background-task inputs outside it.
 - Follow `.codex/skills/acr__jbaruch__coding-policy__release/hooks/session-end-cleanup.py` for SessionEnd cleanup.
@@ -363,9 +353,8 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 # Hook Action Reporting
 
 - Do not rerun startup hooks to reproduce their output.
-- Summarize only startup findings that affect the task or need the user's attention.
-- Name any managed dependency pins identified at startup. Ask the maintainer to switch them to `latest` where required, respecting intentional holds and scoped exceptions.
-- Say when startup could not check managed pins.
+- Summarize only startup findings that affect the task or need the user's attention. Report skipped or failed checks, such as unchecked pins, in your first reply before task work.
+- Name managed dependency pins found at startup. Ask the maintainer to switch them to `latest` where required, respecting intentional holds and scoped exceptions.
 - Never rewrite pins in response to startup findings.
 - Leave reported worktrees and branches alone unless the user authorizes action.
 
@@ -400,30 +389,33 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 
 # No Secrets
 
-## Never Commit Secrets
-
 - Never commit credentials or `.env` files, including for tests or development.
 - Rotate any committed secret immediately. Removing the commit is insufficient.
-
-## Logging
-
 - Never log secrets, including in errors and traces.
 - Redact before logging or monitoring.
-
-## Runtime
-
 - Read secrets from environment variables or a secrets manager. Never hardcode them.
-
-## Document Configuration
-
 - List required variables in `.env.example` with placeholders, purpose and source.
-- Link hosted-CI secret settings in its header.
-- Use the GitHub `https://github.com/<owner>/<repo>/settings/secrets/actions` or GitLab `https://gitlab.com/<group>/<project>/-/settings/ci_cd` deep link as applicable.
-
-## Pre-commit
-
+- Link hosted-CI secret settings in its header: GitHub `https://github.com/<owner>/<repo>/settings/secrets/actions` or GitLab `https://gitlab.com/<group>/<project>/-/settings/ci_cd`.
 - Scan for secrets with a pre-commit hook.
 - Block commits matching secret patterns.
+
+### Rule: operating-cost
+
+
+# Operating Cost
+
+## Required Read
+
+- Before designing, estimating, documenting or reviewing a change that adds, removes or changes a paid resource or its use, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/operating-cost.md` in full.
+
+## Boundary
+
+- Covers shipped software's recurring running cost, subscriptions and quotas included.
+- Price from current rates, never from memory.
+- Compare each estimate with the provider's budget minus its current load.
+- Choose the cheapest design that meets the requirement.
+- Bound spend that grows with use.
+- In unattended software, warn before a metered budget runs out, and answer a projected overrun by pacing low-value work, never only by stopping or paying more.
 
 ### Rule: required-read
 
@@ -510,15 +502,9 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 
 # Reviewer Feedback Reading
 
-## Independent Review Context
+## Required Read
 
-- An independent read-only review may use a bounded historical index to locate contracts and prior source identities.
-- An index never disposes of feedback or establishes that an item needs no action.
-- A fresh current-head review assesses current source independently.
-- Its verdict does not certify that anyone read or handled earlier feedback.
-- Reuse mechanical evidence of a completed full suite only when the exact candidate SHA, command, relevant configuration, platform and toolchain, run provenance and accessible outcome are verifiable and match the candidate and required run.
-- Evidence reuse does not replace independent judgment, required CI or personal checks required by the reviewer's role or repository.
-- Rerun the suite if the evidence is mismatched or unverifiable, or if independent reproduction is needed.
+- Before an independent review uses a historical feedback index or reuses suite evidence, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/reviewer-feedback-reading.md` in full.
 
 ## Read Before Disposition
 
@@ -570,8 +556,8 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md
 
 ## Required Read
 
-- Before designing or changing reusable automation, before writing, reviewing or auditing a bounded classifier, or relying on an exception, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/script-delegation.md` in full.
-- Before writing, reviewing or auditing a bounded classifier, also read `.codex/skills/acr__jbaruch__coding-policy__jev/references/question-quality.md` in full.
+- Before designing or changing reusable automation, or relying on an exception, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/script-delegation.md` in full.
+- Before writing, reviewing or auditing a bounded classifier, or relying on its approval or an outage fallback, read `.codex/skills/acr__jbaruch__coding-policy__jev/references/question-quality.md` in full.
 
 ## Boundary
 
@@ -579,19 +565,19 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md
 - Put reusable deterministic logic in executable scripts.
 - Bounded classification needs its approved bounds, the `jev` skill's question-quality checks and its standard client.
 - Reasoning stays with the model.
-- Classification approval waives no unrelated gate.
-- It grants no authority for third-party communication, data deletion or merge.
+- Classification approval waives no unrelated gate and grants no authority for third-party communication, data deletion or merge.
 
 ### Rule: ship-on-green
 
 
 # Ship on Green
 
-- For work authorized to ship, merge when required CI and review gates pass and the delivery choice is clear. Do not ask for a second confirmation.
+- Work is authorized to ship when the user asks to ship it or to fix published or deployed behavior in an operator-owned repository with a release path, unless they limit it to a local patch, draft, prototype or review.
+- Merge it when required CI and review gates pass and the delivery choice is clear, without asking for confirmation.
+- Only the user's own words hold a merge, not your earlier deferral or a summary's attribution.
 - Test and review high-impact changes more carefully. Impact alone is not a reason to pause.
-- For high-impact changes to hooks, packaging, or always-on policy, clean-install and smoke-test each affected distribution during existing release readiness. Do not add a stage or require new CI automation.
-- The release owner may run these checks. Record the results on the PR.
-- Stop for a failing or pending gate, an unresolved delivery choice, or an irreversible action that was not authorized. A supersedable release is not irreversible for this rule.
+- For high-impact changes to hooks, packaging or always-on policy, clean-install and smoke-test each affected distribution during existing release readiness. The release owner may run these and records results on the PR.
+- Stop for a failing or pending gate, an unresolved delivery choice, or an unauthorized irreversible action. A supersedable release is not irreversible here.
 - Advisory findings do not hold the merge.
 
 ### Rule: simplicity
@@ -611,7 +597,7 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md
 - State the problem and smallest solution in conversation or PR.
 - Before correcting the same area again, restate the problem in the requester’s words and name the simplest feasible approach.
 - Try instructions, agent action, platform behavior or deletion before automation.
-- Prefer a smaller remedy when it meets the same requirement. Keep unrelated defects separate instead of expanding the change to fix them.
+- Prefer a smaller remedy that meets the same requirement. Keep unrelated defects out of the change.
 - Name the simpler options’ gaps. Justify machinery with requirements, platform gaps, maintenance and failure likelihood and impact.
 - Keep justification brief. Add no approval gate.
 
@@ -656,7 +642,7 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md, .tes
 ## Boundary
 
 - Give cross-run state an owner and a documented, versioned format.
-- Use the existing reader contract for ordinary reads. Do not re-audit the format on each read.
+- Use the existing reader contract for ordinary reads without re-auditing the format.
 - Verify recalled state against its live source.
 - Only the owner migrates.
 
@@ -666,7 +652,7 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md, .tes
 # Sync Before Work
 
 - Use the current session's successful startup fetch for the same repository. Otherwise run `git fetch origin`.
-- If fetch success is unverified, report that and do not describe the ref as current.
+- If fetch success is unverified, say so and do not call the ref current.
 - Start new work from the fetched remote default. Fast-forward an idle local default when safe. If it diverged, preserve its local commits and use the remote default for new work.
 - When the task names a specific ref, review or edit that ref instead. Report the named ref you reviewed.
 - Recheck conclusions drawn from stale source.
@@ -680,7 +666,7 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md, .tes
 
 - Read the named sections of `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/testing-standards.md` before acting.
 - Adding shipped modules or deciding coverage → `Scope` and `Coverage`.
-- Authoring, changing or reviewing tests → `Assertions`, `Determinism`, `Fixtures` and `Independence`.
+- Authoring, changing, deleting or reviewing tests → `Assertions`, `Merit`, `Vacuous Tests`, `Mutation Proof`, `Determinism`, `Fixtures`, `Independence` and `Cost`.
 - Diagnosing flaky tests → `Determinism` and `Independence`.
 - Relying on an instrument-tree exemption → `Scope`.
 - Relying on another testing exception → its named carve-out.
