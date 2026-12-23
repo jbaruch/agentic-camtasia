@@ -443,8 +443,10 @@ The script contract above owns build, value, range-normalization and refusal rul
 For [native dynamic-caption bold and italic](captions.md#dynamic-caption-bold-and-italic),
 use `set-display` with `{"schema_version":1,"rich":{"fontWeight":700,"fontItalic":2}}`.
 Use weight `400` and italic `0` to restore Regular; either field can be edited
-independently. Select the caption child inside a Group. The script contract above
-owns the verified build, existing-target requirements and refusal rules.
+independently. Camtasia 2027.0.2 block captions accept weight edits on the saved
+`ABC` prefix run, which styles the whole display.
+Select the caption child inside a Group. The script contract above owns the
+existing-target requirements and refusal rules.
 
 Inspection returns separate `closed`, `transcriptions`, `audioUses` and `displays` arrays
 with physical paths and saved payloads, plus the global `captionAttributes`

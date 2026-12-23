@@ -74,6 +74,7 @@ class CaptionFontStyleTests(unittest.TestCase):
                 "missing",
                 "duplicate",
                 "partial",
+                "other-placeholder",
                 "start",
                 "range-type",
                 "type",
@@ -89,6 +90,9 @@ class CaptionFontStyleTests(unittest.TestCase):
                 elif shape == "duplicate":
                     values(doc).append(copy.deepcopy(target))
                 elif shape == "partial":
+                    target["rangeEnd"] = 2
+                elif shape == "other-placeholder":
+                    selected(doc)["def"]["text"] = "éZ"
                     target["rangeEnd"] = 1
                 elif shape == "start":
                     target["rangeStart"] = 1
@@ -127,9 +131,13 @@ class CaptionFontStyleTests(unittest.TestCase):
             source, request, output = [
                 Path(tmp) / n for n in ("source.json", "spec.json", "out.json")
             ]
-            source.write_bytes(project.encode_document(fixture()))
+            doc = fixture()
+            for rich_run in values(doc):
+                rich_run["rangeEnd"] = 1
+            run(doc, "fontWeight")["value"] = 700
+            source.write_bytes(project.encode_document(doc))
             before = source.read_bytes()
-            request.write_text(json.dumps(spec(fontWeight=700, fontItalic=2)))
+            request.write_text(json.dumps(spec(fontWeight=400)))
             args = [
                 "set-display",
                 str(source),
@@ -145,9 +153,8 @@ class CaptionFontStyleTests(unittest.TestCase):
                 with redirect_stdout(stdout), redirect_stderr(stderr):
                     self.assertEqual(captions.main(args), 0, stderr.getvalue())
                 self.assertFalse(json.loads(stdout.getvalue())["nativeVerified"])
-                expected = fixture()
-                run(expected, "fontWeight")["value"] = 700
-                run(expected, "fontItalic")["value"] = 2
+                expected = copy.deepcopy(doc)
+                run(expected, "fontWeight")["value"] = 400
                 self.assertEqual(project.load(output)[0], expected)
                 self.assertEqual(source.read_bytes(), before)
             output.unlink()
