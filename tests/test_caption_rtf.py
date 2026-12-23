@@ -276,6 +276,12 @@ class CaptionRtfTests(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 captions.correct_rtf(doc, 3, spec("Marker    steady", [edit]))
             self.assertEqual(doc, original)
+        for control in (r"\b0 ", r"\plain "):
+            closed(doc)["keyframes"][0]["value"]["text"] = HEADER + "Mar" + control + "ker}"
+            original = copy.deepcopy(doc)
+            with self.subTest(control=control), self.assertRaisesRegex(ValueError, "control word"):
+                captions.correct_rtf(doc, 3, spec("Marker", [dict(start=0, end=6, bold=True)]))
+            self.assertEqual(doc, original)
 
     def test_atomic_late_failure_and_bad_cue_specs(self):
         doc = fixture()

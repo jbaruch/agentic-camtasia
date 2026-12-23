@@ -1343,9 +1343,9 @@ def replace_rtf(text: str, expected: str, replacements: Any) -> str:
                 for a, b in spans:
                     gaps.append(text[cursor:a])
                     cursor = b
-            if any("{" in gap or "}" in gap for gap in gaps):
+            if any(re.search(r"[{}]|\\[A-Za-z]", gap) for gap in gaps):
                 raise ValueError(
-                    "bold range crosses an RTF group boundary; choose a range inside one"
+                    "bold range crosses an RTF group or control word; choose plain text in one group"
                 )
             changes.append((first, last, "{\\b " + text[first:last] + "}"))
             continue
