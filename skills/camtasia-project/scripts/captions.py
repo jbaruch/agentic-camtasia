@@ -122,11 +122,11 @@ set-display PROJECT --clip-id ID --spec SPEC edits an existing native dynamic
 display. Spec schema_version 1 accepts start/duration seconds, definition (existing
 supported numeric controls and the block-transition name), and rich (existing
 fields in DISPLAY_RICH_FIELDS).
-Horizontal spacing uses the full-placeholder kerning property's raw signed units.
-Font weight and italic use integer codes 400/700 and 0/2.
-Each requested field needs one existing static full-placeholder int property,
-a nonempty placeholder and an observed existing code. Independent font styles,
-font family, unrelated partial ranges and owner reset RTF survive unchanged.
+Rich font and text properties use one existing static run covering the full
+placeholder or bytes 0–1 of the native 2027 "ABC" placeholder.
+Horizontal spacing uses the kerning property's raw signed units.
+Font weight and italic require a nonempty placeholder and observed integer
+codes 400/700 and 0/2. Unrequested styles and owner reset RTF survive unchanged.
 Underline and strikethrough use native integer 0/1 flags.
 Each requested decoration requires a nonempty placeholder and one existing
 static int property. A range covering the full placeholder can be edited directly;
@@ -1823,8 +1823,12 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
                         run["rangeEnd"] = length
                 run["value"] = value
             else:
-                if run["rangeEnd"] != length or (name in DISPLAY_FONT_STYLES and not length):
-                    raise ValueError("select one full-placeholder native rich property: " + name)
+                if (run["rangeEnd"] != length and (text, run["rangeEnd"]) != ("ABC", 1)) or (
+                    name in DISPLAY_FONT_STYLES and not length
+                ):
+                    raise ValueError(
+                        "select one full-placeholder or native ABC prefix rich property: " + name
+                    )
                 if name in DISPLAY_FONT_STYLES:
                     annotations.rich_value(name, run.get("value"))
                 run["value"] = annotations.rich_value(name, value)

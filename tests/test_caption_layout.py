@@ -332,7 +332,7 @@ class CaptionSpacingTests(unittest.TestCase):
                     )
                     self.assertEqual(restored, before)
 
-    def test_spacing_requires_one_existing_full_static_property_and_supported_build(self):
+    def test_spacing_requires_one_existing_native_static_property_and_supported_build(self):
         for value in [True, None, "bad", float("nan"), float("inf")]:
             doc = fixture()
             before = copy.deepcopy(doc)
@@ -346,7 +346,7 @@ class CaptionSpacingTests(unittest.TestCase):
             if change == "missing":
                 values.remove(target)
             elif change == "partial":
-                target["rangeEnd"] = 1
+                target["rangeEnd"] = 2
             elif change == "duplicate":
                 values.append(copy.deepcopy(target))
             elif change == "type":

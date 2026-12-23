@@ -1569,6 +1569,19 @@ Other rich-style operations and RTF forms remain completion tasks. In the 2027.0
 
 ## Dynamic-caption bold and italic
 
+Camtasia Mac 2027.0.2 (2027.147), format 10.0, saves rich font properties over
+bytes 0–1 of the `ABC` placeholder on a fresh block dynamic caption. `set-display`
+edits that existing run in place. With Arial, setting weight `400` rendered both
+words regular and setting `700` rendered both bold after native save and reopen.
+
+**Per-word weight — NO EFFECT.** A block dynamic caption takes the style for all
+words from the rich run at byte 0. Split weight runs survive save and reopen.
+The smallest reopening probe is the C/E pair with transcription `Alpha Bravo`.
+In C, keep `ABC` and set weight `700` over bytes 0–1 and `400` over 1–3. In E,
+set `def.text` to `Alpha Bravo` and weight `400` over bytes 0–6 and `700` over
+6–11. After native save and reopen, export both. The decoded video for C
+matched the all-bold control, and E matched the all-regular control.
+
 Mac 2026.2.5 (2026.136), format 10, saves Arial **Regular**, **Bold**, **Italic**
 and **Bold Italic** through separate existing rich font-weight and italic fields.
 The native codes are weight `400`/`700` and italic `0`/`2`; the family remains

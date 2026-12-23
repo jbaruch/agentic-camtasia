@@ -665,7 +665,7 @@ class CaptionTests(unittest.TestCase):
             request = spec(rich={"fontSize": 48})
             frame = display(doc)["def"]["textAttributes"]["keyframes"][0]
             if mutation == "partial":
-                frame["value"][0]["rangeEnd"] = 1
+                frame["value"][0]["rangeEnd"] = 2
             elif mutation == "duplicate":
                 frame["value"].append(copy.deepcopy(frame["value"][0]))
             elif mutation == "animated":

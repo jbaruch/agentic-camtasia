@@ -443,8 +443,10 @@ The script contract above owns build, value, range-normalization and refusal rul
 For [native dynamic-caption bold and italic](captions.md#dynamic-caption-bold-and-italic),
 use `set-display` with `{"schema_version":1,"rich":{"fontWeight":700,"fontItalic":2}}`.
 Use weight `400` and italic `0` to restore Regular; either field can be edited
-independently. Select the caption child inside a Group. The script contract above
-owns the verified build, existing-target requirements and refusal rules.
+independently. Set `rich.fontName` to change the family. Camtasia 2027.0.2 block
+captions accept these edits on the saved `ABC` prefix for the whole display.
+Select the caption child inside a Group. The script contract above owns the
+existing-target requirements and refusal rules.
 
 Inspection returns separate `closed`, `transcriptions`, `audioUses` and `displays` arrays
 with physical paths and saved payloads, plus the global `captionAttributes`
@@ -572,8 +574,8 @@ Verify physical fonts, fitting and actual word highlighting on the rendering hos
 
 For native [character spacing and ligatures](captions.md#dynamic-caption-character-spacing-and-ligatures),
 a display spec can supply `{"schema_version":1,"rich":{"kerning":"1/10"}}`.
-`set_display` in `skills/camtasia-project/scripts/captions.py` checks full-placeholder
-coverage. Preserve the saved units and confirm the resulting letter gaps,
+`set_display` in `skills/camtasia-project/scripts/captions.py` checks the native
+rich run layout. Preserve the saved units and confirm the resulting letter gaps,
 line breaks and highlight timing in decoded frames from `export.py`.
 
 A global style spec supplies a nonempty `style` object, for example:
