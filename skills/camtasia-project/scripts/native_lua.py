@@ -328,7 +328,12 @@ def expected(doc: dict[str, Any]) -> list[dict[str, Any]]:
         parameters = parameters or {}
         effects = media.get("effects") or []
         # A Motion Path drives position, so Camtasia reports its path, not the static translation.
-        path = any(isinstance(e, dict) and e.get("effectName") == "MediaPath" for e in effects)
+        path = any(
+            isinstance(e, dict)
+            and e.get("effectName") == "MediaPath"
+            and e.get("bypassed") is not True
+            for e in effects
+        )
         geometry = {}
         for key, name in GEOMETRY.items():
             if path and key in ("translation0", "translation1"):

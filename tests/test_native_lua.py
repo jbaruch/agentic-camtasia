@@ -322,6 +322,11 @@ class ReadbackTests(unittest.TestCase):
         mismatches = native_lua.compare(native_lua.expected(document([clip])), [got])
         self.assertEqual(len(mismatches), 1)
         self.assertIn("xScale", mismatches[0])
+        clip["effects"][0]["bypassed"] = True
+        got["geometry"]["xScale"] = 1.5
+        mismatches = native_lua.compare(native_lua.expected(document([clip])), [got])
+        self.assertEqual(len(mismatches), 2)
+        self.assertTrue(all("Position" in m for m in mismatches))
 
     def test_readback_expectations_require_object_fields(self) -> None:
         for field in ("parameters", "animationTracks"):

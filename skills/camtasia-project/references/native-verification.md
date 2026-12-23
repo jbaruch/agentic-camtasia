@@ -212,7 +212,7 @@ and with matching export settings.
    for read-only Lua comparison against the original JSON. Confirm
    `readback.clips` matches the original top-level clip count and
    `readback.mismatches` is empty. Readback checks lanes, timing, scalar
-   geometry (except position on a Motion Path owner, which the path drives)
+   geometry (except position under an active Motion Path, which drives it)
    and counts of effects and visual animations. Only failed
    post-save validation returns a null clip count and an empty mismatch list.
    With `--schema`, require `schemaAudit.ok: true` for the saved JSON against
