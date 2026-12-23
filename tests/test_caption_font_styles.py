@@ -137,7 +137,7 @@ class CaptionFontStyleTests(unittest.TestCase):
             run(doc, "fontWeight")["value"] = 700
             source.write_bytes(project.encode_document(doc))
             before = source.read_bytes()
-            request.write_text(json.dumps(spec(fontWeight=400)))
+            request.write_text(json.dumps(spec(fontWeight=400, fontName="Helvetica")))
             args = [
                 "set-display",
                 str(source),
@@ -155,6 +155,7 @@ class CaptionFontStyleTests(unittest.TestCase):
                 self.assertFalse(json.loads(stdout.getvalue())["nativeVerified"])
                 expected = copy.deepcopy(doc)
                 run(expected, "fontWeight")["value"] = 400
+                run(expected, "fontName")["value"] = "Helvetica"
                 self.assertEqual(project.load(output)[0], expected)
                 self.assertEqual(source.read_bytes(), before)
             output.unlink()

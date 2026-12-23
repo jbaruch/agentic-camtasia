@@ -434,6 +434,8 @@ DISPLAY_NUMBERS = frozenset(
 )
 DISPLAY_DECORATIONS = frozenset({"underline", "strikethrough"})
 DISPLAY_FONT_STYLES = frozenset({"fontWeight", "fontItalic"})
+# 2027.0.2 block captions save these over byte 0-1 of "ABC"; only these were probed.
+NATIVE_PREFIX_FIELDS = frozenset({"fontWeight", "fontName"})
 DISPLAY_RICH_FIELDS = (
     frozenset({"fontName", "fontSize", "fgColor", "kerning"})
     | DISPLAY_DECORATIONS
@@ -1823,7 +1825,8 @@ def set_display(doc: dict[str, Any], clip_id: int, spec: dict[str, Any]) -> dict
                         run["rangeEnd"] = length
                 run["value"] = value
             else:
-                if (run["rangeEnd"] != length and (text, run["rangeEnd"]) != ("ABC", 1)) or (
+                prefix = name in NATIVE_PREFIX_FIELDS and (text, run["rangeEnd"]) == ("ABC", 1)
+                if (run["rangeEnd"] != length and not prefix) or (
                     name in DISPLAY_FONT_STYLES and not length
                 ):
                     raise ValueError(
