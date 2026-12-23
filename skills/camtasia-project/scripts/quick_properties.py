@@ -348,7 +348,7 @@ def apply_theme(
                 raise ValueError("preserve observed native logo theme mapping keys and slots")
             skipped.update(mappings)
             continue
-        unsupported = mappings.keys() - {"fill", "font-color", "font-family"}
+        unsupported = mappings.keys() - {"fill", "outline", "font-color", "font-family"}
         if unsupported:
             raise ValueError(
                 f"remove unsupported theme mappings {sorted(unsupported)} before applying"
@@ -356,17 +356,20 @@ def apply_theme(
         bound = bindings(result, group(result, group_id), row)
         for key, slot in mappings.items():
             changes = theme_changes(theme, key, slot)
-            if key == "fill" and type(row["objects"][0]) is int:
+            if key in ("fill", "outline") and type(row["objects"][0]) is int:
+                prefix = "fill-color" if key == "fill" else "stroke-color"
                 for child in bound:
                     definition = child["def"]
-                    alpha = "alpha" if "fill-color-alpha" in definition else "opacity"
+                    alpha = "alpha" if f"{prefix}-alpha" in definition else "opacity"
                     fields = {
-                        f"fill-color-{channel}": value
+                        f"{prefix}-{channel}": value
                         for channel, value in zip(("red", "green", "blue", alpha), changes["color"])
                     }
                     result = annotations.edit_annotation(
                         result, child["id"], dict(schema_version=1, definition=fields)
                     )
+            elif key == "outline":
+                raise ValueError("bind an outline theme mapping to annotation ids")
             else:
                 result = set_value(
                     result, group_id, index, dict(schema_version=1, expected=row, **changes)

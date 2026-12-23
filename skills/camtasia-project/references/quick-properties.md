@@ -90,6 +90,7 @@ python3 -B "{camtasia_skill_root}/scripts/quick_properties.py" apply-theme PROJE
 ```
 
 The command resolves `fill` to normalized Callout or dynamic color channels,
+`outline` on an annotation-bound row to the Callout's `stroke-color-*` channels,
 `font-color` to the rich RGBA byte tuple, and `font-family` to the existing
 rich font name. It writes each mapped value to every bound child and sets
 the Group's `metadata.AppliedThemeId` to the theme UUID. Camtasia retains the
@@ -97,7 +98,12 @@ saved child values on reopen, so updating only the UUID leaves their styling
 as it was. The UTF-8 candidate preserves surrounding JSON bytes. Both input
 files are read-only.
 
-Unknown mappings (including `outline`), missing or ambiguous referenced
+**Verified on 2027.0.2 (2026-12-23):** an animated lower-third Callout bound
+with `{"outline": "accent-1"}` reopened with its binding remapped and kept, and
+its exported border matched a direct-stroke reference byte for byte in all 60
+frames, through the entrance and the hold.
+
+Unknown mappings, missing or ambiguous referenced
 resources, and unsupported native value shapes are refused. Logo mappings on
 media rows are skipped and reported in `skippedLogoMappings`. Use the
 [media Quick Properties contract](media-quick-properties.md) for logo
