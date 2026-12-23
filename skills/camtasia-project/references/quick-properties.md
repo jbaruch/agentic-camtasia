@@ -98,7 +98,8 @@ saved child values on reopen, so updating only the UUID leaves their styling
 as it was. The UTF-8 candidate preserves surrounding JSON bytes. Both input
 files are read-only.
 
-**Verified on 2027.0.2 (2026-12-23):** an animated lower-third Callout bound
+**Verified on Camtasia 2027.0.2 (build 2027.147, macOS 27.2.1, project format
+10.0; 2026-12-23):** an animated lower-third Callout bound
 with `{"outline": "accent-1"}` reopened with its binding remapped and kept, and
 its exported border matched a direct-stroke reference byte for byte in all 60
 frames, through the entrance and the hold.
