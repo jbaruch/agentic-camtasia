@@ -158,7 +158,7 @@ class CaptionFontStyleTests(unittest.TestCase):
                 self.assertEqual(project.load(output)[0], expected)
                 self.assertEqual(source.read_bytes(), before)
             output.unlink()
-            request.write_text(json.dumps(spec(fontWeight=700, fontItalic=1)))
+            request.write_text(json.dumps(spec(fontWeight=700, fontItalic=2)))
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(captions.main(args), 1)
             self.assertFalse(output.exists())
