@@ -313,6 +313,21 @@ class ReadbackTests(unittest.TestCase):
         self.assertTrue(any("xPosition JSON 10.0" in m for m in mismatches))
         self.assertTrue(any("effects JSON 1 vs Camtasia 0" in m for m in mismatches))
 
+    def test_motion_path_position_is_not_compared_with_static_translation(self) -> None:
+        clip = media(3, 0, TICKS, parameters={"scale0": 1.5}, effects=[{"effectName": "MediaPath"}])
+        got = observed(1, 1, 0, TICKS, effects=1)
+        got["geometry"].update(xPosition=-200.0, yPosition=-100.0, xScale=1.5)
+        self.assertEqual(native_lua.compare(native_lua.expected(document([clip])), [got]), [])
+        got["geometry"]["xScale"] = 1.0
+        mismatches = native_lua.compare(native_lua.expected(document([clip])), [got])
+        self.assertEqual(len(mismatches), 1)
+        self.assertIn("xScale", mismatches[0])
+        clip["effects"][0]["bypassed"] = True
+        got["geometry"]["xScale"] = 1.5
+        mismatches = native_lua.compare(native_lua.expected(document([clip])), [got])
+        self.assertEqual(len(mismatches), 2)
+        self.assertTrue(all("Position" in m for m in mismatches))
+
     def test_readback_expectations_require_object_fields(self) -> None:
         for field in ("parameters", "animationTracks"):
             with self.subTest(field=field):
