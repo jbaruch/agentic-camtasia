@@ -1571,7 +1571,7 @@ Other rich-style operations and RTF forms remain completion tasks. In the 2027.0
 
 Camtasia Mac 2027.0.2 (2027.147), format 10.0, saves rich font properties over
 bytes 0–1 of the `ABC` placeholder on a fresh block dynamic caption. `set-display`
-edits the existing weight or family run in place. With Arial, setting weight `400` rendered both
+edits the existing weight run in place. With Arial, setting weight `400` rendered both
 words regular and setting `700` rendered both bold after native save and reopen.
 
 **Per-word weight — NO EFFECT.** A block dynamic caption takes the style for all

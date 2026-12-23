@@ -123,7 +123,7 @@ display. Spec schema_version 1 accepts start/duration seconds, definition (exist
 supported numeric controls and the block-transition name), and rich (existing
 fields in DISPLAY_RICH_FIELDS).
 Rich font and text properties use one existing static run covering the full
-placeholder or bytes 0–1 of the native 2027 "ABC" placeholder.
+placeholder; font weight may also use the native 2027 run over bytes 0–1 of "ABC".
 Horizontal spacing uses the kerning property's raw signed units.
 Font weight and italic require a nonempty placeholder and observed integer
 codes 400/700 and 0/2. Unrequested styles and owner reset RTF survive unchanged.
@@ -434,8 +434,8 @@ DISPLAY_NUMBERS = frozenset(
 )
 DISPLAY_DECORATIONS = frozenset({"underline", "strikethrough"})
 DISPLAY_FONT_STYLES = frozenset({"fontWeight", "fontItalic"})
-# 2027.0.2 block captions save these over byte 0-1 of "ABC"; only these were probed.
-NATIVE_PREFIX_FIELDS = frozenset({"fontWeight", "fontName"})
+# 2027.0.2 block captions save these over bytes 0-1 of "ABC"; only weight was probed.
+NATIVE_PREFIX_FIELDS = frozenset({"fontWeight"})
 DISPLAY_RICH_FIELDS = (
     frozenset({"fontName", "fontSize", "fgColor", "kerning"})
     | DISPLAY_DECORATIONS
