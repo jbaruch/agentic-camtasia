@@ -91,7 +91,65 @@ def linked_stitch_fixture(*, group=False):
     return doc
 
 
+def frame_extension_fixture():
+    doc = linked_stitch_fixture()
+    owner = parent(doc)
+    moving = owner["medias"][0]
+    for stream in (moving, moving["video"], moving["audio"]):
+        stream.update(start=0, duration=3 * RATE, mediaStart=0, mediaDuration=3 * RATE)
+    moving["video"]["_type"] = "ScreenVMFile"
+    owner["medias"] = [
+        moving,
+        dict(
+            id=8,
+            _type="ScreenIMFile",
+            src=moving["video"]["src"],
+            trackNumber=0,
+            start=3 * RATE,
+            duration=100 * RATE,
+            mediaStart=3 * RATE - 23520000,
+            mediaDuration=1,
+            scalar=1,
+            effects=[],
+            animationTracks={},
+        ),
+    ]
+    return doc
+
+
 class LinkedStitchBehaviorTests(unittest.TestCase):
+    def test_set_lengthens_fade_out_on_a_frame_extension(self):
+        doc = frame_extension_fixture()
+        expected = copy.deepcopy(doc)
+        parent(expected)["effects"][0]["out"]["attributes"]["suggestedDurationPerCharacter"] = (
+            2 * RATE
+        )
+        parent(expected)["metadata"]["default-Speed-fade"] = str(RATE)
+        spec = dict(
+            schema_version=1, phases={"out": {"attributes": {"suggestedDurationPerCharacter": 2}}}
+        )
+        self.assertEqual(behaviors.edit_behavior(doc, 3, "fade", spec), expected)
+
+    def test_frame_extension_near_misses_refuse(self):
+        spec = dict(
+            schema_version=1, phases={"out": {"attributes": {"suggestedDurationPerCharacter": 2}}}
+        )
+        for name, change in {
+            "held audio": lambda held, owner: held.update(audio=dict(_type="AMFile")),
+            "other source": lambda held, owner: held.update(src=99),
+            "parent past hold": lambda held, owner: held.update(duration=RATE),
+            "wrong frame": lambda held, owner: held.update(mediaStart=3 * RATE),
+            "moving type": lambda held, owner: owner["medias"][0]["video"].update(_type="VMFile"),
+            "extra moving": lambda held, owner: owner["medias"].insert(0, owner["medias"][0]),
+        }.items():
+            doc = frame_extension_fixture()
+            owner = parent(doc)
+            change(owner["medias"][-1], owner)
+            before = copy.deepcopy(doc)
+            with self.subTest(name), self.assertRaises(ValueError):
+                behaviors.edit_behavior(doc, 3, "fade", spec)
+            self.assertEqual(doc, before)
+
     def test_copy_each_phase_changes_only_the_parent_phase(self):
         for phase in ("in", "center", "out"):
             with self.subTest(phase=phase):

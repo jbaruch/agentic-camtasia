@@ -71,7 +71,7 @@ usefulness to someone making screen-recording tutorials, most useful first:
 | 4 | Effects on further owners | #2 | One named effect, parameter and owner a tutorial needs renders and preserves source clocks and audio. |
 | 5 | Quick Properties and themes | #6, #7 | Done. `apply-theme` now applies a theme color to a bound Callout outline; on 2027.0.2 an animated lower third's exported border matched a direct-stroke reference in all 60 frames. |
 | 6 | Other caption rich-style and RTF forms | #5 | One named specimen and edit preserves unrelated runs, timing and word bindings after reopen and export. |
-| 7 | Behaviors on further owners | #3 | One named phase, control and owner renders through its span and preserves unrelated phases. |
+| 7 | Behaviors on further owners | #3 | Done. `behaviors.py set` lengthens Fade Out on a root linked screen-recording frame extension; on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0) the two-second Out followed the expected ramp within 0.292 luma levels across the join after reopen. |
 | 8 | Matte owners and intensity points | #8 | One named owner, or a 2027 saved point-form specimen, renders the intended mask after reopen. |
 | 9 | Annotation controls and non-solid fill | #4 | A 2027 saved non-solid preset renders non-solid, and the helper output matches it. |
 

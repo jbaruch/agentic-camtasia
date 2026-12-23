@@ -46,7 +46,9 @@ preserve their same-source AMFile. The constructor_owners opt-in guard in
 effects owns their complete clock, source/audio and stable-token checks.
 Group ancestors retain their timing, geometry, effects and layer arrangement.
 Copy-phase and set support root linked A/V stitches with one parent behavior
-interval in the virtual stitch clock. Linked held and nested stitches are refused.
+interval in the virtual stitch clock, and a root frame extension: a same-source
+ScreenVMFile/AMFile pair followed by a silent same-source ScreenIMFile whose
+hold the parent end bounds. Other held and nested stitches are refused.
 No recording/freeze/stitch constructor is inferred. Hidden
 stitched descendants are refused; select their independently verified parent.
 A redundant static-double zero-point frame reproduces a 2025 parser hazard;
@@ -271,14 +273,18 @@ def behavior_owners(
         children = owner["medias"]
         if not isinstance(children, list) or len(children) < 2:
             raise ValueError("select a native linked A/V stitch with at least two moving children")
+        held = children[-1]
+        extended = isinstance(held, dict) and held.get("_type") == "ScreenIMFile"
+        if extended and len(children) != 2:
+            raise ValueError("select one linked moving pair followed by its silent held frame")
         end = project.number(0)
-        for child in children:
+        for child in children[:-1] if extended else children:
             if not isinstance(child, dict) or child.get("_type") != "UnifiedMedia":
                 raise ValueError("select a linked A/V stitch containing only moving A/V children")
             video, audio = child.get("video"), child.get("audio")
             if (
                 not isinstance(video, dict)
-                or video.get("_type") != "VMFile"
+                or video.get("_type") != ("ScreenVMFile" if extended else "VMFile")
                 or not isinstance(audio, dict)
                 or audio.get("_type") != "AMFile"
                 or type(video.get("src")) is not int
@@ -300,7 +306,23 @@ def behavior_owners(
             ):
                 raise ValueError("select contiguous moving children on the virtual stitch clock")
             end += duration
-        if end != project.number(owner.get("duration")):
+        if extended:
+            media = project.number(video.get("mediaStart"))
+            if (
+                "audio" in held
+                or held.get("src") != video["src"]
+                or project.number(held.get("start")) != end
+                or project.number(held.get("scalar")) != 1
+                or project.number(held.get("mediaDuration")) != 1
+                or not media <= project.number(held.get("mediaStart")) < media + duration
+                or not end
+                < project.number(owner.get("duration"))
+                <= end + project.number(held.get("duration"))
+            ):
+                raise ValueError(
+                    "select a frame extension whose silent same-source held frame covers the parent end"
+                )
+        elif end != project.number(owner.get("duration")):
             raise ValueError("select a parent covering the complete virtual stitch clock")
         return [owner]
     return effects.constructor_owners(
