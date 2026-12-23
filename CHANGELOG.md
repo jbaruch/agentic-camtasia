@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.96.0 — 2026-12-23
+
+- docs(captions): close automatic fit and no-wrap on 2027 evidence (#198)
+- docs(fonts): record relocated Regular/Bold caption export on 2027 (#199)
+- feat(themes): apply theme colors to bound callout outlines (#200)
+- feat(behaviors): lengthen Fade on recordings that hold their last frame (#201)
+- fix(captions): apply rich font settings to 2027 block captions (#202)
+- feat(captions): bold a range of closed-caption text (#203)
+- chore(rules): refresh generated coding-policy rules (#204)
+- docs(plan): close matte and annotation backlog ranks (#205)
+- fix(native): skip static position readback on Motion Path owners (#206)
+- docs(plan): close the Motion Path backlog rank (#208)
+
 ## 0.95.0 — 2026-12-15
 
 - docs(plan): rank the remaining backlog and close the Library family (#195)
