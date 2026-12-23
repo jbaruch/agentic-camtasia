@@ -415,6 +415,7 @@ that script own global style inputs, field validation and preservation. Read
 The same script's `rtf_characters`, `replace_rtf`, `correct_rtf`, `RTF_FORMAT`
 and `RTF_CHARACTERS` own RTF parsing, supported controls, coordinates, style
 inheritance and refusal rules. Use that contract for text-only native RTF;
+a replacement `{"start":S,"end":E,"bold":true}` bolds that range (verified on 2027.0.2 for closed captions);
 general document conversion and embedded content require another editor.
 
 ```bash

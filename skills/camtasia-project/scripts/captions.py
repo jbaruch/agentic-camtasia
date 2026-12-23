@@ -76,7 +76,9 @@ and end insertions the last character's style. Unchanged text and all existing
 format controls/groups are preserved byte for byte. Removed encoded spans leave
 empty groups as lexical separators. Record empty RTF insertion without an
 established style as a residual. Complex/unsupported RTF refuses. Inspect
-RTF with rtf-text PROJECT --clip-id ID before choosing ranges. No timing changes.
+RTF with rtf-text PROJECT --clip-id ID before choosing ranges. A style-only
+replacement {start,end,bold:true} wraps that nonempty range in {\\b ...}; it
+refuses a range crossing an RTF group boundary. No timing changes.
 correct-words PROJECT --source-id ID --source-track INDEX --spec SPEC corrects
 actual saved Mac 2026.2.4 transcription. Both specs have schema_version 1 and
 edits [{index, expected, text}]. Only value/text changes; point times, unknown
@@ -1316,9 +1318,11 @@ def replace_rtf(text: str, expected: str, replacements: Any) -> str:
     changes: list[tuple[int, int, str]] = []
     previous_end, previous_start = -1, -1
     for edit in replacements:
-        if not isinstance(edit, dict) or set(edit) != {"start", "end", "text"}:
-            raise ValueError("supply each RTF replacement as start, end and text")
-        start, end, replacement = edit["start"], edit["end"], edit["text"]
+        bold = isinstance(edit, dict) and set(edit) == {"start", "end", "bold"}
+        if not bold and (not isinstance(edit, dict) or set(edit) != {"start", "end", "text"}):
+            raise ValueError("supply each RTF replacement as start, end and text or bold")
+        start, end = edit["start"], edit["end"]
+        replacement = "" if bold else edit["text"]
         if (
             type(start) is not int
             or type(end) is not int
@@ -1326,9 +1330,25 @@ def replace_rtf(text: str, expected: str, replacements: Any) -> str:
             or start < previous_end
             or start == previous_start
             or not isinstance(replacement, str)
+            or (bold and edit["bold"] is not True)
         ):
             raise ValueError("use ordered nonoverlapping original Unicode code-point ranges")
         previous_start, previous_end = start, end
+        if bold:
+            if start == end:
+                raise ValueError("select a nonempty range to bold")
+            first, last = chars[start][1][0][0], chars[end - 1][1][-1][1]
+            gaps, cursor = [], first
+            for _, spans in chars[start:end]:
+                for a, b in spans:
+                    gaps.append(text[cursor:a])
+                    cursor = b
+            if any(re.search(r"[{}]|\\[A-Za-z]", gap) for gap in gaps):
+                raise ValueError(
+                    "bold range crosses an RTF group or control word; choose plain text in one group"
+                )
+            changes.append((first, last, "{\\b " + text[first:last] + "}"))
+            continue
         encoded = rtf_encode(replacement)
         if current[start:end] == replacement:
             continue
