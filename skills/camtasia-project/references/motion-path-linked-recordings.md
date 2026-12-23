@@ -125,14 +125,3 @@ Both successful render sessions initialize with that empty input. Follow the
 this observation establishes neither a source repair nor a permanent startup fix.
 Completed disposable verification files are removed after incorporation and
 installed-consumer acceptance.
-
-## Root frame extensions
-
-**Verified on Camtasia 2027.0.2 (build 2027.147, macOS 27.2.1, project format
-10.0; 2026-12-23):** `motion_paths.py set-path` on a root `StitchedMedia` parent
-holding a same-source `ScreenVMFile`/`AMFile` moving pair followed by a silent
-`ScreenIMFile` hold kept its linear points after native save and reopen. The
-export followed the path within 1 px on every frame, stepping evenly across the
-moving-to-held join; children and audio were unchanged. `native_roundtrip.py`
-reports the path's first point as an x/y readback mismatch against the static
-translation; that is the loaded path, not a refusal.

@@ -68,15 +68,16 @@ usefulness to someone making screen-recording tutorials, most useful first:
 | 1 | Recorded cursor events in fresh captures | Row 22 | Done. Camtasia renders the recorded cursor after `record.py` corrects the region metadata, verified on a 1920×1080 1x display. |
 | 2 | Automatic caption fit and disabled wrapping | #5 | Done. In the 2027.0.2 export probe of a block dynamic caption, `resize-behavior` and `word-wrap` did not change rendering; captions fit through explicit width, font size and pagination. |
 | 3 | Relocated Regular/Bold caption fonts | #12 | Done. On 2027.0.2 a relocated `--font-handoff` export of a Regular and a Bold caption matched the installed-face control pixel for pixel, and a font-absent control differed ([font resources](../skills/camtasia-project/references/font-resources.md#headless-export)). |
-| 4 | Effects on further owners | #2 | Done. `motion_paths.py set-path` on a root linked screen-recording frame extension followed its path within 1 px across the moving-to-held join after reopen and export, on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0); [record](../skills/camtasia-project/references/motion-path-linked-recordings.md#root-frame-extensions). |
+| 4 | Effects on further owners | #2 | One named effect, parameter and owner a tutorial needs renders and preserves source clocks and audio. A Motion Path on a root linked frame extension rendered correctly on 2027.0.2; closing waits for clean `native_roundtrip.py` readback ([#206](https://github.com/jbaruch/agentic-camtasia/pull/206)). |
 | 5 | Quick Properties and themes | #6, #7 | Done. `apply-theme` now applies a theme color to a bound Callout outline; on 2027.0.2 an animated lower third's exported border matched a direct-stroke reference in all 60 frames. |
 | 6 | Other caption rich-style and RTF forms | #5 | Done. `captions.py set-rtf-text` bolds one range of a closed caption's RTF (`{"start":0,"end":6,"bold":true}`); on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0) only that word rendered bold after reopen and export, with the adjacent italic run, other cue and timing unchanged. The specimen had no word bindings. Per-word weight on a block dynamic caption is a residual (NO EFFECT): the byte-0 rich run styles every word; the smallest reopening probe is the [C/E pair](../skills/camtasia-project/references/captions.md#dynamic-caption-bold-and-italic). |
 | 7 | Behaviors on further owners | #3 | Done. `behaviors.py set` lengthens Fade Out on a root linked screen-recording frame extension; on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0) the two-second Out followed the expected ramp within 0.292 luma levels across the join after reopen. |
-| 8 | Matte owners and intensity points | #8 | Done. `mattes.py set-media --mode alpha --intensity 1` on a Group-contained linked frame extension rendered the intended mask on every moving and held frame after reopen, on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0); [record](../skills/camtasia-project/references/matte-recording-owners.md#frame-extensions-of-linked-recordings). |
-| 9 | Annotation controls and non-solid fill | #4 | Closed: no concrete need. No 2027 non-solid annotation preset exists to verify against; reopen with a real project that needs one. |
+| 8 | Matte owners and intensity points | #8 | Done. `skills/camtasia-project/scripts/mattes.py set-media --mode alpha --intensity 1` on a Group-contained linked frame extension rendered the intended mask on every moving and held frame after reopen, on Camtasia Mac 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0); [record](../skills/camtasia-project/references/matte-recording-owners.md#frame-extensions-of-linked-recordings). |
+| 9 | Annotation controls and non-solid fill | #4 | Closed: no concrete need. No 2027 non-solid annotation preset was obtained to verify against; reopen with a real project that needs one. |
 
-The Library family (#14) is complete for the agreed path-based scope. Ranks 1–8
-are done and rank 9 is closed for lack of a concrete need.
+The Library family (#14) is complete for the agreed path-based scope. Ranks 1–3
+and 5–8 are done, rank 4 waits on clean readback, and rank 9 is closed for lack
+of a concrete need.
 
 ## Backlog triage (2026-12-13, complete)
 
