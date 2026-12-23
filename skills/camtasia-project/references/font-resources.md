@@ -44,8 +44,9 @@ control. Verify the rendered appearance for the selected faces and styles.
 
 **Relocated Regular/Bold, verified on 2027.0.2 (2026-12-15).** A disposable
 dynamic-caption project with one Regular and one Bold display used Source Code
-Pro Regular and Bold (SIL OFL 1.1). It was bundled with `bundles.py`, staged
-with `font_resources.py` against the packed project's hash, and moved with its
+Pro Regular and Bold (SIL OFL 1.1). It was bundled with
+`skills/camtasia-project/scripts/bundles.py`, staged with
+`skills/camtasia-project/scripts/font_resources.py` against the packed project's hash, and moved with its
 earlier paths unavailable. The relocated `--font-handoff` export matched an
 installed-face control pixel for pixel in all 120 decoded frames, for both
 weights (H stems 8 and 14 px), and two installed exports matched each other.
@@ -56,7 +57,7 @@ inside one display were not tested.
 
 ## Target-editor verification
 
-Record the exact editor build, project hash and selected physical font hashes.
+Record the exact editor build and the font family, faces and license.
 Use disposable project copies with visible text and distinct intended styles.
 Inventory the target's fonts before adding anything; preserve existing user fonts.
 Request the required authorization before installation or activation changes.
