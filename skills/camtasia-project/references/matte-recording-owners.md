@@ -220,6 +220,13 @@ time. After unstitching, the moving root recovers its original trim/speed; the
 hold starts at timeline five seconds, lasts two seconds and retains scalar
 `"1/2"`. Frozen intensity intervals still use local zero through inverse speed.
 
+**Group-contained, 2027.0.2 (build 2027.147, macOS 27.2.1, format 10.0;
+2026-12-23):** `skills/camtasia-project/scripts/mattes.py set-media --mode alpha --intensity 1`
+on a frame
+extension inside the upper lane of a native Group saved one parent Media Matte
+after reopen, with descendants unchanged. The export showed the lower lane only
+inside the recording on every moving and held frame, matching the expected mask.
+
 Native Alpha construction, half intensity, bypass and removal use one parent
 Media Matte with no `effectIndex`; neither moving visual/audio child changes.
 Native construction on the unstitched frozen root also uses one direct effect.
