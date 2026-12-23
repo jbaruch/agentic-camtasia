@@ -46,9 +46,10 @@ preserve their same-source AMFile. The constructor_owners opt-in guard in
 effects owns their complete clock, source/audio and stable-token checks.
 Group ancestors retain their timing, geometry, effects and layer arrangement.
 Copy-phase and set support root linked A/V stitches with one parent behavior
-interval in the virtual stitch clock, and a root frame extension: a same-source
-ScreenVMFile/AMFile pair followed by a silent same-source ScreenIMFile whose
-hold the parent end bounds. Other held and nested stitches are refused.
+interval in the virtual stitch clock. Set also supports a root frame extension:
+a same-source ScreenVMFile/AMFile pair followed by a silent same-source
+ScreenIMFile whose hold the parent end bounds; copy-phase refuses it. Other held
+and nested stitches are refused.
 No recording/freeze/stitch constructor is inferred. Hidden
 stitched descendants are refused; select their independently verified parent.
 A redundant static-double zero-point frame reproduces a 2025 parser hazard;
@@ -492,6 +493,11 @@ def copy_phase(
     source = targets(template, template_clip_id, name, template_token, linked_stitch_phases=True)
     result = copy.deepcopy(doc)
     destination = targets(result, clip_id, name, token, linked_stitch_phases=True)
+    if any(
+        linked_stitch(owner) and owner["medias"][-1].get("_type") == "ScreenIMFile"
+        for owner, _ in source + destination
+    ):
+        raise ValueError("copy-phase lacks native evidence for frame extensions; use set")
     project.require_same_authoring_build(doc, template)
     if project.number(doc["editRate"]) != project.number(template["editRate"]):
         raise ValueError("select a native phase template with the destination project edit rate")

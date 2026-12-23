@@ -117,6 +117,17 @@ def frame_extension_fixture():
     return doc
 
 
+def split_moving(held, owner):
+    first = owner["medias"][0]
+    second = copy.deepcopy(first)
+    second["id"] = 9
+    for child, start in ((first, 0), (second, 3 * RATE // 2)):
+        child["start"] = start
+        for stream in (child, child["video"], child["audio"]):
+            stream.update(mediaStart=start, duration=3 * RATE // 2, mediaDuration=3 * RATE // 2)
+    owner["medias"].insert(1, second)
+
+
 class LinkedStitchBehaviorTests(unittest.TestCase):
     def test_set_lengthens_fade_out_on_a_frame_extension(self):
         doc = frame_extension_fixture()
@@ -140,7 +151,7 @@ class LinkedStitchBehaviorTests(unittest.TestCase):
             "parent past hold": lambda held, owner: held.update(duration=RATE),
             "wrong frame": lambda held, owner: held.update(mediaStart=3 * RATE),
             "moving type": lambda held, owner: owner["medias"][0]["video"].update(_type="VMFile"),
-            "extra moving": lambda held, owner: owner["medias"].insert(0, owner["medias"][0]),
+            "extra moving": split_moving,
         }.items():
             doc = frame_extension_fixture()
             owner = parent(doc)
@@ -149,6 +160,16 @@ class LinkedStitchBehaviorTests(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 behaviors.edit_behavior(doc, 3, "fade", spec)
             self.assertEqual(doc, before)
+
+    def test_copy_phase_refuses_a_frame_extension(self):
+        for dest, source in (
+            (frame_extension_fixture(), frame_extension_fixture()),
+            (linked_stitch_fixture(), frame_extension_fixture()),
+        ):
+            before = copy.deepcopy((dest, source))
+            with self.assertRaisesRegex(ValueError, "use set"):
+                behaviors.copy_phase(dest, 3, "fade", "out", source, 3)
+            self.assertEqual((dest, source), before)
 
     def test_copy_each_phase_changes_only_the_parent_phase(self):
         for phase in ("in", "center", "out"):
