@@ -175,4 +175,5 @@ behavior on another matching linked stitch. The complete parent clocks and
 behavior intervals must match. The phase copy preserves the target's other
 phases and effect metadata. Both operations preserve child clocks, cursor data
 and audio. Hidden descendants, nested stitches, and linked frozen or held
-variants are outside this contract.
+variants are outside this contract, except the root frame extension that
+[behaviors.md](behaviors.md#top-level-linked-av-stitches) admits for `set`.

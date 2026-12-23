@@ -168,6 +168,14 @@ data and audio are preserved. See the
 [linked stitch recording](behavior-recordings.md#top-level-linked-av-stitches)
 for the saved shape and render evidence.
 
+A root frame extension (a same-source ScreenVMFile/AMFile moving pair followed by
+a silent same-source ScreenIMFile whose hold the parent end bounds) accepts `set`
+through the same parent writer. On build 2027.147 (macOS 27.2.1, format 10.0),
+lengthening Fade Out from 1 to 2 seconds changed only the Out
+`suggestedDurationPerCharacter` and added `default-Speed-fade`. It survived
+save and reopen, and the export followed the expected ramp within 0.292 luma
+levels. Other held or nested stitches stay refused.
+
 ### Native changes and reset preservation
 
 Camtasia Mac 2026.2.4 (2026.132), format 10, changes only the selected phase
