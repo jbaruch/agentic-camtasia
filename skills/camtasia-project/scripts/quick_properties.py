@@ -21,8 +21,8 @@ expected (the selected entry), and text/rich/definition for text/appearance or
 color:[R,G,B,A] normalized channels for a dynamic source color. Uniform native
 rich runs keep all fields and resize UTF-8 byte ranges. No theme is applied here.
 apply-theme PROJECT --group-id ID --theme PATH.tsctheme --output CANDIDATE
-resolves mapped fill and rich font values and records the theme UUID. Logo
-mappings are reported and skipped.
+resolves mapped fill, bound Callout outline and rich font values and records the
+theme UUID. Logo mappings are reported and skipped.
 
 Changing mappings or linking with an active AppliedThemeId requires the native
 Theme Manager, because storing mappings alone does not apply resources. Labels,
