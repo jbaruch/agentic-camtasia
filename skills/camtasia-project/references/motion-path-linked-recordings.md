@@ -125,3 +125,22 @@ Both successful render sessions initialize with that empty input. Follow the
 this observation establishes neither a source repair nor a permanent startup fix.
 Completed disposable verification files are removed after incorporation and
 installed-consumer acceptance.
+
+## Root frame extensions
+
+**Verified on Camtasia 2027.0.2 (build 2027.147, macOS 27.2.1, project format
+10.0; 2026-12-23):** `motion_paths.py set-path` works on a root `StitchedMedia`
+parent that holds a same-source `ScreenVMFile`/`AMFile` moving pair followed by a
+silent `ScreenIMFile` hold. The path crossed the moving-to-held join, and
+`native_roundtrip.py` reported no mismatches after native save and reopen.
+
+The reference was the same path authored in Lua: `P:createEffect("MediaPath")`
+with keyframes on its `mediaLocation` point parameter, saved through the
+`native_lua` session. Its `MediaPath` effect JSON matched the helper's field for
+field. The only document difference was the parent's `metadata.effectApplied`,
+which the helper sets to `"MediaPath"` and which does not change the render.
+The two exports had bit-identical decoded video, and the clip advanced exactly
+2 px per frame across the join. A 440 Hz narration tone on another track had
+identical decoded PCM in the reference, the candidate and a no-path control.
+The recording's own audio was silent, so its preservation rests on its unchanged
+JSON and the identical PCM.
