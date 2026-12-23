@@ -499,6 +499,29 @@ class ApplyThemeTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), raw)
             self.assertEqual(theme_path.read_bytes(), theme_raw)
 
+    def test_outline_mapping_sets_bound_callout_stroke(self):
+        doc, theme = theme_fixture()
+        shape = next(child for child in children(doc) if child["id"] == 6)
+        stroke = {
+            f"stroke-color-{channel}": dict(type="double", defaultValue=0.5, interp="linr")
+            for channel in ("red", "green", "blue", "opacity")
+        }
+        shape["def"].update(stroke)
+        motion = dict(keyframes=[dict(time=0, value=-240.0), dict(time=705600000, value=0.0)])
+        shape["parameters"] = {"translation0": motion}
+        rows(doc)[2]["themeMappings"] = {"outline": "accent-1"}
+        theme["colorSettings"]["resources"][0]["value"] = "#FFE05020"
+        result, _ = quick.apply_theme(doc, 30, theme)
+        themed = next(child for child in children(result) if child["id"] == 6)
+        for channel, value in zip(("red", "green", "blue", "opacity"), (224, 80, 32, 255)):
+            self.assertAlmostEqual(
+                themed["def"][f"stroke-color-{channel}"]["defaultValue"], value / 255
+            )
+        self.assertEqual(themed["def"]["fill-color-red"], shape["def"]["fill-color-red"])
+        self.assertEqual(themed["parameters"], shape["parameters"])
+        self.assertEqual(rows(result)[2], rows(doc)[2])
+        self.assertEqual(group(result)["metadata"]["AppliedThemeId"], theme["id"])
+
     def test_refusals_leave_no_candidate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -506,7 +529,7 @@ class ApplyThemeTests(unittest.TestCase):
                 root / name for name in ("source.tscproj", "demo.tsctheme", "candidate.tscproj")
             )
             for case, error in (
-                ("outline", "outline"),
+                ("brand-color", "brand-color"),
                 ("accent-1", "accent-1"),
                 ("#AARRGGBB", "#AARRGGBB"),
                 ("font-1", "font-1"),
@@ -520,8 +543,8 @@ class ApplyThemeTests(unittest.TestCase):
                 ("utf-16", "UTF-8"),
             ):
                 doc, theme = theme_fixture()
-                if error == "outline":
-                    rows(doc)[2]["themeMappings"]["outline"] = "accent-1"
+                if error == "brand-color":
+                    rows(doc)[2]["themeMappings"]["brand-color"] = "accent-1"
                 elif error == "accent-1":
                     theme["colorSettings"]["resources"].pop(0)
                 elif error == "#AARRGGBB":

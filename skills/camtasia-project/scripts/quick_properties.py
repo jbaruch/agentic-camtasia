@@ -21,8 +21,8 @@ expected (the selected entry), and text/rich/definition for text/appearance or
 color:[R,G,B,A] normalized channels for a dynamic source color. Uniform native
 rich runs keep all fields and resize UTF-8 byte ranges. No theme is applied here.
 apply-theme PROJECT --group-id ID --theme PATH.tsctheme --output CANDIDATE
-resolves mapped fill and rich font values and records the theme UUID. Logo
-mappings are reported and skipped.
+resolves mapped fill, bound Callout outline and rich font values and records the
+theme UUID. Logo mappings are reported and skipped.
 
 Changing mappings or linking with an active AppliedThemeId requires the native
 Theme Manager, because storing mappings alone does not apply resources. Labels,
@@ -348,7 +348,7 @@ def apply_theme(
                 raise ValueError("preserve observed native logo theme mapping keys and slots")
             skipped.update(mappings)
             continue
-        unsupported = mappings.keys() - {"fill", "font-color", "font-family"}
+        unsupported = mappings.keys() - {"fill", "outline", "font-color", "font-family"}
         if unsupported:
             raise ValueError(
                 f"remove unsupported theme mappings {sorted(unsupported)} before applying"
@@ -356,17 +356,20 @@ def apply_theme(
         bound = bindings(result, group(result, group_id), row)
         for key, slot in mappings.items():
             changes = theme_changes(theme, key, slot)
-            if key == "fill" and type(row["objects"][0]) is int:
+            if key in ("fill", "outline") and type(row["objects"][0]) is int:
+                prefix = "fill-color" if key == "fill" else "stroke-color"
                 for child in bound:
                     definition = child["def"]
-                    alpha = "alpha" if "fill-color-alpha" in definition else "opacity"
+                    alpha = "alpha" if f"{prefix}-alpha" in definition else "opacity"
                     fields = {
-                        f"fill-color-{channel}": value
+                        f"{prefix}-{channel}": value
                         for channel, value in zip(("red", "green", "blue", alpha), changes["color"])
                     }
                     result = annotations.edit_annotation(
                         result, child["id"], dict(schema_version=1, definition=fields)
                     )
+            elif key == "outline":
+                raise ValueError("bind an outline theme mapping to annotation ids")
             else:
                 result = set_value(
                     result, group_id, index, dict(schema_version=1, expected=row, **changes)

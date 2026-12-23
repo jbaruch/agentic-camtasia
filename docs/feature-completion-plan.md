@@ -69,7 +69,7 @@ usefulness to someone making screen-recording tutorials, most useful first:
 | 2 | Automatic caption fit and disabled wrapping | #5 | Done. In the 2027.0.2 export probe of a block dynamic caption, `resize-behavior` and `word-wrap` did not change rendering; captions fit through explicit width, font size and pagination. |
 | 3 | Relocated Regular/Bold caption fonts | #12 | Done. On 2027.0.2 a relocated `--font-handoff` export of a Regular and a Bold caption matched the installed-face control pixel for pixel, and a font-absent control differed ([font resources](../skills/camtasia-project/references/font-resources.md#headless-export)). |
 | 4 | Effects on further owners | #2 | One named effect, parameter and owner a tutorial needs renders and preserves source clocks and audio. |
-| 5 | Quick Properties and themes | #6, #7 | One named theme-bound edit on an animated template reopens and renders with its bindings intact. |
+| 5 | Quick Properties and themes | #6, #7 | Done. `apply-theme` now applies a theme color to a bound Callout outline; on 2027.0.2 an animated lower third's exported border matched a direct-stroke reference in all 60 frames. |
 | 6 | Other caption rich-style and RTF forms | #5 | One named specimen and edit preserves unrelated runs, timing and word bindings after reopen and export. |
 | 7 | Behaviors on further owners | #3 | One named phase, control and owner renders through its span and preserves unrelated phases. |
 | 8 | Matte owners and intensity points | #8 | One named owner, or a 2027 saved point-form specimen, renders the intended mask after reopen. |
