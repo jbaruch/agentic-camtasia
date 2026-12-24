@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0 — 2026-12-24
+
+- docs(plan): make the ranked backlog the 1.0 scope (#210)
+- build(deps): Bump actions/setup-python from 5.6.0 to 7.1.0 (#18)
+- build(deps): Bump astral-sh/setup-uv from d0d8abe699bfb85fec6de9f7adb5ae17292296ff to d0cc045d04ccac9d8b7881df0226f9e82c39688e (#19)
+- build(deps): Bump actions/checkout from 4.4.0 to 7.0.1 (#20)
+- fix(record): refuse recorders from unsupported Camtasia builds (#211)
+- test: cover ranked closing owners and native frame and inventory output (#212)
+- docs: correct routes and evidence flagged by the 1.0 audit (#213)
+- build(deps): bump fonttools to 4.69.1 (#214)
+- ci: bump setup-uv to v10.4.2 (#215)
+- docs: fix a stale captions anchor and the theme coverage row (#216)
+
 ## 0.96.0 — 2026-12-23
 
 - docs(captions): close automatic fit and no-wrap on 2027 evidence (#198)
