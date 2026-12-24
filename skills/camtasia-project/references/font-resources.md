@@ -38,7 +38,8 @@ uv run --project "<source-checkout>" --locked --extra fonts \
   "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 
-Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face
+Camtasia Mac 2027.0.2 (2027.147) on macOS 27.2.1 (26B131), format 10.0, loaded an
+uninstalled regular TrueType face
 from a search directory. The decoded callout frame matched the installed-face
 control. Verify the rendered appearance for the selected faces and styles.
 
