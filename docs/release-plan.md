@@ -7,12 +7,12 @@ with a patch or minor release after each feature. The repository is
 
 On 2026-11-06 the operator defined the final release as **1.0.0, feature-complete**
 across all remaining gaps in this plan, including closed/deferred issue families.
-The [feature-completion plan](feature-completion-plan.md) tracks that requirement.
-An issue's closed/deferred state alone does not establish 1.0 completion.
+On 2026-12-24 the operator fixed that scope as the ranked backlog in the
+[feature-completion plan](feature-completion-plan.md#capability-completion); other
+variants are on request.
 On 2026-11-07 the operator explicitly deferred quizzes (called "puzzles"), Snagit
 and Audiate. Skip their remaining work, including quiz-specific SCORM session
-follow-ups, and exclude it from the 1.0 gate; retain
-the other gaps in the completion plan.
+follow-ups, and exclude it from the 1.0 gate.
 
 On 2026-12-12 the operator limited plugin support to Camtasia Mac 2027
 (currently 2027.0.2). Completion evidence uses `native_lua.py`, AppleScript

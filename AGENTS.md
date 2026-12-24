@@ -84,8 +84,9 @@
 - On 2026-12-15, a 2027.0.2 CLExporter probe of a block dynamic caption showed that the auto-fit (`resize-behavior`) and wrap (`word-wrap`) options did not change rendering; captions fit through explicit width, font size and pagination, which closes backlog rank 2.
 
 - On 2026-12-24 the operator made the completed 2026-12-15 backlog ranking the
-  final 1.0.0 feature scope. Each family closed on one concrete case; further
-  variants reopen only when a real project needs them.
+  final 1.0.0 feature scope. Ranks 1–8 closed on one concrete case each; rank 9
+  closed for lack of a concrete need. Further variants reopen only when a real
+  project needs them.
 
 ## Temporary review scope
 

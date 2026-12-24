@@ -18,9 +18,7 @@ disposition per original ID, a reproducible command and evidence for each route,
 and a bounded non-UI probe for each residual. For a project edit, compare
 saved and loaded state and inspect the affected frames or decoded audio. For
 delivery, decode the MP4 and verify any derivative streams or caption cue times.
-The operator's remaining product decision is whether a concrete workflow
-warrants promoting a residual into the 1.0 gate, trading release time for
-coverage. First-host transcription consent remains an operator action.
+First-host transcription consent remains an operator action.
 
 | ID | Original operation | Status | Non-UI route or smallest probe |
 | ---: | --- | --- | --- |

@@ -252,8 +252,8 @@ recording and WAV bytes. Native saves change thumbnail caches; the Group also
 remaps three clip IDs, adds neutral child-lane defaults and prunes unused neutral
 root-lane attributes. Both reopened project JSON files are byte-identical.
 All eighteen current specimens pass the exact-build schema profile and native-
-compatibility checks. Other caption layout, typography and RTF work remains
-pending for 1.0.
+compatibility checks. Other caption layout, typography and RTF work is on
+request.
 
 ## Longer vertical edits and export checks
 
@@ -1260,8 +1260,8 @@ and helper output. The emoji renders as a missing-glyph box in both edited
 outputs, including the native control with its saved emoji font entry. Successful
 RTF decoding does not prove native glyph coverage, repair an existing native
 boundary defect or provide physical font closure. Inspect actual output before
-delivery. Nested timing, other RTF forms and remaining dynamic controls are
-still tracked in the feature-completion plan.
+delivery. Nested timing, other RTF forms and remaining dynamic controls are on
+request.
 
 The policy review exposed a deletion boundary that the initial native batch
 did not exercise: deleting an encoded paragraph token after an undelimited

@@ -1,8 +1,8 @@
 # Feature-complete 1.0
 
-The operator's 2026-11-06 instruction makes 1.0.0 the final release after all
-remaining release-plan gaps are complete. Scope includes closed/deferred issue
-families and the [Mac coverage follow-ups](mac-feature-coverage.md#known-follow-ups).
+The operator's 2026-11-06 instruction makes 1.0.0 the final, feature-complete
+release. On 2026-12-24 the operator fixed that scope as the ranked backlog below
+([capability completion](#capability-completion)); other variants are on request.
 Continue a patch/minor release after each feature. Keep 1.0.0 unpublished until
 the completion audit below passes.
 
