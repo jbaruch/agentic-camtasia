@@ -1435,7 +1435,16 @@ explicit font size and inspect the rendered text; do not infer those behaviors
 from saved flags. Other fonts, arbitrary text and box sizes need their own output
 check. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; see the result below.
 
-**Verified on 2027.0.2.** On Camtasia Mac 2027.0.2 (build 2027.147), a disposable synthetic block specimen rendered at 960×540 through CLExporter with decoded-frame measurement. The automatic-fit values `resizeText` and `resizeCallout` survived save/reopen and rendered frame-identically; both clipped the size-96 glyphs in a 600×40 box, while a size-32 control fit each sentence. For no-wrap in a 240×220 box, typed double descriptors with `defaultValue` 1 and 0 rendered frame-identically to bare `1`. Separately, the earlier 2027.0.2 bare-`0` probe showed no visible change at width 240, and the historical frame-identical bare-`0` comparison used 240×160. The Lua `display:doubleParam("word-wrap")` accessor returned an invalid parameter object, so no Lua edit was saved. Editor frames were not compared, and other fonts, text and box sizes were not tested. Use the explicit route: set width with `skills/camtasia-project/scripts/annotations.py set`, set font size with `skills/camtasia-project/scripts/captions.py set-display`, and paginate. Do not treat saved `resize-behavior` or `word-wrap` values as fit or no-wrap.
+**Verified on 2027.0.2.** On Camtasia Mac 2027.0.2 (build 2027.147), macOS 27.2.1 (26B131), format 10.0, a disposable synthetic block specimen rendered at 960×540 through CLExporter with decoded-frame measurement. The automatic-fit values `resizeText` and `resizeCallout` survived save/reopen and rendered frame-identically; both clipped the size-96 glyphs in a 600×40 box, while a size-32 control fit each sentence. For no-wrap in a 240×220 box, typed double descriptors with `defaultValue` 1 and 0 rendered frame-identically to bare `1`. Separately, the earlier 2027.0.2 bare-`0` probe showed no visible change at width 240, and the historical frame-identical bare-`0` comparison used 240×160. The Lua `display:doubleParam("word-wrap")` accessor returned an invalid parameter object, so no Lua edit was saved. Editor frames were not compared, and other fonts, text and box sizes were not tested. [Export probe](https://github.com/jbaruch/agentic-camtasia/pull/198)
+
+For explicit fit, set width with `skills/camtasia-project/scripts/annotations.py set`
+and paginate as needed. The `fontSize` edit in
+`skills/camtasia-project/scripts/captions.py set-display` requires a size run
+spanning the full placeholder. The size-32 control used the synthetic block
+specimen in the export probe. The passing fit regression in `tests/test_caption_layout.py`
+uses a full-placeholder size run in its root and Group specimens. In the fresh
+2027 `ABC` block shape, only the fields in `captions.py`'s `NATIVE_PREFIX_FIELDS`
+accept the byte-0 prefix; see `set_display`.
 
 Fifteen four-second exports cover 1,800 decoded frames. Ten complete RGB/PCM
 pairs match across the two flag counterexamples, native UI/helper parity,

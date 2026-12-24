@@ -38,11 +38,12 @@ uv run --project "<source-checkout>" --locked --extra fonts \
   "<project>" --output "<new.mp4>" --font-handoff "<handoff>"
 ```
 
-Camtasia Mac 2027.0.2 (2027.147) loaded an uninstalled regular TrueType face
+Camtasia Mac 2027.0.2 (2027.147) on macOS 27.2.1 (26B131), format 10.0, loaded an
+uninstalled regular TrueType face
 from a search directory. The decoded callout frame matched the installed-face
 control. Verify the rendered appearance for the selected faces and styles.
 
-**Relocated Regular/Bold, verified on 2027.0.2 (2026-12-15).** A disposable
+**Relocated Regular/Bold, verified on 2027.0.2 (2026-12-15), macOS 27.2.1 (26B131), format 10.0.** A disposable
 dynamic-caption project with one Regular and one Bold display used Source Code
 Pro Regular and Bold (SIL OFL 1.1). It was bundled with
 `skills/camtasia-project/scripts/bundles.py`, staged with
