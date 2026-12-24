@@ -4,7 +4,8 @@ The operator's 2026-11-06 instruction makes 1.0.0 the final, feature-complete
 release. On 2026-12-24 the operator fixed that scope as the ranked backlog below
 ([capability completion](#capability-completion)); other variants are on request.
 Continue a patch/minor release after each feature. The completion audit below
-passed on 2026-12-24 at `6b9d51e`, and 1.0.0 ships from it.
+passed on 2026-12-24 at `6b9d51e`. Its two advisories were fixed in #216, and
+1.0.0 was released after that.
 
 On 2026-11-07 the operator deferred quizzes (called "puzzles"), Snagit and
 Audiate. Their remaining work, including quiz-specific SCORM session follow-ups,
