@@ -2,8 +2,8 @@
 
 This summary distinguishes reusable JSON editing from broader native feature
 knowledge. Version 0.1 has shipped. Continued work follows the
-[release plan](release-plan.md); the operator's feature-complete 1.0 requirement
-includes all remaining gaps in the [completion plan](feature-completion-plan.md).
+[release plan](release-plan.md); the 1.0 scope is the ranked backlog in the
+[completion plan](feature-completion-plan.md#capability-completion).
 
 ## Current coverage
 
@@ -35,7 +35,8 @@ references define each supported representation; the
 
 The operator's quiz, Snagit and Audiate deferrals in the
 [completion plan](feature-completion-plan.md) are excluded from the 1.0 gate.
-The follow-ups below include those deferred capabilities for reference.
+The follow-ups below are outside the 1.0 scope and are done on request; they
+include those deferred capabilities for reference.
 
 - Further effect/behavior controls, further animated annotation styles, other caption RTF forms/display controls and additional themed/animated Quick Property controls.
 - Additional requested Library lifecycle operations and theme resource combinations.
