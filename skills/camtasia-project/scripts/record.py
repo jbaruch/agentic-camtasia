@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+import plistlib
 from selectors import DefaultSelector, EVENT_READ
 import signal
 import struct
@@ -17,6 +18,9 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import BinaryIO
+from xml.parsers.expat import ExpatError
+
+import project
 
 DEFAULT_APP = Path("/Applications/Camtasia.app")
 RECORDER = Path("Contents/Resources/CLRecorder2")
@@ -197,9 +201,21 @@ def record(
         raise ValueError("set --seconds to a finite positive number")
     if fps <= 0:
         raise ValueError("set --fps to a positive integer")
-    recorder = editor_app.expanduser().absolute() / RECORDER
+    app = editor_app.expanduser().absolute()
+    recorder = app / RECORDER
     if not recorder.is_file() or not os.access(recorder, os.X_OK):
         raise ValueError(f"no executable recorder at {recorder}, check --editor-app")
+    try:
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    except (FileNotFoundError, plistlib.InvalidFileException, ExpatError) as exc:
+        raise ValueError(f"{app}: select a complete Camtasia bundle with --editor-app") from exc
+    if (
+        not isinstance(info, dict)
+        or info.get("CFBundleIdentifier") != "com.techsmith.camtasia"
+        or (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
+        != project.SUPPORTED_BUILD
+    ):
+        raise ValueError(f"{app}: select Camtasia Mac 2027.0.2 build 2027.147 with --editor-app")
 
     with TemporaryDirectory(prefix=".camtasia-record-", dir=output.parent) as directory:
         staged = Path(directory) / output.name
