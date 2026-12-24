@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from test_matte_linked_recordings import fixture as linked_fixture
-from test_effect_grouped_recordings import node
+from test_effect_grouped_recordings import grouped, node
 import mattes
 import project
 
@@ -122,6 +122,37 @@ def unstitched(applied=False):
 
 
 class StitchedLinkedRecordingMatteTests(unittest.TestCase):
+    def test_set_media_writes_to_group_contained_linked_frame_extension(self):
+        doc = fixture()
+        parent = node(doc, 100)
+        group = node(grouped(), 100)
+        group.update(id=101, duration=parent["start"] + parent["duration"])
+        group["mediaDuration"] = group["duration"]
+        group["tracks"][0]["medias"] = [parent]
+        project.scene_tracks(doc)[0][0]["medias"] = [group]
+        expected = copy.deepcopy(doc)
+        node(expected, 100)["effects"] = [effect(descriptor(1.0))]
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = [Path(directory) / name for name in ("source.json", "candidate.json")]
+            source.write_bytes(project.encode_document(doc))
+            with patch("sys.stdout", new_callable=io.StringIO):
+                code = mattes.main(
+                    [
+                        "set-media",
+                        str(source),
+                        "--clip-id",
+                        "100",
+                        "--mode",
+                        "alpha",
+                        "--intensity",
+                        "1",
+                        "--output",
+                        str(output),
+                    ]
+                )
+            self.assertEqual((code, project.load(output)[0]), (0, expected))
+
     def test_constructor_adds_only_one_parent_effect_and_keeps_linked_and_held_descendants(self):
         doc = fixture()
         original = copy.deepcopy(doc)
