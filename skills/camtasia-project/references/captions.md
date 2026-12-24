@@ -1443,7 +1443,8 @@ and paginate as needed. The `fontSize` edit in
 spanning the full placeholder. The size-32 control used the synthetic block
 specimen in the export probe. The passing fit regression in `tests/test_caption_layout.py`
 uses a full-placeholder size run in its root and Group specimens. In the fresh
-2027 `ABC` block shape, the helper accepts the byte-0 prefix only for `fontWeight`.
+2027 `ABC` block shape, only the fields in `captions.py`'s `NATIVE_PREFIX_FIELDS`
+accept the byte-0 prefix; see `set_display`.
 
 Fifteen four-second exports cover 1,800 decoded frames. Ten complete RGB/PCM
 pairs match across the two flag counterexamples, native UI/helper parity,
