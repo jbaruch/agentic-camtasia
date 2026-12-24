@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import signal
 import struct
 import subprocess
@@ -44,6 +45,7 @@ import shutil
 import signal
 import sys
 
+Path(os.environ["RECORDER_STUB_PID"]).write_text(str(os.getpid()))
 mode = os.environ["RECORDER_STUB_MODE"]
 args = sys.argv[1:]
 assert args[:6] == ["-F30", "-ctsc2", "-x-10", "-y2", "-w64", "-h32"], args
@@ -51,7 +53,6 @@ assert args[6].startswith("-f") and args[7] == "-nTake 1.trec", args
 assert args[8:] == (["--systemAudio"] if mode == "audio" else []), args
 directory = Path(args[6][2:])
 assert directory.is_dir() and directory.is_absolute()
-Path(os.environ["RECORDER_STUB_PID"]).write_text(str(os.getpid()))
 
 assert input() == "!!!prepare!!!"
 if mode in ("timeout", "hang"):
@@ -86,6 +87,7 @@ class RecordTests(unittest.TestCase):
         self.recorder.parent.mkdir(parents=True)
         self.recorder.write_text(f"#!{sys.executable}\n{STUB}", encoding="utf-8")
         self.recorder.chmod(0o755)
+        self.write_app_identity("2027.0.2", "2027.147")
         self.output = self.root / "Take 1.trec"
         self.pid_file = self.root / "stub.pid"
         self.stub_trec = self.root / "stub.trec"
@@ -95,6 +97,22 @@ class RecordTests(unittest.TestCase):
             "--seconds": "0.01",
             "--editor-app": str(self.app),
         }
+
+    def write_app_identity(
+        self,
+        version: str,
+        build: str,
+        identifier: str = "com.techsmith.camtasia",
+    ) -> None:
+        (self.app / "Contents/Info.plist").write_bytes(
+            plistlib.dumps(
+                {
+                    "CFBundleIdentifier": identifier,
+                    "CFBundleShortVersionString": version,
+                    "CFBundleVersion": build,
+                }
+            )
+        )
 
     def invoke(self, mode: str = "silent", *flags: str) -> tuple[int, str, str]:
         self.stub_trec.write_bytes(
@@ -115,6 +133,32 @@ class RecordTests(unittest.TestCase):
         ):
             status = record.main([*(f"{key}={value}" for key, value in self.args.items()), *flags])
         return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_refuses_unsupported_build_before_launch(self) -> None:
+        wrong = {
+            "identifier": {"identifier": "com.example.other"},
+            "short version": {"version": "2026.2.5"},
+            "build": {"build": "2026.136"},
+        }
+        with patch.object(record, "DEFAULT_APP", self.app):
+            for name, change in wrong.items():
+                for use_default in (False, True):
+                    with self.subTest(wrong=name, use_default=use_default):
+                        self.write_app_identity(
+                            **{"version": "2027.0.2", "build": "2027.147", **change}
+                        )
+                        self.pid_file.unlink(missing_ok=True)
+                        self.output.unlink(missing_ok=True)
+                        saved = dict(self.args)
+                        if use_default:
+                            del self.args["--editor-app"]
+                        status, stdout, stderr = self.invoke()
+                        self.args = saved
+                        self.assertFalse(self.pid_file.exists(), "recorder stub ran")
+                        self.assertFalse(self.output.exists())
+                        self.assertEqual(status, 1)
+                        self.assertEqual(stdout, "")
+                        self.assertIn("Camtasia Mac 2027.0.2 build 2027.147", stderr)
 
     def test_records_trec_with_system_audio(self) -> None:
         status, stdout, stderr = self.invoke("audio", "--system-audio")

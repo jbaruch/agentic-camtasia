@@ -59,7 +59,8 @@ coordinates and positive dimensions, and a finite positive duration in seconds.
 Use `--region=-320,20,320,200` for a negative X coordinate. The default frame
 rate is 30. Set `--fps` to change it, `--system-audio` to capture system audio,
 or `--editor-app` to select the app bundle when it is outside
-`/Applications/Camtasia.app`.
+`/Applications/Camtasia.app`. The script verifies the selected bundle's
+identity before starting the recorder.
 
 Success exits 0 and emits JSON on stdout with `schema_version` (1), `owner`
 (`camtasia-record`), `ok`, `output`, `bytes`, and `recorderExit`. The TREC starts
