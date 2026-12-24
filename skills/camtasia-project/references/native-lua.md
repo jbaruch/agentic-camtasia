@@ -32,12 +32,16 @@ appears, stop the Lua operation and record the request as a residual. Use
 probe. The agent must neither click the request nor ask someone to click it.
 The operator may independently enable **Always allow script execution** once as initial setup.
 
-Before the first Lua `captions` operation that calls `addDynamicCaptions` on a
-host, Camtasia may show a one-time **Enable audio transcription** consent modal
-for on-device Whisper.cpp. It blocks automation. The agent must not answer it;
-the operator gives consent once per host. Until consent is given, `captions`
-may time out with an unknown outcome. Do not infer whether the native operation
-completed; follow the [native recovery procedure](native-verification.md#serialized-native-work-and-stability).
+`skills/camtasia-project/scripts/native_lua.py captions` reads
+`EnableAITranscription` before contacting Camtasia. If consent is missing or
+false, it stops and gives the operator this command to run themselves:
+
+```bash
+defaults write com.techsmith.camtasia EnableAITranscription -bool YES
+```
+
+Retry after the operator grants consent. The refusal happens before any editor
+operation.
 
 Lua requires an open document. A missing document or a pending approval can
 cause a timeout. Treat a timeout alone as an unconfirmed cause and follow the
