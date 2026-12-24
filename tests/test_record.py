@@ -98,11 +98,16 @@ class RecordTests(unittest.TestCase):
             "--editor-app": str(self.app),
         }
 
-    def write_app_identity(self, version: str, build: str) -> None:
+    def write_app_identity(
+        self,
+        version: str,
+        build: str,
+        identifier: str = "com.techsmith.camtasia",
+    ) -> None:
         (self.app / "Contents/Info.plist").write_bytes(
             plistlib.dumps(
                 {
-                    "CFBundleIdentifier": "com.techsmith.camtasia",
+                    "CFBundleIdentifier": identifier,
                     "CFBundleShortVersionString": version,
                     "CFBundleVersion": build,
                 }
@@ -130,20 +135,30 @@ class RecordTests(unittest.TestCase):
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_refuses_unsupported_build_before_launch(self) -> None:
-        self.write_app_identity("2026.2.5", "2026.136")
+        wrong = {
+            "identifier": {"identifier": "com.example.other"},
+            "short version": {"version": "2026.2.5"},
+            "build": {"build": "2026.136"},
+        }
         with patch.object(record, "DEFAULT_APP", self.app):
-            for use_default in (False, True):
-                with self.subTest(use_default=use_default):
-                    self.pid_file.unlink(missing_ok=True)
-                    self.output.unlink(missing_ok=True)
-                    if use_default:
-                        del self.args["--editor-app"]
-                    status, stdout, stderr = self.invoke()
-                    self.assertFalse(self.pid_file.exists(), "recorder stub ran")
-                    self.assertFalse(self.output.exists())
-                    self.assertEqual(status, 1)
-                    self.assertEqual(stdout, "")
-                    self.assertIn("Camtasia Mac 2027.0.2 build 2027.147", stderr)
+            for name, change in wrong.items():
+                for use_default in (False, True):
+                    with self.subTest(wrong=name, use_default=use_default):
+                        self.write_app_identity(
+                            **{"version": "2027.0.2", "build": "2027.147", **change}
+                        )
+                        self.pid_file.unlink(missing_ok=True)
+                        self.output.unlink(missing_ok=True)
+                        saved = dict(self.args)
+                        if use_default:
+                            del self.args["--editor-app"]
+                        status, stdout, stderr = self.invoke()
+                        self.args = saved
+                        self.assertFalse(self.pid_file.exists(), "recorder stub ran")
+                        self.assertFalse(self.output.exists())
+                        self.assertEqual(status, 1)
+                        self.assertEqual(stdout, "")
+                        self.assertIn("Camtasia Mac 2027.0.2 build 2027.147", stderr)
 
     def test_records_trec_with_system_audio(self) -> None:
         status, stdout, stderr = self.invoke("audio", "--system-audio")
