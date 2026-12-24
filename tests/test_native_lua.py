@@ -3654,17 +3654,39 @@ class CommandTests(unittest.TestCase):
 
         def render(_path, body, save, *_):
             self.assertFalse(save)
-            partial = body.split("outputSingleFrame(")[1].split(", ", 1)[1].split(")")[0]
+            _, partial, width, height = (
+                body.split("outputSingleFrame(")[1].split(")")[0].split(", ")
+            )
+            self.assertEqual((width, height), ("640", "360"))
             written = bytes(int(b) for b in partial.strip('"').split("\\")[1:]).decode()
             Path(written).write_bytes(b"png")
             return {"written": True}, {"app": "x"}
 
         with patch.object(native_lua, "session", side_effect=render):
             code, report = self.run_main(
-                "frame", str(self.project), "--time", "1", "--output", str(output)
+                "frame",
+                str(self.project),
+                "--time",
+                "1",
+                "--width",
+                "640",
+                "--height",
+                "360",
+                "--output",
+                str(output),
             )
         self.assertEqual((code, report["ticks"]), (0, TICKS))
         self.assertEqual(output.read_bytes(), b"png")
+
+    def test_inventory_returns_session_enumeration(self) -> None:
+        inventory = {"visualEffects": [{"name": "MediaPath", "parameters": []}]}
+        editor = {"app": "x"}
+        with patch.object(native_lua, "session", return_value=(inventory, editor)):
+            code, report = self.run_main("inventory", str(self.project))
+        self.assertEqual(
+            (code, report["ok"], report["inventory"], report["editor"]),
+            (0, True, inventory, editor),
+        )
 
     def test_other_platforms_refuse(self) -> None:
         with patch.object(native_lua.sys, "platform", "linux"):

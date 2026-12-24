@@ -12,6 +12,7 @@ from unittest.mock import patch
 from test_animations import fixture, visual
 import animations
 import hotspots
+import motion_paths
 import project
 
 RATE = 705600000
@@ -92,6 +93,61 @@ def payload(kind: str) -> dict[str, Any]:
 
 
 class AnimationFreezeTests(unittest.TestCase):
+    def test_set_path_writes_to_root_linked_frame_extension(self):
+        from test_matte_linked_recordings import fixture as linked_fixture, wrapper
+
+        doc = owner_document("StitchedMedia")
+        linked = linked_fixture()
+        moving = wrapper(linked)
+        parent = visual(doc)
+        for owner in (moving, moving["video"], moving["audio"]):
+            for key in ("start", "duration", "mediaStart", "mediaDuration", "scalar"):
+                owner[key] = parent["medias"][0][key]
+        moving["video"]["id"] = 4
+        parent["medias"][0] = moving
+        doc["sourceBin"] = linked["sourceBin"]
+
+        points = [dict(time=7, position=[0, 0, 0]), dict(time=9, position=[40, 20, 0])]
+        expected = copy.deepcopy(doc)
+        visual(expected).setdefault("metadata", {})["effectApplied"] = "MediaPath"
+        visual(expected)["effects"] = [
+            dict(
+                effectName="MediaPath",
+                bypassed=False,
+                category="categoryVisualEffects",
+                parameters=dict(
+                    mediaPathAutoOrient=0,
+                    mediaLocation=dict(
+                        type="point",
+                        keyframes=[
+                            dict(time=7 * RATE, endTime=7 * RATE, duration=0, value=[0, 0, 0]),
+                            dict(time=9 * RATE, endTime=9 * RATE, duration=0, value=[40, 20, 0]),
+                        ],
+                    ),
+                ),
+            )
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            source, spec, output = [
+                Path(directory) / name for name in ("source.json", "spec.json", "candidate.json")
+            ]
+            source.write_bytes(project.encode_document(doc))
+            spec.write_text(json.dumps(dict(schema_version=1, points=points)))
+            with patch("sys.stdout", new_callable=io.StringIO):
+                code = motion_paths.main(
+                    [
+                        "set-path",
+                        str(source),
+                        "--clip-id",
+                        "3",
+                        "--spec",
+                        str(spec),
+                        "--output",
+                        str(output),
+                    ]
+                )
+            self.assertEqual((code, project.load(output)[0]), (0, expected))
+
     def test_native_constant_cursor_companion_follows_easing_and_removal(self):
         for kind in ["StitchedMedia", "ScreenIMFile"]:
             doc = owner_document(kind)
