@@ -62,7 +62,7 @@ import lottie_images
 import project
 
 # Renew quarterly and with upstream security releases; keep pyproject.toml aligned.
-FONTTOOLS_REQUIREMENT = "fonttools==4.68.0"
+FONTTOOLS_REQUIREMENT = "fonttools==4.69.1"
 OWNER = "camtasia-font-resources"
 MANIFEST = "font-handoff.json"
 
