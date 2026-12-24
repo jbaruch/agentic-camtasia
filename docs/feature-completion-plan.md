@@ -112,90 +112,25 @@ is run for them:
   Existing hotspot JSON authoring stays shipped; hotspot player behavior is
   unverifiable.
 
-## Remaining capability families
+## Capability completion
 
-Each row remains incomplete until its named gaps have concrete implementation
-or an exercised native workflow, with the applicable verification evidence.
-References define existing support and preserve the remaining limitations.
-Closed historical issues retain their original scope; this checklist tracks the
-additional 1.0 work independently of those issue states.
+On 2026-12-24 the operator made the 2026-12-15 backlog above the final 1.0
+feature scope. Ranks 1–8 are done. Rank 9 is closed for lack of a concrete need.
+Library work (#14) is complete for path-based use. Quizzes, SCORM quiz sessions,
+Audiate and Snagit stay deferred, and hotspot player behavior and Rev/Zoom stay
+out of scope.
 
-Linked moving recording captions ship in 0.53.0, moving-recording stitches in
-0.54.0 and moving/held captions in 0.55.0. Mixed/multiple-source caption
-composition ships in 0.56.0 through native Groups, including independent child
-and source edits with common speed/cropping. The caption row remains pending
-for other RTF forms and display controls. Block and active-word backgrounds
-ship in 0.59.0; active-word stroke color and glow ship in 0.60.0. Explicit caption-scene sequencing
-ships in 0.58.0; interactive scene destinations retain their separate rows. Nonzero audio-file
-sample offsets ship in 0.57.0 with distinct physical and nominal caption clocks.
-Saved block-transition selection, None and reversal ship in 0.61.0 with native
-UI/helper and root/Group save/reopen/render comparisons. Character spacing ships
-in 0.63.0 with positive ligature shaping and root/Group rendering evidence.
-Line spacing through the existing annotation route ships in 0.63.1 with visible
-line-gap changes, native UI/helper parity and root/Group reset/reopen checks.
-Alignment through that route ships in 0.63.2 with root/Group persistence and
-font-dependent vertical placement documented against native controls.
-Box reflow, word pagination and explicit font fitting ship in 0.63.3 with native
-UI/helper and root/Group reopen output; in the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering. Outline placement and its explicit native Group-resize workflow
-ship in 0.63.4. Underline/strikethrough editing and clearing ship in 0.64.0 with
-independent style preservation and native root/Group reopen output.
-
-| Status | Remaining gap | Contract and tracking |
-| --- | --- | --- |
-| Pending | Native linked-recording frame-extension parents, their separate unstitched holds and cross-join effect curves are verified through the existing helpers in 0.67.1. Root linked moving recording Motion Paths, explicit points and orientation/bypass/removal with preserved system audio ship in 0.68.0. Group-contained linked paths, including nested Groups and preserved ancestor clocks/bounds, ship in 0.69.0. Further effect-specific point/resource controls and other container forms remain. | [#2](https://github.com/jbaruch/agentic-camtasia/issues/2), [effects](../skills/camtasia-project/references/advanced-features.md), [cursor paths](../skills/camtasia-project/references/cursors.md). |
-| Pending | Group-contained linked moving recording behaviors ship in 0.33.0 and selected native phase-style copying in 0.34.0; further behavior controls and linked owner forms remain. | [#3](https://github.com/jbaruch/agentic-camtasia/issues/3), [behaviors](../skills/camtasia-project/references/behaviors.md), [recording owners](../skills/camtasia-project/references/behavior-recordings.md). |
-| Pending | Discrete timed annotation rich styles and effective-state clearing ship in 0.36.0. Native sizing/ligature switches ship in 0.37.0 and static region strength/color/inversion edits in 0.38.0. Standalone keystroke key/style/visibility edits with explicit geometry ship in 0.39.0. Group-contained keystroke edits and native Group sizing ship in 0.40.0. Standalone Sketch Motion drawing-time and stroke controls ship in 0.41.0. Group-contained and trimmed/speed-adjusted Sketch Motion controls ship in 0.42.0. Root and Group-contained text wrapping and outline placement, including retained timed rich states, ship in 0.43.0. Continuous text-outline intervals, coupled easing/removal and Group/trim/speed clocks ship in 0.44.0. Continuous remix fill/stroke intervals, combined text/shape outlines and Group/trim/speed clocks ship in 0.45.0. Group-contained discrete rich-style authoring and effective-state clearing ship in 0.46.0, including selected-child trim/speed clocks and retained continuous outlines. Remaining native shape/text controls still need completion. | [#4](https://github.com/jbaruch/agentic-camtasia/issues/4), [annotation ranges](../skills/camtasia-project/references/annotation-rich-ranges.md), [region controls](../skills/camtasia-project/references/advanced-features.md#static-region-controls), [Group keystrokes](../skills/camtasia-project/references/advanced-features.md#group-contained-keystroke-edits), [text editing](../skills/camtasia-project/references/annotation-text-edits.md). |
-| Pending | Global closed-caption styling ships in 0.47.0 and text-only native RTF edits in 0.48.0. Group closed clocks ship in 0.49.0; Group source-word mapping/retiming and parent-clock display bounds ship in 0.50.0. Ordinary-AV stitched parent cues, separate source-word/display clocks and parent retiming ship in 0.51.0. Audio-only stitched clocks, parent cue edits and subframe audio cuts ship in 0.52.0. Root/Group moving recording captions ship in 0.53.0 and same-source moving-recording stitched captions in 0.54.0. Moving/held recording stitch clocks and separate caption layers over silent holds ship in 0.55.0. Mixed/multiple-source caption composition ships in 0.56.0 through native Groups with independent child/source clocks. Nonzero audio-file sample offsets ship in 0.57.0 with separate physical audio and nominal caption clocks. Explicit native Group sequencing for CSML-only caption scenes ships in 0.58.0. Block and active-word backgrounds ship in 0.59.0 with native root/Group preservation and rendering; active-word stroke color and glow ship in 0.60.0 with native UI/helper and root/Group comparisons. Native-template block-transition selection and reversal ship in 0.61.0. Character spacing and positive native ligature shaping ship in 0.63.0; line spacing through the existing annotation route ships in 0.63.1, and alignment with font-dependent vertical placement in 0.63.2. Box reflow, word pagination and explicit font fitting ship in 0.63.3; outline placement with explicit native Group sizing ships in 0.63.4. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; explicit width and font size with pagination is the supported route. Underline/strikethrough editing and clearing ship in 0.64.0 with native root/Group output. Bold/italic edits and Regular reset ship in 0.65.0 with native root/Group output. Other rich-style/RTF forms and remaining dynamic display controls still need completion. | [#5](https://github.com/jbaruch/agentic-camtasia/issues/5), [captions](../skills/camtasia-project/references/captions.md). |
-| Pending | Additional themed/animated Quick Property controls and theme/resource combinations. | [#6](https://github.com/jbaruch/agentic-camtasia/issues/6), [#7](https://github.com/jbaruch/agentic-camtasia/issues/7), [Quick Properties](../skills/camtasia-project/references/quick-properties.md), [theme duplication](../skills/camtasia-project/references/theme-duplication.md). |
-| Pending | Group-contained linked moving recording mattes ship in 0.32.0; native linked-recording stitched parents and unstitched silent holds ship in 0.35.0, including the trimmed-frame picture limitation. Further container forms and any working native point-intensity representation remain. | [#8](https://github.com/jbaruch/agentic-camtasia/issues/8), [recording mattes](../skills/camtasia-project/references/matte-recording-owners.md), [composition](../skills/camtasia-project/references/matte-composition.md). |
-| Out of scope | Linked/placeholder hotspot owners and additional scene/marker clocks. Needs Smart Player to verify; excluded from 1.0 on 2026-12-12. Existing hotspot JSON authoring stays shipped; player behavior is unverifiable. | [#9](https://github.com/jbaruch/agentic-camtasia/issues/9), [hotspot owners](../skills/camtasia-project/references/hotspot-recording-owners.md). |
-| Deferred | Linked/audio/placeholder quiz owners, additional scene clocks and feedback destinations. Operator deferred quizzes on 2026-11-07; skip this work for 1.0. | [#10](https://github.com/jbaruch/agentic-camtasia/issues/10), [quiz owners](../skills/camtasia-project/references/quiz-recording-owners.md). |
-| Deferred | Remaining quiz-specific SCORM edition resume and interrupted/rejected-save/restart/cancel paths. Skip with the operator's quiz deferral. | [#11](https://github.com/jbaruch/agentic-camtasia/issues/11), [SCORM runtime](../skills/camtasia-project/references/advanced-features.md#suspending-and-resuming-a-quiz-session). |
-| Pending | Staged source-bundle packing with explicit selection, independent media copies, companion preservation and native relocation ships in 0.66.0. Physical font inventory and explicitly licensed whole-file handoffs ship in 0.67.0; relocated Regular/Bold caption export through `--font-handoff` matches installed faces on 2027.0.2. Editor-side font activation/recovery, mixed weights inside one caption display, complete font closure, internal/installation resources and other transport guarantees remain pending. | [#12](https://github.com/jbaruch/agentic-camtasia/issues/12), [media](../skills/camtasia-project/references/media.md), [Lottie](../skills/camtasia-project/references/lottie.md), [SVG](../skills/camtasia-project/references/svg-images.md). |
-| Out of scope | Rev/Zoom/cloud integrations, excluded on 2026-12-12. The local-MP4 Rev import, populated Effects tab and saved-project rerender verified on 2026.2.5 in 0.62.0 stay as historical evidence. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
-| Deferred | Audiate and Snagit companion handoffs. Operator deferred both on 2026-11-07; skip this work for 1.0. | [#13](https://github.com/jbaruch/agentic-camtasia/issues/13), [integrations](../skills/camtasia-project/references/advanced-features.md#companion-apps-and-connected-imports). |
-| Done | Installed Library create, rename, copy, move, single-asset delete and archive intake are on-disk operations; Camtasia writes metadata for newly installed agent-built assets at launch. Archive import, drag outcomes and whole-Library removal were checked against Camtasia's own Library code. Panel selection is not an agent input (operator decision 2026-12-14). | [#14](https://github.com/jbaruch/agentic-camtasia/issues/14), [Library](../skills/camtasia-project/references/library.md). |
-
-## Caption completion tasks
-
-The caption family remains pending. Its next concrete operations are:
-
-- Outline
-  placement ships in 0.63.4 with native output, thick-stroke legibility limits and
-  an explicit native Group resize that restores its clipped background.
-  Box-driven reflow, word pagination and explicit font fitting through
-  the existing annotation/display routes ship in 0.63.3 with native UI/helper and
-  root/Group reopen parity. In the 2027.0.2 export probe of a block dynamic caption, the native auto-fit and no-wrap flags did not change rendering; explicit width and font size with pagination is the supported route.
-  Reuse that route where native results hold. The 0.63.0 spacing batch establishes
-  positive ligature shaping and character spacing. Alignment through the existing
-  route ships in 0.63.2 with native controls, font-dependent vertical shifts,
-  partial-style preservation and root/Group center reset/reopen comparisons.
-- Complete remaining rich-style operations. Underline/strikethrough editing and
-  clearing ship in 0.64.0, including native inactive-prefix normalization and
-  independent style preservation. Bold/italic edits and Regular reset ship in
-  0.65.0 with native UI/helper and root/Group reopen output. Line spacing through
-  the existing annotation route ships in 0.63.1 with native UI/helper and root/Group reset/reopen
-  output checks. The native placeholder has partial rich ranges; uniform
-  annotation-rich edits refuse that specimen.
-  The spacing helper preserves those unrelated ranges. Retain word binding and
-  ranges when establishing each remaining operation.
-- Inventory the other RTF representations against the existing caption-text
-  contract, obtain concrete native/imported specimens and implement or exercise
-  their remaining operations. Text-only Cocoa RTF support in 0.48.0 does not
-  establish complex document content or every imported representation.
-
-Keep unknown operations pending during this inventory. The
-[caption reference](../skills/camtasia-project/references/captions.md) records
-existing native observations and verification limits.
+Further controls, owners, caption representations and resource combinations
+are on request. Keep documented native limitations and their smallest probes in
+the feature references.
 
 ## Completion audit
 
-- Expand each remaining family into the concrete operations its source contract
-  identifies; keep unknown or unimplemented capabilities pending.
+- Audit the ranked cases above against their closing criteria.
 - Reuse Camtasia Mac 2027 evidence. Verify each new representation or operation
   on the target 2027 build without repeating completed setting matrices.
 - Retain deterministic coverage for shipped code and native save/reopen plus
-  rendering, player or resource-closure checks appropriate to each operation.
+  rendering or resource-closure checks appropriate to each operation.
 - Verify required companion applications, licenses and accounts for supported
   non-UI handoffs. Record any unavailable non-UI operation and its probe.
 - Keep destructive native operations subject to action-time confirmation and
