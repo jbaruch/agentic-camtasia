@@ -90,8 +90,7 @@ installs from versioned package releases.
   manifests and the Python lockfile's root-package entry.
 - Run the deterministic CI gates before tag-triggered ACR publication. Confirm
   the resulting GitHub release assets and an installed-consumer acceptance check.
-- Apply the temporary Claude review waiver recorded in `AGENTS.md`; retain the
-  current-head Codex policy review.
+- Require current-head Codex policy and Claude quality reviews.
 - Run the existing deterministic gates and a clean installed-consumer acceptance
   check against each release candidate. Counts are observations, not exit criteria.
 - Keep the MIT license in the source repository.
