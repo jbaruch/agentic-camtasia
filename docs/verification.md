@@ -33,6 +33,29 @@ commands across the three layouts.
 The globally installed ACR 0.2.1 supports GitHub sources; local-path acceptance
 uses the isolated build and does not replace the global CLI.
 
+## LaunchAgent export smoke
+
+Run once in the licensed owner's logged-in GUI session with Camtasia closed.
+Use Python 3.11+, Camtasia Mac 2027.0.2 (2027.147) in /Applications and
+FFmpeg with ffprobe, lavfi, libx264 and AAC on PATH. Leave any activation or
+permission prompt to the owner and stop the test if one appears.
+
+```bash
+python3 -B scripts/smoke_launchagent.py
+```
+
+The script saves a temporary format-10 project with a moving pattern and
+test tone, then registers a one-shot LaunchAgent for `export.py`. It unloads
+the agent and removes the fixture, logs and MP4 on exit. Exit 0 requires
+healthy native checks with the same privacy-service PID and zero editor
+PIDs before and after, plus a successful wrapper report. The wrapper accepts
+CLExporter 0 or 3 only with a production summary, a fresh nonempty MP4 and
+no missing-file diagnostic. Its `renderVerified` stays false.
+
+The smoke checks the file hash, probes H.264 and AAC durations (2 ± 0.15 s)
+and decodes both streams. Expect 60 frames with changing picture and a
+non-silent audio peak. Keep the printed evidence with the PR.
+
 ## Native evidence
 
 Current verification targets Camtasia Mac 2027.0.2, build 2027.147,
