@@ -41,12 +41,19 @@ FFmpeg with ffprobe, lavfi, libx264 and AAC on PATH. Leave any activation or
 permission prompt to the owner and stop the test if one appears.
 
 ```bash
-python3 -B scripts/smoke_launchagent.py
+python3 -B scripts/smoke_launchagent.py /path/to/Blank.cmproj
 ```
 
-The script saves a temporary format-10 project with a moving pattern and
-test tone, then registers a one-shot LaunchAgent for `export.py`. It unloads
-the agent and removes the fixture, logs and MP4 on exit. Exit 0 requires
+Supply a closed, empty 30 fps bundle saved by that build. To prepare one
+before the smoke test, use the [document commands](../skills/camtasia-project/references/native-lua.md#document-commands)
+`new` and `save-new`, then quit the editor. The same template can be reused.
+
+The script stages a separate bundle, adds a moving pattern and test tone,
+and validates the project before registering a one-shot LaunchAgent for
+`export.py`. It unloads the agent after export and deletes the working
+directory on success. On failure, inspect the printed directory for the
+candidate, exporter stdout and stderr, and any MP4. Remove it after diagnosis.
+Exit 0 requires
 healthy native checks with the same privacy-service PID and zero editor
 PIDs before and after, plus a successful wrapper report. The wrapper accepts
 CLExporter 0 or 3 only with a production summary, a fresh nonempty MP4 and

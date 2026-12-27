@@ -1,5 +1,9 @@
-"""Run one headless Camtasia export in the logged-in Mac owner's GUI domain."""
+"""Run one headless Camtasia export in the logged-in Mac owner's GUI domain.
 
+Stdout is a line-oriented evidence transcript for the operator.
+"""
+
+import argparse
 import json
 import math
 import os
@@ -14,17 +18,25 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/camtasia-project/scripts"))
+import bundles
 import export
 import native_health
 import project
 import timeline
 
 
-def fixture(root: Path) -> Path:
-    media = root / "pattern.mp4"
+def fixture(root: Path, template: Path) -> Path:
+    doc, raw = project.load(template, for_write=True)
+    if doc.get("sourceBin") or project.clip_paths(doc) or doc.get("videoFormatFrameRate") != 30:
+        raise ValueError("supply an empty 30 fps bundle saved by Camtasia Mac 2027.0.2")
+    bundle = root / "Smoke.cmproj"
+    staged = bundles.stage_bundle(template, bundle, project.digest(raw), [])
+    path = bundle / "project.tscproj"
+    media = bundle / "pattern.mp4"
     subprocess.run(
         [
             "ffmpeg",
+            "-nostdin",
             "-v",
             "error",
             "-f",
@@ -46,42 +58,28 @@ def fixture(root: Path) -> Path:
         check=True,
         timeout=30,
     )
-    path = root / "project.tscproj"
-    doc = {
-        "version": "10.0",
-        "editRate": 705600000,
-        "width": 640,
-        "height": 360,
-        "videoFormatFrameRate": 30,
-        "authoringClientName": {
-            "name": "Camtasia",
-            "platform": "Mac",
-            "version": project.SUPPORTED_BUILD[0],
-        },
-        "sourceBin": [],
-        "timeline": {
-            "id": 1,
-            "sceneTrack": {"scenes": [{"csml": {"tracks": []}}]},
-            "trackAttributes": [],
-        },
-    }
     doc, source = timeline.add_source(doc, media, path)
     doc, _ = timeline.place(
         doc,
         {
             "schema_version": 1,
+            "canvas": {"width": 640, "height": 360},
             "clips": [
                 {"track": lane, "source": source, "stream": stream, "duration": 2}
                 for lane, stream in enumerate(("video", "audio"))
             ],
         },
     )
-    path.write_bytes(project.encode_document(doc))
+    candidate = root / "candidate.tscproj"
+    candidate.write_bytes(project.encode_document(doc))
+    applied = project.apply_candidate(path, candidate, staged["candidateSha256"], [], [])
+    if not applied["changed"]:
+        raise ValueError(f"check the fixture before export: {applied['validation']}")
     return path
 
 
 def launch(source: Path, output: Path) -> dict:
-    root = source.parent
+    root = output.parent
     domain = f"gui/{os.getuid()}"
     label = f"local.camtasia.smoke.{uuid4().hex}"
     service = f"{domain}/{label}"
@@ -184,6 +182,9 @@ def health(pid: int | None = None) -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("template", type=Path, help="closed, empty 30 fps .cmproj template")
+    args = parser.parse_args()
     if sys.version_info < (3, 11) or sys.platform != "darwin":
         raise ValueError("run with Python 3.11+ on macOS")
     for tool in ("launchctl", "ffmpeg", "ffprobe"):
@@ -192,21 +193,25 @@ def main() -> None:
     export.app_identity(export.DEFAULT_APP)
     if not export.SRGB_PROFILE.is_file():
         raise ValueError(f"restore {export.SRGB_PROFILE}")
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory).resolve()
-        source = fixture(root)
-        output = root / "export.mp4"
-        pid = health()
+    root = Path(tempfile.mkdtemp(prefix="camtasia-launchagent-")).resolve()
+    print(f"Inspect {root} if the smoke test fails.", file=sys.stderr, flush=True)
+    source = fixture(root, args.template)
+    output = root / "export.mp4"
+    pid = health()
+    try:
+        report = launch(source, output)
+    finally:
+        launch_error = sys.exception()
         try:
-            report = launch(source, output)
-        finally:
             health(pid)
-        print(json.dumps(report))
-        verify(report, output)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            if launch_error is None:
+                raise
+            launch_error.add_note(f"Native postflight also failed: {exc}")
+    print(json.dumps(report))
+    verify(report, output)
+    shutil.rmtree(root)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        sys.exit(f"LaunchAgent smoke failed: {exc}")
+    main()
