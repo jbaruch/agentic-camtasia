@@ -403,16 +403,14 @@ Apply only when a working path matches: rules/**/*.md, skills/**/SKILL.md, READM
 
 ## Required Read
 
-- Before designing, estimating, documenting or reviewing a change that adds, removes or changes a paid resource or its use, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/operating-cost.md` in full.
+- Before designing, estimating, documenting or reviewing paid-resource use, or relying on its exception, read `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/operating-cost.md` in full.
 
 ## Boundary
 
-- Covers shipped software's recurring running cost, subscriptions and quotas included.
-- Price from current rates, never from memory.
-- Compare each estimate with the provider's budget minus its current load.
+- Price recurring running cost from current rates, never memory, against the provider's budget minus current load.
 - Choose the cheapest design that meets the requirement.
-- Bound spend that grows with use.
-- In unattended software, warn before a metered budget runs out, and answer a projected overrun by pacing low-value work, never only by stopping or paying more.
+- Bound use-scaled spend. Unattended software warns before a metered budget runs out and paces low-value work on a projected overrun.
+- Only the reference's owner-accepted exception waives bounding and pacing, for one named resource.
 
 ### Rule: required-read
 
@@ -595,13 +593,13 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md
 - Before correcting the same area again, restate the problem in the requester’s words and name the simplest feasible approach.
 - Try instructions, agent action, platform behavior or deletion before automation.
 - Prefer a smaller remedy that meets the same requirement. Keep unrelated defects out of the change.
-- Name the simpler options’ gaps. Justify machinery with requirements, platform gaps, maintenance and failure likelihood and impact.
-- Keep justification brief. Add no approval gate.
+- Name the simpler options’ gaps. Briefly justify machinery with requirements, platform gaps, maintenance and failure likelihood and impact.
+- Add no approval gate.
 
 ## Review
 
 - Use `rules/review-severity.md` to judge the simplest design that meets the goal.
-- Mark unjustified machinery `[policy mismatch]` with the smallest remedy.
+- Mark unjustified machinery `[policy mismatch]` with the smallest remedy. If only a rule or design needs it, ask the owner "Is <rule> still needed? It costs <machinery>."
 - Consider deletion or authorized narrowing before safeguards.
 - Keep policy binding until amended.
 
@@ -663,8 +661,9 @@ Apply only when a working path matches: skills/**/SKILL.md, skills/**/*.md, .tes
 
 - Read the named sections of `.codex/skills/acr__jbaruch__coding-policy__coding-contracts/references/testing-standards.md` before acting.
 - Adding shipped modules or deciding coverage → `Scope` and `Coverage`.
-- Authoring, changing, deleting or reviewing tests → `Assertions`, `Merit`, `Vacuous Tests`, `Mutation Proof`, `Determinism`, `Fixtures`, `Independence` and `Cost`.
+- Authoring, changing, deleting or reviewing tests → `Assertions`, `Merit`, `Vacuous Tests`, `Mutation Proof`, `Determinism`, `Fixtures`, `Independence`, `Cost` and `Parallelism`.
 - Diagnosing flaky tests → `Determinism` and `Independence`.
+- Configuring how CI runs a suite → `Parallelism`.
 - Relying on an instrument-tree exemption → `Scope`.
 - Relying on another testing exception → its named carve-out.
 
