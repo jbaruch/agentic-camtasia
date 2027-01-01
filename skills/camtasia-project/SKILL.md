@@ -41,7 +41,8 @@ For headless MP4 export or local-MP4 derivatives, read [delivery](references/del
 For cleanup, pitch, dynamics, or audio-only delivery, read [audio](references/audio.md).
 For schema compatibility, read [native verification](references/native-verification.md).
 For Camtasia's in-app Lua API, read [native Lua](references/native-lua.md).
-Proceed immediately to Step 2.
+If the request only inspects or validates the project, report the findings and
+the `validation` report, and finish here. Otherwise proceed immediately to Step 2.
 
 ## Step 2 — Define the change
 
